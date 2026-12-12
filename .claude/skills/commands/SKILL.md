@@ -102,6 +102,9 @@ description: Read this when you change `src/cli.ts`, `src/store.ts`, `src/tree.t
 4. Never pull, merge or force in a publish. A push that fails leaves the
    commit in place, and the message says to run `nntp2 publish` again.
 
+5. With the `branch` setting, refuse to publish from a checkout on any other
+   branch. Switching it would mix an experiment with real content.
+
 ## Messages and exit codes
 
 1. Exit with `2` for a usage error and `1` for a failed command. Print the
@@ -120,7 +123,9 @@ description: Read this when you change `src/cli.ts`, `src/store.ts`, `src/tree.t
 
 1. Test commands in `test/cli.test.ts` by running `src/cli.ts` in a new
    process against a fresh git repository in a temp directory, with
-   `NNTP2_ME_DIR` set. Never point a test at the real `me/`.
+   `NNTP2_ME_DIR` set. Never point a test at the real `me/`. A test that
+   `npm test` runs never uses the network. `npm run walkthrough` is the one
+   that uses real repositories.
 2. Stand in for a connection's GitHub repository with a bare repository in a
    temp directory. `publishedUser` in `test/helpers.ts` makes one with a
    signed profile already pushed.

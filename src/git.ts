@@ -57,26 +57,58 @@ function gitAsync(args: readonly string[], cwd?: string): Promise<string> {
   });
 }
 
-/** Clones `url` into `dir`, which must not exist yet. */
-export async function clone(url: string, dir: string): Promise<void> {
+/**
+ * Clones `url` into `dir`, which must not exist yet or be empty. With
+ * `branch`, shows what that branch holds if the repository has it, and the
+ * default branch if not.
+ */
+export async function clone(url: string, dir: string, branch?: string): Promise<void> {
   await gitAsync(["clone", "--quiet", "--", url, dir]);
+  if (branch !== undefined && hasRemoteBranch(dir, branch)) {
+    await gitAsync(["reset", "--hard", "--quiet", `refs/remotes/origin/${branch}`], dir);
+  }
+}
+
+/** Whether `origin` had `branch` when it was last fetched. No network. */
+export function hasRemoteBranch(dir: string, branch: string): boolean {
+  return git(dir, ["rev-parse", "--verify", "--quiet", `refs/remotes/origin/${branch}`]).status === 0;
+}
+
+/** The branch checked out at `dir`, or undefined when there is none. */
+export function currentBranch(dir: string): string | undefined {
+  const { status, stdout } = git(dir, ["symbolic-ref", "--quiet", "--short", "HEAD"]);
+  return status === 0 ? stdout.trim() : undefined;
+}
+
+/** Whether the clone at `dir` has any commit checked out. */
+export function hasCommits(dir: string): boolean {
+  return git(dir, ["rev-parse", "--verify", "--quiet", "HEAD"]).status === 0;
+}
+
+/**
+ * Checks out `branch` in a fresh clone of your own repository: the one at
+ * `origin` if it is there, else a new one from what is checked out.
+ */
+export async function checkoutBranch(dir: string, branch: string): Promise<void> {
+  if (currentBranch(dir) === branch) return;
+  const from = hasRemoteBranch(dir, branch) ? ["--track", `origin/${branch}`] : ["--no-track", "HEAD"];
+  await gitAsync(["checkout", "--quiet", "-b", branch, ...from], dir);
 }
 
 /**
  * Fetches the clone at `dir` and resets it to what its upstream branch
- * holds now, even when the owner rewrote their history. Untracked files are
+ * holds now, even when the owner rewrote their history. With `branch`, it
+ * is reset to that branch if the owner has it, and to the default branch if
+ * not, so a branch they deleted stops showing. Untracked files are
  * left alone: the tool never writes them, so a person put them there. A
  * repository with nothing pushed yet has no upstream branch, and is left as
  * it is.
  */
-export async function update(dir: string): Promise<void> {
-  await gitAsync(["fetch", "--quiet", "--force"], dir);
-  try {
-    await gitAsync(["rev-parse", "--verify", "--quiet", "@{upstream}"], dir);
-  } catch {
-    return;
-  }
-  await gitAsync(["reset", "--hard", "--quiet", "@{upstream}"], dir);
+export async function update(dir: string, branch?: string): Promise<void> {
+  await gitAsync(["fetch", "--quiet", "--force", "--prune"], dir);
+  const target = branch !== undefined && hasRemoteBranch(dir, branch) ? `refs/remotes/origin/${branch}` : "@{upstream}";
+  if (git(dir, ["rev-parse", "--verify", "--quiet", target]).status !== 0) return;
+  await gitAsync(["reset", "--hard", "--quiet", target], dir);
 }
 
 /**
@@ -153,12 +185,12 @@ export function commit(dir: string, paths: readonly string[], message: string, a
 
 /**
  * How many commits the upstream branch does not have. With no upstream yet,
- * every commit counts. No network: the upstream is as last fetched or pushed.
+ * every commit that no branch of `origin` has counts. No network: the upstream is as last fetched or pushed.
  */
 export function unpushed(dir: string): number {
   if (git(dir, ["rev-parse", "--verify", "--quiet", "HEAD"]).status !== 0) return 0;
   const hasUpstream = git(dir, ["rev-parse", "--verify", "--quiet", "@{upstream}"]).status === 0;
-  const { status, stdout } = git(dir, ["rev-list", "--count", hasUpstream ? "@{upstream}..HEAD" : "HEAD"]);
+  const { status, stdout } = git(dir, ["rev-list", "--count", ...(hasUpstream ? ["@{upstream}..HEAD"] : ["HEAD", "--not", "--remotes=origin"])]);
   if (status !== 0) throw new Error(`could not count the commits in ${dir}`);
   return Number(stdout.trim());
 }
@@ -166,4 +198,18 @@ export function unpushed(dir: string): number {
 /** Pushes the current branch to `origin`, and makes it the upstream. */
 export async function push(dir: string): Promise<void> {
   await gitAsync(["push", "--quiet", "-u", "origin", "HEAD"], dir);
+}
+
+/**
+ * Deletes `branch` from `origin`, if it is there. Refuses the default
+ * branch, which is what everyone else reads. Returns whether it deleted one.
+ */
+export async function deleteRemoteBranch(dir: string, branch: string): Promise<boolean> {
+  const head = await gitAsync(["ls-remote", "--symref", "origin", "HEAD"], dir);
+  if (head.split("\n").some((l) => l.startsWith(`ref: refs/heads/${branch}\t`))) {
+    throw new Error(`${branch} is the default branch of ${remoteUrl(dir)}. Not deleting it.`);
+  }
+  if ((await gitAsync(["ls-remote", "origin", `refs/heads/${branch}`], dir)).trim() === "") return false;
+  await gitAsync(["push", "--quiet", "origin", "--delete", `refs/heads/${branch}`], dir);
+  return true;
 }

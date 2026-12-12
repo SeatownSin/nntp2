@@ -98,5 +98,7 @@ does is in "The local app" in the [README](../../../README.md).
 1. Test routes in `test/server.test.ts` through `handleApi` on a server
    with port `0`. The last test starts `app/server.ts` itself, as
    `npm start` does, to check that the API and the front end share a port.
-2. There are no browser tests. Keep the front end thin enough that the
-   server tests cover what it calls.
+2. `npm run walkthrough` runs [docs/walkthrough.md](../../../docs/walkthrough.md)
+   in Chrome. `npm run check` does not, because it publishes to a branch on
+   GitHub. When you change what a scenario shows, change
+   `scripts/walkthrough.ts` and the document with it.

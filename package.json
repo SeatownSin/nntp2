@@ -10,6 +10,8 @@
   "scripts": {
     "start": "node app/server.ts",
     "sim": "scripts/sim.sh",
+    "experiment": "node scripts/experiment.ts",
+    "walkthrough": "node scripts/walkthrough.ts",
     "test": "node --test",
     "typecheck": "tsc && tsc -p app/web",
     "check": "npm run typecheck && npm test"

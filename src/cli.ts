@@ -63,7 +63,7 @@ async function init(args: string[]): Promise<void> {
   const { positionals } = parseArgs({ args, options: {}, allowPositionals: true });
   const [url] = positionals;
   if (url === undefined || positionals.length !== 1) throw new UsageError("give exactly one git URL");
-  const status = await initRepository(config.meDir, config.keyFile, url);
+  const status = await initRepository(config.meDir, config.keyFile, url, config.branch);
   console.log(`${config.meDir} is a clone of ${url}, and git ignores ${config.keyFile} there.`);
   console.log(`Nothing is published until you run "nntp2 publish".`);
   if (status.stage === "no-key") console.log(`Next, run "nntp2 keygen" to create your identity.`);
@@ -115,7 +115,7 @@ async function connect(args: string[]): Promise<void> {
     location,
     ...(values.alias === undefined ? {} : { alias: values.alias }),
     ...(values.key === undefined ? {} : { key: values.key }),
-  });
+  }, config.branch);
   const c = view.connection;
   console.log(`Connected to ${c.alias ?? c.handle ?? c.publicKey.slice(0, 16)}.`);
   console.log(`public key: ${c.publicKey}`);
@@ -204,7 +204,7 @@ async function disconnect(args: string[]): Promise<void> {
 async function pull(args: string[]): Promise<void> {
   parseArgs({ args, options: {}, allowPositionals: false });
   const profile = await ownProfile();
-  const listed = await refreshConnections(config.connectionsDir, profile.connections);
+  const listed = await refreshConnections(config.connectionsDir, profile.connections, config.branch);
   if (profile.connections.length === 0) {
     console.log(`You have no connections. Add one with "nntp2 connect <location>".`);
   }
@@ -216,7 +216,7 @@ async function verify(args: string[]): Promise<void> {
   const profile = await ownProfile();
   let failed = false;
 
-  const own = await publishState(config.meDir, config.keyFile);
+  const own = await publishState(config.meDir, config.keyFile, config.branch);
   const tree = await readTree(config.meDir, profile.publicKey);
   console.log(`you: ${tree.items.length} item${tree.items.length === 1 ? "" : "s"} verify`);
   for (const p of own.problems) console.log(`  ${p}`);
@@ -338,7 +338,7 @@ see whom you pull from. Nothing is published until you run "nntp2 publish".`;
 
 async function publish(args: string[]): Promise<void> {
   const { values } = parseArgs({ args, options: { yes: { type: "boolean" } }, allowPositionals: false });
-  const state = await publishState(config.meDir, config.keyFile);
+  const state = await publishState(config.meDir, config.keyFile, config.branch);
   if (state.problems.length > 0) {
     throw new Error(`nothing was published:\n  ${state.problems.join("\n  ")}`);
   }
@@ -350,6 +350,7 @@ async function publish(args: string[]): Promise<void> {
     console.log(`To publish, from ${config.meDir}:`);
     for (const c of state.changes) console.log(`  ${c.kind.padEnd(7)}  ${c.path}  (${c.what})`);
   }
+  if (config.branch !== undefined) console.log(`On the branch ${config.branch}.`);
   if (state.unpushed > 0) console.log(`${state.unpushed} commit${state.unpushed === 1 ? "" : "s"} not pushed yet.`);
   console.log(`\n${WARNING}\n`);
   if (values.yes !== true) {
@@ -362,7 +363,7 @@ async function publish(args: string[]): Promise<void> {
       return;
     }
   }
-  const done = await publishRepository(config.meDir, config.keyFile);
+  const done = await publishRepository(config.meDir, config.keyFile, config.branch);
   if (done.committed.length > 0) console.log(`Committed ${done.committed.length} file${done.committed.length === 1 ? "" : "s"}.`);
   console.log(done.pushed ? "Pushed. It is published." : "Nothing to push.");
 }

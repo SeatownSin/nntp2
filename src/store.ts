@@ -7,9 +7,12 @@ import fs from "node:fs/promises";
 import path from "node:path";
 import {
   changes,
+  checkoutBranch,
   clone,
   commit,
   committedTopLevel,
+  currentBranch,
+  hasCommits,
   isIgnored,
   isRepository,
   isTracked,
@@ -77,14 +80,25 @@ export async function ignoreKeyFile(meDir: string, keyFile: string): Promise<voi
  * or overwrites it. Refuses a repository that is not a content repository,
  * such as this code repository pasted by mistake. A failed clone leaves
  * nothing behind that it made.
+ *
+ * With `branch`, a new clone is put on that branch, made from the default
+ * branch if `url` does not have it. Refuses a repository with nothing
+ * published: the first branch pushed to an empty GitHub repository becomes
+ * its default branch, which everyone reads and GitHub will not delete.
  */
-export async function initRepository(meDir: string, keyFile: string, url: string): Promise<Status> {
+export async function initRepository(meDir: string, keyFile: string, url: string, branch?: string): Promise<Status> {
   const made = await claimDir(meDir, url);
   if (made === "cloned already") {
     checkContentRepository(meDir, url);
   } else {
     try {
       await clone(url, meDir);
+      if (branch !== undefined) {
+        if (!hasCommits(meDir)) {
+          throw new Error(`${url} has nothing published yet. Publish it without a branch first, then start ${branch}.`);
+        }
+        await checkoutBranch(meDir, branch);
+      }
       checkContentRepository(meDir, url);
     } catch (e) {
       if (made === "created") await fs.rm(meDir, { recursive: true, force: true });
@@ -412,13 +426,17 @@ function publishPaths(publicKey: string): string[] {
  * only from disk: the count of unpushed commits is as of the last push or
  * fetch.
  */
-export async function publishState(meDir: string, keyFile: string): Promise<PublishState> {
+export async function publishState(meDir: string, keyFile: string, branch?: string): Promise<PublishState> {
   const { publicKey } = await loadKeyFile(keyFile);
   const problems: string[] = [];
   try {
     checkKeyIgnored(meDir, keyFile);
   } catch (e) {
     problems.push(e instanceof Error ? e.message : String(e));
+  }
+  const on = currentBranch(meDir);
+  if (branch !== undefined && on !== branch) {
+    problems.push(`${meDir} is on ${on ?? "no branch"}, but the branch setting is ${branch}. Use a checkout made for that branch.`);
   }
   const tree = await readTree(meDir, publicKey);
   for (const p of tree.problems) problems.push(`${p.path}: ${p.reason}`);
@@ -464,8 +482,8 @@ export interface Published {
  * failed push leaves the commit, and the next publish pushes it. Never
  * pulls, merges or forces.
  */
-export async function publish(meDir: string, keyFile: string): Promise<Published> {
-  const before = await publishState(meDir, keyFile);
+export async function publish(meDir: string, keyFile: string, branch?: string): Promise<Published> {
+  const before = await publishState(meDir, keyFile, branch);
   if (before.problems.length > 0) {
     throw new PublishError(`nothing was published:\n  ${before.problems.join("\n  ")}`);
   }
@@ -489,7 +507,7 @@ export async function publish(meDir: string, keyFile: string): Promise<Published
     }
     pushed = true;
   }
-  return { committed: before.changes.map((c) => c.path), pushed, state: await publishState(meDir, keyFile) };
+  return { committed: before.changes.map((c) => c.path), pushed, state: await publishState(meDir, keyFile, branch) };
 }
 
 async function exists(file: string): Promise<boolean> {

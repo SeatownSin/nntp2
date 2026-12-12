@@ -160,6 +160,9 @@ app/api.ts       the local app's JSON API
 app/web/         the local app's React front end
 web/             static reader: verifies items, shows threads     (not written)
 scripts/worktree.sh  makes a worktree for a branch, set up to act as a user
+scripts/sim.sh       runs the app for several users
+scripts/experiment.ts starts and resets a branch of everyone's content repository
+scripts/walkthrough.ts runs docs/walkthrough.md in Chrome, on a branch
 test/
 ```
 
@@ -448,6 +451,42 @@ beside the main checkout, so it works the same from a worktree.
    read-only copy of them, as for any connection. Do not write in it. Act
    as a simulated user only through their own `me/`.
 
+### Experiments on a branch
+
+To try something with everyone's real identity and real GitHub repository,
+and then throw it away, work on a branch of the content repositories:
+
+```
+npm run sim -- --branch try-1            everyone's app, on the branch try-1
+npm run experiment -- reset try-1        delete the branch and the checkouts
+npm run experiment -- list               the experiments on this machine
+npm run walkthrough                      run docs/walkthrough.md in Chrome on a branch, then reset
+```
+
+1. Each person gets a checkout of their own in
+   `../nntp2-experiments/<branch>/<user>/`, starting from what they have
+   published. `me/`, `nntp2-sim/` and the default branch are not touched.
+   The key file is used where it is and never copied.
+2. "Publish" pushes to that branch. A connection is read from that branch if
+   their repository has it, and from the default branch if not. The app shows
+   the branch beside your public key.
+3. Running `sim` again with the same branch carries on where it was.
+   `reset` deletes the branch from each GitHub repository and the checkouts,
+   with anything in them that is not published. Stop the app first.
+4. Everyone must have published once without a branch. The first branch pushed
+   to an empty GitHub repository becomes its default branch, so an experiment
+   refuses to start there.
+5. An experiment is public while it is there, and publishing is still
+   permanent: after a reset, GitHub and anyone who fetched may keep copies.
+   Use content you do not mind being seen.
+6. To try code from another branch on an experiment, pass a user of the
+   experiment to the worktree script, as in
+   `scripts/worktree.sh connect ../nntp2-experiments/try-1/philLapsley`.
+7. `walkthrough` needs everyone to start with no posts and no connections. A
+   run that fails keeps the branch to look at, as `--keep` does.
+
+`npm test` uses temporary repositories and never the network.
+
 ### Configuration
 
 Configuration uses the [`config`](https://www.npmjs.com/package/config)
@@ -461,6 +500,7 @@ repository. A leading `~` means your home directory.
 | `me.dir`           | `me`           | `NNTP2_ME_DIR`       |
 | `connections.dir`  | `connections`  | `NNTP2_CONNECTIONS_DIR` |
 | `identity.keyFile` | `identity.key` | `NNTP2_KEY_FILE`     |
+| `branch`           | none: each repository's default branch | `NNTP2_BRANCH` |
 
 To change a setting on your machine, create `config/local.json` with just the
 values that differ. Git ignores it.

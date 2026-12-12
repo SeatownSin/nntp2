@@ -41,6 +41,7 @@ h3 { font-size: 15px; margin: 16px 0 4px; }
 pre { background: var(--bg); border: 1px solid var(--line); border-radius: 6px; padding: 10px 12px; overflow-x: auto; font-size: 13px; }
 code { font-size: 13px; }
 .public-key { color: var(--muted); }
+.branch { color: var(--warn); background: var(--warn-bg); border-radius: 4px; padding: 0 6px; }
 .type { font-size: 12px; border: 1px solid var(--line); border-radius: 4px; padding: 0 5px; }
 button { font: inherit; padding: 6px 14px; border-radius: 6px; border: 1px solid var(--accent); background: var(--accent); color: #fff; cursor: pointer; }
 button.secondary { background: transparent; color: var(--accent); }

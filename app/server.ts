@@ -45,6 +45,6 @@ server.on("request", (req, res) => {
 });
 
 server.listen(port, "127.0.0.1", () => {
-  console.log(`nntp2 app for ${config.meDir}`);
+  console.log(`nntp2 app for ${config.meDir}${config.branch === undefined ? "" : ` on branch ${config.branch}`}`);
   console.log(`open http://localhost:${port}`);
 });

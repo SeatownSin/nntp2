@@ -43,7 +43,10 @@ and exit, is in the [commands skill](../commands/SKILL.md).
    connection who rewrote their history is shown as they are now. It never
    runs `git clean`: the tool never writes in a copy, and reads only the
    connection's own tree.
-8. `verify` and every `GET` read copies from disk and never fetch.
-9. Take the time of the last fetch from git's own files, `.git/FETCH_HEAD`
+8. Pass the `branch` setting to `clone` and `update`. They read that branch if
+   the repository has it and the default branch if not, so a connection who
+   is not in the experiment still shows.
+9. `verify` and every `GET` read copies from disk and never fetch.
+10. Take the time of the last fetch from git's own files, `.git/FETCH_HEAD`
    or `.git`. Do not keep a record of fetches anywhere else. See "Content
    repositories outlive the tools" in the [structure skill](../structure/SKILL.md).

@@ -8,6 +8,8 @@ import type { Connection, Profile } from "./profile.ts";
 export type Stage = "no-repo" | "no-key" | "no-profile" | "ready";
 
 export interface Status {
+  /** The branch published to and read from, when the configuration names one. */
+  readonly branch?: string;
   readonly stage: Stage;
   readonly meDir: string;
   readonly keyFile: string;

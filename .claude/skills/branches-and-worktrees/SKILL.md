@@ -70,7 +70,8 @@ work that runs at the same time as other work.
 5. Every worktree using the same user directory shares one content
    repository. A change one branch makes in `me/` shows in all of them. When
    a branch writes content, such as a profile change or a publish, run it as
-   a simulated user, so a half-built branch cannot change your real content.
+   a simulated user, or on a branch of the content repositories, so a
+   half-built branch cannot change your real content.
 6. Run the app in a worktree on a port no other checkout uses:
    `PORT=4002 npm start`, or for every user at once `PORT=4100 npm run sim`.
    Two servers on one port fail, and one checkout's page would otherwise
@@ -79,6 +80,21 @@ work that runs at the same time as other work.
    `git worktree remove ../nntp2-worktrees/<branch>` from the main checkout,
    then delete the branch with `git branch -d <branch>`. Nothing in the
    worktree needs saving: the key and content stay in the user directory.
+
+## Branches of content repositories
+
+1. Try things out with real identities on a branch of the content
+   repositories, with `npm run sim -- --branch <name>`, as "Experiments on a
+   branch" in the [README](../../../README.md#experiments-on-a-branch) says.
+   Never publish test content to a default branch: everyone reads it.
+2. Never switch the branch of a user's real `me/`. An experiment has its own
+   checkout, so a reset can delete it whole and cannot lose real content.
+3. Delete a branch from GitHub only through `deleteRemoteBranch` in
+   `src/git.ts`, which refuses the default branch.
+4. A worktree given a user of an experiment takes that user's `local.json`,
+   which names the branch and the real key file.
+5. An experiment pushes to public repositories, and a deleted branch can
+   leave copies. Ask the user before you publish to GitHub, on any branch.
 
 ## Tests
 

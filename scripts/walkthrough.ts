@@ -1,0 +1,421 @@
+/**
+ * Runs every scenario in docs/walkthrough.md in a real browser, as you,
+ * brianKantor and philLapsley, on a branch of their real content
+ * repositories, then deletes the branch.
+ *
+ *     npm run walkthrough -- [--branch <name>] [--keep]
+ *
+ * It starts the app with `scripts/sim.sh --branch`, and drives Chrome with no
+ * window over its DevTools protocol. `--keep` leaves the branch and the
+ * checkouts to look at. A failed run keeps them too. Set `CHROME` if Chrome
+ * is not in its usual place.
+ */
+import { type ChildProcess, spawn, spawnSync } from "node:child_process";
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import { parseArgs } from "node:util";
+import { root } from "../src/config.ts";
+
+/** How long to wait for anything, with a push or a fetch from GitHub in it. */
+const TIMEOUT = 60_000;
+const sleep = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
+/** A value as a JavaScript literal, to put in code that runs in the page. */
+const js = (value: unknown) => JSON.stringify(value);
+
+let failures = 0;
+function check(what: string, passed: boolean): void {
+  if (!passed) failures++;
+  console.log(`${passed ? "ok  " : "FAIL"} ${what}`);
+}
+
+/** Where things are on the page, as code that finds them. */
+const LINE = `document.querySelector(".add-connection .line")`;
+const TOP = `document.querySelector(".posts > li")`;
+const item = (text: string) =>
+  `[...document.querySelectorAll(".posts li")].filter((l) => l.innerText.includes(${js(text)})).at(-1)`;
+const field = (label: string) =>
+  `[...document.querySelectorAll("label")].find((l) => l.innerText.trim().startsWith(${js(label)}))?.querySelector("input,textarea")`;
+const FEED = `(document.querySelector(".posts")?.innerText ?? "")`;
+
+interface Share {
+  readonly line: string;
+  readonly key: string;
+  readonly location: string;
+}
+
+interface Reply {
+  readonly id?: number;
+  readonly method?: string;
+  readonly params?: { exceptionDetails?: { text: string; exception?: { description?: string } } };
+  readonly result?: unknown;
+  readonly error?: { message: string };
+}
+
+/** One person's page. */
+class Page {
+  readonly name: string;
+  readonly errors: string[] = [];
+  private readonly socket: WebSocket;
+  private readonly waiting = new Map<number, { resolve: (v: unknown) => void; reject: (e: Error) => void }>();
+  private last = 0;
+
+  private constructor(name: string, socket: WebSocket) {
+    this.name = name;
+    this.socket = socket;
+    socket.onmessage = (event: MessageEvent) => {
+      const m = JSON.parse(String(event.data)) as Reply;
+      if (m.id !== undefined) {
+        const w = this.waiting.get(m.id);
+        this.waiting.delete(m.id);
+        if (m.error !== undefined) w?.reject(new Error(m.error.message));
+        else w?.resolve(m.result);
+      } else if (m.method === "Runtime.exceptionThrown") {
+        const d = m.params?.exceptionDetails;
+        this.errors.push(d?.exception?.description ?? d?.text ?? "unknown error");
+      }
+    };
+  }
+
+  static async open(name: string, browser: string, url: string): Promise<Page> {
+    const made = await fetch(`${browser}/json/new?about:blank`, { method: "PUT" });
+    const { webSocketDebuggerUrl } = (await made.json()) as { webSocketDebuggerUrl: string };
+    const socket = new WebSocket(webSocketDebuggerUrl);
+    await new Promise<void>((resolve, reject) => {
+      socket.onopen = () => resolve();
+      socket.onerror = () => reject(new Error("could not reach Chrome"));
+    });
+    const page = new Page(name, socket);
+    await page.send("Runtime.enable");
+    await page.send("Page.enable");
+    await page.send("Emulation.setDeviceMetricsOverride", { width: 820, height: 1300, deviceScaleFactor: 1, mobile: false });
+    await page.send("Page.navigate", { url });
+    return page;
+  }
+
+  private send(method: string, params: object = {}): Promise<unknown> {
+    const id = ++this.last;
+    return new Promise((resolve, reject) => {
+      this.waiting.set(id, { resolve, reject });
+      this.socket.send(JSON.stringify({ id, method, params }));
+    });
+  }
+
+  async eval<T>(expression: string): Promise<T> {
+    const r = (await this.send("Runtime.evaluate", { expression, returnByValue: true })) as {
+      result: { value: T };
+      exceptionDetails?: { exception?: { description?: string } };
+    };
+    if (r.exceptionDetails !== undefined) throw new Error(`${this.name}: ${r.exceptionDetails.exception?.description}`);
+    return r.result.value;
+  }
+
+  /** Waits until `expression` is true in the page. */
+  async until(expression: string, what: string): Promise<void> {
+    const end = Date.now() + TIMEOUT;
+    while (Date.now() < end) {
+      if (await this.eval<boolean>(`!!(${expression})`).catch(() => false)) return;
+      await sleep(80);
+    }
+    throw new Error(`${this.name}: waited for ${what}. The page says:\n${await this.text()}`);
+  }
+
+  text = () => this.eval<string>("document.body.innerText");
+  feed = () => this.eval<string>(FEED);
+  value = (element: string) => this.eval<string>(`${element}.value`);
+  sees = (text: string) => this.until(`document.body.innerText.includes(${js(text)})`, js(text));
+  feedHas = (text: string) => this.until(`${FEED}.includes(${js(text)})`, `${js(text)} in the feed`);
+
+  /** Presses the first button in `scope` that says exactly `label`, with the mouse. */
+  async press(label: string, scope = "document"): Promise<void> {
+    const button = `[...((${scope})?.querySelectorAll("button") ?? [])].find((b) => b.innerText.trim() === ${js(label)} && !b.disabled)`;
+    await this.until(button, `the button ${js(label)}`);
+    const at = await this.eval<{ x: number; y: number }>(
+      `(() => { const b = ${button}; b.scrollIntoView({ block: "center" }); const r = b.getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y + r.height / 2 }; })()`,
+    );
+    for (const type of ["mousePressed", "mouseReleased"]) {
+      await this.send("Input.dispatchMouseEvent", { type, ...at, button: "left", clickCount: 1 });
+    }
+    await sleep(80);
+  }
+
+  /** Replaces what is in a box by typing. */
+  async type(element: string, text: string): Promise<void> {
+    await this.until(element, "a box to type in");
+    await this.eval(`(() => { const e = ${element}; e.focus(); e.select(); })()`);
+    await this.send("Input.insertText", { text });
+    await sleep(40);
+  }
+
+  async publish(): Promise<void> {
+    await this.sees("not published");
+    await this.press("Publish");
+    await this.press("Publish now");
+    await this.sees("Everything is published");
+  }
+
+  async fetchAll(): Promise<void> {
+    await this.press("Fetch all");
+    await sleep(150);
+    await this.until(`[...document.querySelectorAll("button")].some((b) => b.innerText === "Fetch all" && !b.disabled)`, "the fetch");
+    await sleep(500);
+  }
+
+  /** The line under "Add me as a connection". */
+  async share(): Promise<Share> {
+    const line = await this.eval<string>(`document.querySelector(".add-me pre").innerText`);
+    const m = /^connection: key=(\S+) type=pull location=(\S+) handle=\S+$/.exec(line);
+    if (m === null) throw new Error(`${this.name}: not a connection line: ${line}`);
+    return { line, key: m[1]!, location: m[2]! };
+  }
+
+  async add(them: Share, alias?: string): Promise<void> {
+    await this.type(LINE, them.line);
+    if (alias !== undefined) await this.type(field("Alias"), alias);
+    check(
+      `${this.name}: the line and the boxes agree`,
+      (await this.value(field("Location"))) === them.location &&
+        (await this.value(field("Their public key"))) === them.key &&
+        (await this.value(LINE)) === them.line + (alias === undefined ? "" : ` alias=${alias}`),
+    );
+    await this.press("Add connection");
+    await this.until(`document.querySelector(".added pre")?.innerText === ${js(them.key)}`, "the new connection");
+    await this.press("OK");
+    await sleep(500);
+  }
+
+  async screenshot(file: string): Promise<void> {
+    const r = (await this.send("Page.captureScreenshot", { format: "png", captureBeyondViewport: true })) as { data: string };
+    fs.writeFileSync(file, Buffer.from(r.data, "base64"));
+  }
+}
+
+/** The scenarios, numbered as in docs/walkthrough.md. */
+async function scenarios(facet: Page, brian: Page, phil: Page): Promise<void> {
+  const everyone = [facet, brian, phil];
+  const respond = `${TOP}.querySelector(".respond")`;
+
+  for (const p of everyone) {
+    await p.sees("Everything is published");
+    await p.sees("No posts yet.");
+    await p.sees("No connections in your profile yet.");
+  }
+  check("1 everyone starts published, with no posts and no connections", true);
+
+  await phil.type(`document.querySelector(".compose input")`, "First post");
+  await phil.type(`document.querySelector(".compose textarea")`, "original text");
+  await phil.press("Post");
+  await phil.sees('your post "First post"');
+  await phil.publish();
+  const philLine = await phil.share();
+  await brian.add(philLine);
+  await brian.feedHas("original text");
+  check("2 Brian sees Phil's post", true);
+
+  await brian.press("Reply", item("original text"));
+  await brian.type(`document.querySelector(".posts form textarea")`, "reply from brian");
+  await brian.press("Reply", `document.querySelector(".posts form")`);
+  await brian.feedHas("reply from brian");
+  await brian.press("+", respond);
+  await brian.press("👍", respond);
+  await brian.feedHas("👍 1");
+  await brian.publish();
+  await phil.fetchAll();
+  check("3 Phil does not see the reply before adding Brian", !(await phil.feed()).includes("reply from brian"));
+  const brianLine = await brian.share();
+  await phil.add(brianLine);
+  await phil.feedHas("reply from brian");
+  await phil.feedHas("👍 1");
+  check("3 Phil sees the reply and the reaction", true);
+  await phil.publish();
+
+  await facet.add(brianLine, "brian");
+  await facet.feedHas("that is not here");
+  check("4 a placeholder has the start of Phil's key", (await facet.feed()).includes(philLine.key.slice(0, 8)));
+  await facet.add(philLine, "phil");
+  await facet.feedHas("original text");
+  const joined = await facet.feed();
+  check("4 the thread is whole, with aliases", /\bphil\b/.test(joined) && /\bbrian\b/.test(joined) && !joined.includes("not here"));
+  await facet.publish();
+
+  await facet.press("Reply", item("reply from brian"));
+  await facet.type(`document.querySelector(".posts form textarea")`, "answer from facetcounter");
+  await facet.press("Reply", `document.querySelector(".posts form")`);
+  await facet.feedHas("answer from facetcounter");
+  await facet.press("👍 1", respond);
+  await facet.feedHas("👍 2");
+  await facet.publish();
+  await brian.add(await facet.share());
+  await brian.publish();
+  await phil.fetchAll();
+  await brian.feedHas("answer from facetcounter");
+  await brian.feedHas("👍 2");
+  check("5 Brian sees the answer", true);
+  const unconnected = await phil.feed();
+  check("5 Phil does not", !unconnected.includes("answer from facetcounter") && unconnected.includes("👍 1"));
+
+  await phil.press("Edit", TOP);
+  await phil.type(`document.querySelector(".posts form textarea")`, "changed text");
+  await phil.press("Save");
+  await phil.feedHas("changed text");
+  await phil.publish();
+  for (const p of [brian, facet]) {
+    await p.fetchAll();
+    const feed = await p.feed();
+    check(`6 ${p.name} sees the edit`, ["changed text", "edited", "to an earlier version", "👍 2"].every((t) => feed.includes(t)));
+    check(`6 ${p.name} cannot edit it`, await p.eval<boolean>(`!${TOP}.querySelector(":scope > .own")`));
+  }
+
+  await brian.press("👍 2", respond);
+  await brian.sees("copies may remain");
+  await brian.feedHas("👍 1");
+  await brian.publish();
+  await phil.fetchAll();
+  check("7 Phil sees no reaction", !(await phil.feed()).includes("👍"));
+
+  await brian.press("Edit", `document.querySelectorAll("section.card")[1]`);
+  await brian.type(field("About you"), "new words about me");
+  await brian.press("Sign and save");
+  await brian.sees("new words about me");
+  await brian.publish();
+  await facet.fetchAll();
+  const people = await facet.text();
+  check("8 facetcounter sees Brian's new profile", people.includes("new words about me") && people.includes("brian · calls themselves brianKantor"));
+
+  await phil.press("Remove", TOP);
+  await phil.press("Remove", `${TOP}.querySelector(".panel")`);
+  await phil.feedHas("that is not here");
+  await phil.publish();
+  await brian.fetchAll();
+  await facet.fetchAll();
+  for (const p of everyone) {
+    const feed = await p.feed();
+    check(
+      `9 ${p.name} sees a placeholder with the replies`,
+      feed.includes("that is not here") &&
+        feed.includes("reply from brian") &&
+        feed.includes("answer from facetcounter") === (p !== phil),
+    );
+  }
+
+  const before = await facet.feed();
+  const row = `[...document.querySelectorAll(".connections li")].find((l) => l.innerText.includes("facetcounter"))`;
+  await brian.press("Disconnect", row);
+  await brian.press("Disconnect", `${row}.querySelector(".panel")`);
+  await brian.sees("Removed facetcounter");
+  await brian.until(`!${FEED}.includes("answer from facetcounter")`, "the answer to go");
+  check("10 the answer is gone for Brian, and their own reply is not", (await brian.feed()).includes("reply from brian"));
+  await brian.publish();
+  await facet.fetchAll();
+  check("10 facetcounter's feed is as it was", (await facet.feed()) === before);
+}
+
+function chromePath(): string {
+  const usual = [
+    process.env["CHROME"],
+    "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome",
+    "/usr/bin/google-chrome",
+    "/usr/bin/chromium",
+  ];
+  const found = usual.find((p) => p !== undefined && fs.existsSync(p));
+  if (found === undefined) throw new Error("no Chrome found. Set CHROME to its path.");
+  return found;
+}
+
+/** Starts Chrome with no window and a profile of its own. Returns its DevTools address. */
+async function startChrome(profile: string, started: ChildProcess[]): Promise<string> {
+  const args = ["--headless=new", "--remote-debugging-port=0", `--user-data-dir=${profile}`, "--no-first-run", "about:blank"];
+  started.push(spawn(chromePath(), args, { stdio: "ignore", detached: true }));
+  const file = path.join(profile, "DevToolsActivePort");
+  for (const end = Date.now() + TIMEOUT; Date.now() < end; await sleep(100)) {
+    const port = fs.existsSync(file) ? fs.readFileSync(file, "utf8").split("\n")[0] : undefined;
+    if (port) return `http://127.0.0.1:${port}`;
+  }
+  throw new Error("Chrome did not start");
+}
+
+/** Starts everyone's app on the branch. Returns each user's address. */
+async function startApps(branch: string, users: readonly string[], started: ChildProcess[]): Promise<string[]> {
+  const sim = spawn(path.join(root, "scripts/sim.sh"), ["--no-open", "--branch", branch, ...users], {
+    env: { ...process.env, PORT: process.env["PORT"] ?? "4200" },
+    stdio: ["ignore", "pipe", "pipe"],
+    detached: true,
+  });
+  started.push(sim);
+  let out = "";
+  let exited = false;
+  for (const stream of [sim.stdout, sim.stderr]) stream.on("data", (d: Buffer) => (out += d.toString()));
+  sim.on("exit", () => (exited = true));
+  for (const end = Date.now() + TIMEOUT * 2; Date.now() < end; await sleep(100)) {
+    if (exited) break;
+    const urls = users.map((u) => new RegExp(`^\\[${u}\\] open (http\\S+)$`, "m").exec(out)?.[1]);
+    if (urls.every((u) => u !== undefined)) return urls as string[];
+  }
+  throw new Error(`the app did not start:\n${out}`);
+}
+
+const { values } = parseArgs({ options: { branch: { type: "string", default: "walkthrough" }, keep: { type: "boolean", default: false } } });
+const experiment = (...args: string[]) =>
+  spawnSync(process.execPath, [path.join(root, "scripts/experiment.ts"), ...args], { encoding: "utf8" });
+
+const where = experiment("dir", values.branch);
+if (where.status !== 0) {
+  process.stderr.write(where.stderr);
+  process.exit(2);
+}
+if (fs.existsSync(where.stdout.trim())) {
+  console.error(`There is already an experiment ${values.branch}. Run "npm run experiment -- reset ${values.branch}" first.`);
+  process.exit(1);
+}
+
+const temp = fs.mkdtempSync(path.join(os.tmpdir(), "nntp2-walkthrough-"));
+const started: ChildProcess[] = [];
+function stop(): void {
+  for (const child of started.splice(0)) {
+    try {
+      // Its whole group: the servers the script started, and Chrome's helpers.
+      process.kill(-child.pid!, "SIGTERM");
+    } catch {
+      // It is already gone.
+    }
+  }
+}
+process.on("SIGINT", () => {
+  stop();
+  process.exit(130);
+});
+
+const pages: Page[] = [];
+try {
+  const urls = await startApps(values.branch, ["me", "brianKantor", "philLapsley"], started);
+  const browser = await startChrome(path.join(temp, "chrome"), started);
+  for (const [i, name] of ["facetcounter", "brianKantor", "philLapsley"].entries()) {
+    pages.push(await Page.open(name, browser, urls[i]!));
+  }
+  for (const page of pages) await page.sees(`branch ${values.branch}`);
+  await scenarios(pages[0]!, pages[1]!, pages[2]!);
+  for (const page of pages) check(`${page.name}: no errors in the page${page.errors.map((e) => `\n     ${e}`).join("")}`, page.errors.length === 0);
+} catch (e) {
+  failures++;
+  console.log(`FAIL ${e instanceof Error ? e.message : String(e)}`);
+}
+if (failures > 0) {
+  for (const page of pages) {
+    const file = path.join(temp, `${page.name}.png`);
+    await page.screenshot(file).then(() => console.log(`screenshot: ${file}`), () => undefined);
+  }
+}
+stop();
+await sleep(1000);
+
+if (failures === 0) console.log("\nEvery scenario passed.");
+else console.log(`\n${failures} failed.`);
+if (failures === 0 && !values.keep) {
+  const done = experiment("reset", values.branch);
+  process.stdout.write(done.stdout + done.stderr);
+  if (done.status !== 0) failures++;
+  fs.rmSync(temp, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
+} else if (fs.existsSync(where.stdout.trim())) {
+  console.log(`Kept. To delete it: npm run experiment -- reset ${values.branch}`);
+}
+process.exit(failures === 0 ? 0 : 1);

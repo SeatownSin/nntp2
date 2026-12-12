@@ -36,7 +36,7 @@ the copies other people already fetched.
 
 ## Before you start
 
-1. Run `npm run sim`. It opens one page for each person. Keep them side by
+1. Run `npm run sim -- --branch try-1`, with any name for the branch. It opens one page for each person. Keep them side by
    side:
 
    | Person       | Page                  |
@@ -51,9 +51,18 @@ the copies other people already fetched.
    step instead, finish it first: clone an empty repository, create a new
    identity, then make a profile.
 
-The scenarios publish to each person's real repository on GitHub.
+The scenarios publish to a branch of each person's real repository on GitHub.
+When you are done, stop the app and run `npm run experiment -- reset try-1`
+to delete the branch. See "Experiments on a branch" in the
+[README](../README.md#experiments-on-a-branch).
+
+`npm run walkthrough` runs all of this in Chrome by itself.
 
 ## 1. Everyone publishes their profile
+
+An experiment starts from what everyone has published, so do this once,
+before the first one, with `npm run sim` and no branch. If it is done, go on
+to scenario 2.
 
 1. **Phil**, **Brian** and **facetcounter** each look at the bar at the top.
    It lists two new files: their profile, and a `.gitignore` that the app

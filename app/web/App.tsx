@@ -19,6 +19,11 @@ export function App() {
       <header>
         <h1>nntp2</h1>
         {status?.publicKey && <PublicKey id={status.publicKey} />}
+        {status?.branch && (
+          <span className="branch small" title="Publishes to this branch, and reads it from everyone who has it">
+            branch {status.branch}
+          </span>
+        )}
       </header>
       {error && <p className="error">{error}</p>}
       {status === undefined ? (

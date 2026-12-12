@@ -5,6 +5,8 @@
 # Name users to run only those; "me" is you. Set PORT to start somewhere
 # other than 4000, such as in a worktree. Each page opens in the browser once
 # its server answers, unless you pass --no-open. Ctrl-C stops them all.
+# With --branch, everyone works on that branch of their content repository,
+# in a checkout of its own that "npm run experiment -- reset" deletes.
 # See "Simulating several users" in the README.
 set -euo pipefail
 
@@ -37,13 +39,17 @@ port_of() {
 }
 
 open_pages=1
+branch=
 wanted=()
-for arg in "$@"; do
-  case "$arg" in
+usage="usage: scripts/sim.sh [--no-open] [--branch <name>] [me | <simulated user>]..."
+while [ $# -gt 0 ]; do
+  case "$1" in
     --no-open) open_pages=0 ;;
-    -*) echo "usage: scripts/sim.sh [--no-open] [me | <simulated user>]..." >&2; exit 2 ;;
-    *) wanted+=("$arg") ;;
+    --branch) [ -n "${2:-}" ] || { echo "$usage" >&2; exit 2; }; branch=$2; shift ;;
+    -*) echo "$usage" >&2; exit 2 ;;
+    *) wanted+=("$1") ;;
   esac
+  shift
 done
 node=(node)
 command -v mise >/dev/null && node=(mise exec -C "$here" -- node)
@@ -87,6 +93,12 @@ for name in "${wanted[@]}"; do
   fi
 done
 
+# Checkouts on the branch, made now for anyone who has none yet.
+if [ -n "$branch" ]; then
+  experiment=$("${node[@]}" "$here/scripts/experiment.ts" dir "$branch")
+  "${node[@]}" "$here/scripts/experiment.ts" start "$branch" "${wanted[@]}"
+fi
+
 # Stop every server when the script ends, however it ends.
 trap 'trap - INT TERM EXIT; kill 0 2>/dev/null' INT TERM EXIT
 
@@ -99,7 +111,13 @@ run() {
 }
 
 for name in "${wanted[@]}"; do
-  if [ "$name" = me ]; then
+  if [ -n "$branch" ]; then
+    if [ "$name" = me ]; then port=$base; else port=$(port_of "$name"); fi
+    key=$("${node[@]}" -p 'JSON.parse(fs.readFileSync(process.argv[1], "utf8")).identity.keyFile' "$experiment/$name/local.json")
+    run "$name" "$port" NNTP2_BRANCH="$branch" NNTP2_KEY_FILE="$key" \
+      NNTP2_ME_DIR="$experiment/$name/me" NNTP2_CONNECTIONS_DIR="$experiment/$name/connections"
+    printf '%-12s http://localhost:%s\n' "$name" "$port"
+  elif [ "$name" = me ]; then
     run me "$base"
     printf '%-12s http://localhost:%s\n' me "$base"
   else

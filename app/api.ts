@@ -30,11 +30,14 @@ import {
   writeOwnItem,
 } from "../src/store.ts";
 import { readTrees } from "../src/tree.ts";
+import type { Status } from "./types.ts";
 
 export interface Paths {
   readonly meDir: string;
   readonly keyFile: string;
   readonly connectionsDir: string;
+  /** The branch to publish to and read from. Absent: the default branch. */
+  readonly branch?: string;
 }
 
 /** An error the user caused, answered with status 400. */
@@ -63,7 +66,7 @@ export async function handleApi(req: IncomingMessage, res: ServerResponse, paths
   const route = `${req.method ?? "GET"} ${url.pathname}`;
   try {
     const body = await route_(route, req, paths);
-    send(res, 200, body);
+    send(res, 200, STATUS_ROUTES.has(route) && paths.branch !== undefined ? { ...(body as Status), branch: paths.branch } : body);
   } catch (e) {
     if (e instanceof NotFound) send(res, 404, { error: `no route ${route}` });
     else if (e instanceof BadRequest) send(res, 400, { error: e.message });
@@ -74,8 +77,11 @@ export async function handleApi(req: IncomingMessage, res: ServerResponse, paths
 
 class NotFound extends Error {}
 
+/** The routes that return a `Status`. */
+const STATUS_ROUTES = new Set(["GET /api/status", "POST /api/init", "POST /api/keygen", "POST /api/profile"]);
+
 async function route_(route: string, req: IncomingMessage, paths: Paths): Promise<unknown> {
-  const { meDir, keyFile, connectionsDir } = paths;
+  const { meDir, keyFile, connectionsDir, branch } = paths;
   switch (route) {
     case "GET /api/status":
       return ownStatus(meDir, keyFile);
@@ -86,7 +92,7 @@ async function route_(route: string, req: IncomingMessage, paths: Paths): Promis
       const status = await ownStatus(meDir, keyFile);
       if (status.stage !== "no-repo") throw new BadRequest(`cannot clone at stage ${status.stage}`);
       try {
-        return await initRepository(meDir, keyFile, location);
+        return await initRepository(meDir, keyFile, location, branch);
       } catch (e) {
         throw new BadRequest(e instanceof Error ? e.message : String(e));
       }
@@ -131,7 +137,7 @@ async function route_(route: string, req: IncomingMessage, paths: Paths): Promis
           location,
           ...(alias === undefined ? {} : { alias }),
           ...(key === undefined ? {} : { key }),
-        });
+        }, branch);
       } catch (e) {
         if (e instanceof ConnectError) throw new BadRequest(e.message);
         throw e;
@@ -153,7 +159,7 @@ async function route_(route: string, req: IncomingMessage, paths: Paths): Promis
     }
 
     case "POST /api/connections/refresh":
-      return refreshConnections(connectionsDir, await connectionLines(paths));
+      return refreshConnections(connectionsDir, await connectionLines(paths), branch);
 
     case "GET /api/feed":
       return feed(paths);
@@ -221,7 +227,7 @@ async function route_(route: string, req: IncomingMessage, paths: Paths): Promis
 
     case "GET /api/publish":
       await readyStatus(paths);
-      return publishState(meDir, keyFile);
+      return publishState(meDir, keyFile, branch);
 
     case "POST /api/publish": {
       const body = await readJson(req);
@@ -230,7 +236,7 @@ async function route_(route: string, req: IncomingMessage, paths: Paths): Promis
       }
       await readyStatus(paths);
       try {
-        return (await publish(meDir, keyFile)).state;
+        return (await publish(meDir, keyFile, branch)).state;
       } catch (e) {
         if (e instanceof PublishError) throw new BadRequest(e.message);
         throw e;

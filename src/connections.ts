@@ -43,9 +43,14 @@ export async function listConnections(dir: string, connections: readonly Connect
 /**
  * Copies each connection that has no copy yet and fetches every other one,
  * then lists them. A connection that cannot be reached keeps its last copy
- * and gets a warning. Deletes every stray.
+ * and gets a warning. Deletes every stray. With `branch`, reads that branch
+ * of each repository that has it.
  */
-export async function refreshConnections(dir: string, connections: readonly Connection[]): Promise<Connections> {
+export async function refreshConnections(
+  dir: string,
+  connections: readonly Connection[],
+  branch?: string,
+): Promise<Connections> {
   await fs.mkdir(dir, { recursive: true });
   // Without case, because on some disks `Phil` and `phil` are one folder.
   const names = new Set(connections.map((c) => dirName(c).toLowerCase()));
@@ -62,10 +67,10 @@ export async function refreshConnections(dir: string, connections: readonly Conn
       seen.add(name);
       const copy = path.join(dir, name);
       try {
-        if (isRepository(copy)) await update(copy);
+        if (isRepository(copy)) await update(copy, branch);
         else {
           await fs.rm(copy, { recursive: true, force: true });
-          await clone(c.location, copy);
+          await clone(c.location, copy, branch);
         }
       } catch (e) {
         problems.set(c.publicKey, `could not fetch: ${e instanceof Error ? e.message : String(e)}`);
@@ -106,6 +111,7 @@ export async function connect(
   identity: Identity,
   dir: string,
   request: ConnectRequest,
+  branch?: string,
 ): Promise<ConnectionView> {
   const { location, alias, key } = request;
   if (location === "" || /\s/.test(location)) throw new ConnectError("a location is a git URL with no spaces");
@@ -120,7 +126,7 @@ export async function connect(
   const incoming = await fs.mkdtemp(path.join(dir, ".incoming-"));
   try {
     try {
-      await clone(location, incoming);
+      await clone(location, incoming, branch);
     } catch (e) {
       throw new ConnectError(`could not copy ${location}: ${e instanceof Error ? e.message : String(e)}`);
     }
