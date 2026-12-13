@@ -1,0 +1,5 @@
+# The command-line tools nntp2 needs. install.sh installs the missing ones.
+# Node is not here: mise installs the version that mise.toml names.
+brew "git"
+brew "gh"
+brew "mise"

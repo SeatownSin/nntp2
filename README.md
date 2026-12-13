@@ -4,11 +4,8 @@ A platform for creating and sharing content, with no server to trust. Content
 and responses are static files, signed by their authors, published to GitHub
 at first and to any static host later.
 
-Status: the file format is implemented and tested. The command-line tool has
-`init`, `keygen`, `profile`, `connect` and `publish`, and the local app
-(`npm start`) sets up your identity, publishes it, adds connections and pulls
-from them. The rest of the tool and the reader are not
-written yet.
+Status: the file format, the command-line tool and the local app work. A
+reader that runs in a browser with nothing installed is not written yet.
 
 | Document                                 | What it covers                              |
 |------------------------------------------|---------------------------------------------|
@@ -18,6 +15,44 @@ written yet.
 | [The site](https://facetcounter.github.io/nntp2/) | For someone new: how posts are files their author owns, how a key pair is an identity with no server, and pages on the verbs, the cryptography, groups and the roadmap |
 | [.claude/skills/](.claude/skills/README.md) | Guidelines for changing the code, for coding agents and for people |
 | [plans/](plans/)                         | Work not done yet: stubs in `todo/`, plans in `ready/`, finished work in `done/` |
+
+## Getting started
+
+You need a Mac or Linux, and a GitHub account to publish with.
+
+1. Get the code and install what it needs:
+
+   ```
+   git clone https://github.com/facetcounter/nntp2.git
+   cd nntp2
+   install/install.sh
+   ```
+
+   The script checks for Homebrew, git, the GitHub CLI, mise, Node and the
+   npm packages, and installs what is missing. Do what it lists at the end.
+   It is safe to run again.
+2. Make an empty public repository for your content. If `gh` is not signed in
+   yet, run `gh auth login` first and choose HTTPS.
+
+   ```
+   gh repo create <handle>-nntp2 --public
+   ```
+
+3. Start the app, then open <http://localhost:4000>:
+
+   ```
+   npm start
+   ```
+
+4. The app takes you through the rest: paste the URL that step 2 printed,
+   create your identity, and choose a handle.
+5. Back up `me/identity.key` somewhere private. It is your identity, and
+   nobody can reset it.
+6. Write a post and press "Publish". Publishing is permanent: you can remove
+   your own copy later, but not the copies other people made.
+
+To follow someone, paste the `connection` line they send you into "Add
+connection". Yours, to send to them, is under your name.
 
 ## The idea
 
@@ -162,6 +197,8 @@ app/api.ts       the local app's JSON API
 app/web/         the local app's React front end
 web/             static reader: verifies items, shows threads     (not written)
 site/            the pages on GitHub Pages: overview, verbs, cryptography, groups, roadmap
+install/install.sh   checks for what nntp2 needs, and installs what is missing
+install/Brewfile     the tools Homebrew installs
 scripts/worktree.sh  makes a worktree for a branch, set up to act as a user
 scripts/sim.sh       runs the app for several users
 scripts/experiment.ts starts and resets a branch of everyone's content repository
@@ -281,9 +318,7 @@ the user whose content repository is at `me.dir`, and does all its work
 through `src/store.ts` and `src/git.ts`, the same code as the commands.
 
 ```
-cd nntp2
-npm install
-npm start                   opens http://localhost:4000
+npm start                   serves http://localhost:4000
 ```
 
 `npm start` runs one Node process. It serves the JSON API under `/api/` and
@@ -388,11 +423,12 @@ implementable plans in `plans/ready/`, finished work in `plans/done/`.
 
 ## Development
 
-Tool versions are pinned in `mise.toml` and managed by [mise](https://mise.jdx.dev/).
+`install/install.sh` sets up everything, as "Getting started" says. Run it
+again when `mise.toml`, `install/Brewfile` or `package-lock.json` changes.
+The version of Node is pinned in `mise.toml` and managed by
+[mise](https://mise.jdx.dev/).
 
 ```
-mise install         # installs the pinned Node
-npm install
 npm run check        # type check, then tests
 ```
 
