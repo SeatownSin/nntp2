@@ -1,0 +1,39 @@
+# Encryption explainers
+
+Explain to the person using the app how the cryptography works, in terms
+of what the feature in front of them does. Each explainer starts from
+something the user sees or does, and says which idea is behind it and what
+follows from it: why a post shows as theirs, why a lost key cannot be
+reset, what a private post hides and what it does not.
+
+The facts are in the
+[keys-and-encryption skill](../../.claude/skills/keys-and-encryption/SKILL.md)
+and in [private-posts](../ready/private-posts.md), written for someone who
+builds it. These are for someone who uses it.
+
+A first list, each tied to what the user meets:
+
+| What the user sees or does | The idea behind it |
+|----------------------------|--------------------|
+| "Create a new identity", and no password reset | A key pair: the secret makes signatures, and the public key is who you are |
+| A post shows under a name, and a tampered one shows as missing | A signature, checked with the author's public key and nothing else |
+| The connection line has a key in it, and the app warns if a location shows another | Trusting a key once, from the person, and holding the location to it |
+| A stranger's handle is not shown | A handle proves nothing. A key does |
+| "Publishing is permanent" | A signed file stays valid in every copy, whoever holds it |
+| Choosing who can read a private post | Encrypting once with a random key, and that key once for each reader |
+| Others can see that a private post exists, when, and how large | What encryption hides and what it leaves in view |
+| Someone must sign their profile again before you can choose them | A separate key for encryption, published in the profile |
+
+## Open questions
+
+1. Where they are shown: beside the feature in the app, such as behind a
+   "How does this work?" link, as pages in `docs/`, or both with one
+   source?
+2. How long each is, and whether it has a picture.
+3. Who checks them against the code when the code changes. A wrong
+   explainer is worse than none, because the user decides what to trust
+   from it.
+4. Whether they are translated with the rest of the app:
+   [localization](localization.md).
+5. Whether the ones about signing are written now, and the ones about
+   private posts with that feature.

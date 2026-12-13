@@ -35,6 +35,34 @@ description: Read this when you decide where a file, a setting or a piece of sta
 6. `me/` and `connections/` sit inside the code repository's directory only
    as a convenient place for checkouts. The code repository ignores them.
 
+## Settings and secrets
+
+1. Read every setting that is not a secret through the
+   [`config`](https://www.npmjs.com/package/config) module, in
+   `src/config.ts`: a path, a port, a branch, a limit. Give it a default in
+   `config/default.json`, a name in
+   `config/custom-environment-variables.json` if it can be set from the
+   environment, and a row in the table under "Configuration" in the
+   [README](../../../README.md). One place then says what can be set and
+   what it is when nobody sets it.
+2. Do not read `process.env` for a setting anywhere else. A setting read
+   that way has no default anyone can find and is in no table.
+3. Never put a secret in `config/`, in `default.json` or in `local.json`.
+   The `config` module will print and merge whatever it holds, and
+   `default.json` is committed.
+4. The user's secret stays in the key file, as the
+   [keys-and-encryption skill](../keys-and-encryption/SKILL.md) says, and
+   nowhere else.
+
+### Not built yet
+
+1. Other secrets, the first being a GitHub token, go in a `.env` file that
+   git ignores: [env-file](../../../plans/todo/env-file.md).
+2. Four settings are read straight from the environment: `PORT` in
+   `app/server.ts`, `NNTP2_SIM_DIR` and `NNTP2_EXPERIMENTS_DIR` in
+   `scripts/experiment.ts`, and `CHROME` in `scripts/walkthrough.ts`:
+   [settings-through-config](../../../plans/todo/settings-through-config.md).
+
 ## Content repositories outlive the tools
 
 A user can upgrade the code repository, switch to another version, or use a

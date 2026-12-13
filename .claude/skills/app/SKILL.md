@@ -20,6 +20,8 @@ does is in "The local app" in the [README](../../../README.md).
 3. `app/web/` is the React front end. It talks to the server only through
    `app/web/api.ts`, and keeps no state besides what the server last
    returned. Reload must always show the truth on disk.
+   How its components and state are built is in the
+   [front-end skill](../front-end/SKILL.md).
 4. The front end takes the API's types from `app/types.ts`, which takes them
    from `src/views.ts`. The only code it imports from `src/` is the format
    code, such as `src/connectionline.ts`, for display and checks, so the app

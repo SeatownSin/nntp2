@@ -12,6 +12,7 @@
     "sim": "scripts/sim.sh",
     "experiment": "node scripts/experiment.ts",
     "walkthrough": "node scripts/walkthrough.ts",
+    "web-guides": "node scripts/web-guides.ts",
     "test": "node --test",
     "typecheck": "tsc && tsc -p app/web",
     "check": "npm run typecheck && npm test"
