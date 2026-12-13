@@ -10,14 +10,17 @@ import {
   checkoutBranch,
   clone,
   commit,
+  committedBytes,
   committedTopLevel,
   currentBranch,
   hasCommits,
   isIgnored,
   isRepository,
   isTracked,
+  keepBytes,
   push,
   remoteUrl,
+  restore,
   unpushed,
 } from "./git.ts";
 import { cleanImage, filesIn, ImageError, imageMarkdown, MAX_IMAGES, sizeText } from "./image.ts";
@@ -31,11 +34,11 @@ import {
   reactionEmoji,
   writeItem,
 } from "./item.ts";
-import { type Identity, loadIdentity, newIdentity, PUBLIC_KEY } from "./keys.ts";
+import { type Bytes, type Identity, loadIdentity, newIdentity, PUBLIC_KEY } from "./keys.ts";
 import { type Connection, HANDLE, type NewProfile, type Profile, readProfile, writeProfile } from "./profile.ts";
 import { ID, type Ref } from "./ref.ts";
 import { now } from "./signed.ts";
-import { readTree } from "./tree.ts";
+import { readTree, verifyBytes } from "./tree.ts";
 import type { Change, PublishState, Status } from "./views.ts";
 
 export type { PublishState, Stage, Status } from "./views.ts";
@@ -84,6 +87,44 @@ export async function ignoreKeyFile(meDir: string, keyFile: string): Promise<voi
 }
 
 /**
+ * Makes git keep the exact bytes of every file in the user's content
+ * repository, and undoes what it did to the user's own signed files before:
+ * one that fails verification, and verifies as committed, is restored. No
+ * other file is touched, because it may be work that is not published. Call
+ * this before reading or writing the tree in anything that changes it.
+ */
+export async function keepOwnBytes(meDir: string, publicKey: string): Promise<void> {
+  // Without its own repository, git would find the one that holds `meDir`.
+  if (!isRepository(meDir) || !(await keepBytes(meDir))) return;
+  const verifies = async (file: string, read: () => Bytes | Promise<Bytes>) => {
+    try {
+      await verifyBytes(publicKey, file, await read());
+      return true;
+    } catch {
+      return false;
+    }
+  };
+  for (const { path: file, kind } of changes(meDir, [publicKey])) {
+    if (kind !== "changed") continue;
+    const onDisk = path.join(meDir, file);
+    // A link was put there by a person, and is not git's doing.
+    if (!(await fs.lstat(onDisk)).isFile()) continue;
+    if (await verifies(file, async () => new Uint8Array(await fs.readFile(onDisk)))) continue;
+    if (await verifies(file, () => committedBytes(meDir, file))) await restore(meDir, file);
+  }
+}
+
+/**
+ * Does `keepOwnBytes` for whoever owns the key file. Does nothing before
+ * there is a key: the files could not be repaired yet, and `keepOwnBytes`
+ * looks at them only the first time.
+ */
+export async function keepBytesOf(meDir: string, keyFile: string): Promise<void> {
+  if (!isRepository(meDir) || !(await exists(keyFile))) return;
+  await keepOwnBytes(meDir, (await loadKeyFile(keyFile)).publicKey);
+}
+
+/**
  * Clones the user's content repository from `url` into `meDir`, then makes
  * git ignore the key file. Running it again with the same URL only does the
  * second part. Refuses when `meDir` holds anything else, and never deletes
@@ -116,6 +157,7 @@ export async function initRepository(meDir: string, keyFile: string, url: string
       throw e;
     }
   }
+  await keepBytesOf(meDir, keyFile);
   await ignoreKeyFile(meDir, keyFile);
   return ownStatus(meDir, keyFile);
 }
@@ -221,6 +263,7 @@ export async function readOwnProfile(meDir: string, publicKey: string): Promise<
 
 /** Signs a profile and writes it into the content repository. Returns its path. */
 export async function writeOwnProfile(meDir: string, identity: Identity, profile: NewProfile): Promise<string> {
+  await keepOwnBytes(meDir, identity.publicKey);
   const file = profilePath(meDir, identity.publicKey);
   await fs.mkdir(path.dirname(file), { recursive: true });
   await fs.writeFile(file, await writeProfile(identity, profile));
@@ -256,6 +299,7 @@ export async function updateOwnProfile(meDir: string, identity: Identity, change
   if (change.handle !== undefined && !HANDLE.test(change.handle)) {
     throw new Error("a handle is 1 to 64 letters, digits, '.', '_' or '-', and does not start with a dot");
   }
+  await keepOwnBytes(meDir, identity.publicKey);
   const current = await readOwnProfile(meDir, identity.publicKey);
   const handle = change.handle ?? current?.handle;
   return writeOwnProfile(meDir, identity, {
@@ -272,6 +316,7 @@ export async function updateOwnProfile(meDir: string, identity: Identity, change
  * or if the profile already has a connection to that public key.
  */
 export async function addOwnConnection(meDir: string, identity: Identity, connection: Connection): Promise<Profile> {
+  await keepOwnBytes(meDir, identity.publicKey);
   const current = await readOwnProfile(meDir, identity.publicKey);
   if (current === undefined) throw new Error(`you have no profile yet. Run "nntp2 profile --handle <h>" first.`);
   if (current.connections.some((c) => c.publicKey === connection.publicKey)) {
@@ -292,6 +337,7 @@ export async function addOwnConnection(meDir: string, identity: Identity, connec
  * Throws if there is no profile or no such line. Returns the new profile.
  */
 export async function removeOwnConnection(meDir: string, identity: Identity, publicKey: string): Promise<Profile> {
+  await keepOwnBytes(meDir, identity.publicKey);
   const current = await readOwnProfile(meDir, identity.publicKey);
   if (current === undefined) throw new Error(`you have no profile yet. Run "nntp2 profile --handle <h>" first.`);
   if (!current.connections.some((c) => c.publicKey === publicKey)) {
@@ -312,6 +358,7 @@ export async function removeOwnConnection(meDir: string, identity: Identity, pub
  * the user has no profile, so that readers have a name to show.
  */
 export async function writeOwnItem(meDir: string, identity: Identity, item: NewItem): Promise<ItemKey> {
+  await keepOwnBytes(meDir, identity.publicKey);
   if ((await readOwnProfile(meDir, identity.publicKey)) === undefined) {
     throw new Error(`you have no profile yet. Run "nntp2 profile --handle <h>" first.`);
   }
@@ -359,6 +406,7 @@ export async function writeOwnPost(
   const body =
     shown.length === 0 ? post.text : [post.text.trimEnd(), ...shown].filter((t) => t !== "").join("\n\n") + "\n";
 
+  await keepOwnBytes(meDir, identity.publicKey);
   const dir = path.join(meDir, identity.publicKey, "files");
   const written: string[] = [];
   try {
@@ -404,6 +452,7 @@ async function removingFiles(meDir: string, publicKey: string, remove: () => Pro
  */
 export async function removeOwnItem(meDir: string, publicKey: string, id: string): Promise<boolean> {
   if (!ID.test(id)) throw new Error(`bad content id ${JSON.stringify(id)}`);
+  await keepOwnBytes(meDir, publicKey);
   const dir = path.join(meDir, publicKey, id);
   if (!(await exists(dir))) return false;
   await removingFiles(meDir, publicKey, () => fs.rm(dir, { recursive: true, force: true }));
@@ -424,6 +473,7 @@ export async function removeOwnVersion(
 ): Promise<boolean> {
   if (!ID.test(id)) throw new Error(`bad content id ${JSON.stringify(id)}`);
   if (!Number.isSafeInteger(version) || version < 1) throw new Error(`bad version ${version}`);
+  await keepOwnBytes(meDir, publicKey);
   const dir = path.join(meDir, publicKey, id);
   const file = path.join(dir, `${version}.txt`);
   if (!(await exists(file))) return false;
@@ -446,6 +496,7 @@ export interface ItemChange {
  */
 export async function editOwnItem(meDir: string, identity: Identity, id: string, change: ItemChange): Promise<ItemKey> {
   if (!ID.test(id)) throw new Error(`bad content id ${JSON.stringify(id)}`);
+  await keepOwnBytes(meDir, identity.publicKey);
   const versions = (await readTree(meDir, identity.publicKey)).items.filter((item) => item.key.id === id);
   if (versions.length === 0) throw new Error(`you have no content ${id}`);
   const latest = versions.reduce((a, b) => (b.key.version > a.key.version ? b : a));
@@ -487,6 +538,7 @@ async function ownReactions(meDir: string, publicKey: string, ref: Ref, emoji: s
  */
 export async function react(meDir: string, identity: Identity, ref: Ref, emoji: string): Promise<ItemKey | undefined> {
   if (!isEmoji(emoji)) throw new Error(`${JSON.stringify(emoji)} is not one emoji`);
+  await keepOwnBytes(meDir, identity.publicKey);
   if ((await ownReactions(meDir, identity.publicKey, ref, emoji)).length > 0) return undefined;
   return writeOwnItem(meDir, identity, { type: REACTION_TYPE, refs: [ref], body: new TextEncoder().encode(emoji) });
 }
@@ -497,6 +549,7 @@ export async function react(meDir: string, identity: Identity, ref: Ref, emoji: 
  */
 export async function unreact(meDir: string, identity: Identity, ref: Ref, emoji: string): Promise<number> {
   if (!isEmoji(emoji)) throw new Error(`${JSON.stringify(emoji)} is not one emoji`);
+  await keepOwnBytes(meDir, identity.publicKey);
   const found = await ownReactions(meDir, identity.publicKey, ref, emoji);
   const ids = new Set(found.map((item) => item.key.id));
   for (const id of ids) await removeOwnItem(meDir, identity.publicKey, id);
@@ -599,6 +652,7 @@ export interface Published {
  * pulls, merges or forces.
  */
 export async function publish(meDir: string, keyFile: string, branch?: string): Promise<Published> {
+  await keepBytesOf(meDir, keyFile);
   const before = await publishState(meDir, keyFile, branch);
   if (before.problems.length > 0) {
     throw new PublishError(`nothing was published:\n  ${before.problems.join("\n  ")}`);

@@ -24,17 +24,31 @@ description: Read this when you change `src/cli.ts`, `src/store.ts`, `src/tree.t
 3. `src/git.ts` is the only file that runs git. Pass it paths relative to
    the repository. Git resolves symlinks, and on macOS the temp directory is
    one, so absolute paths can look like they are outside the repository.
-4. Git must never wait for input. `clone`, `update` and `push` set
+4. Make a clone only with `clone` in `src/git.ts`. It runs `keepBytes`
+   before git writes any file, so git never changes the bytes a signature
+   covers, whatever the user's settings say. Do not pass
+   `-c core.autocrlf=false` instead: it does nothing about attributes
+   files.
+5. A function that changes the user's content repository calls
+   `keepOwnBytes` before it reads the tree. It repairs a `me/` that the user
+   cloned by hand. A command or a route that reads the profile or the tree
+   before it calls such a function calls `keepBytesOf` first, or the files
+   git changed stop it. A `GET` route only reads, so it calls neither.
+   The app's server also calls `keepBytesOf` when it starts.
+6. `keepOwnBytes` restores a file only when it fails verification and the
+   committed one verifies. Anything else may be work that is not published,
+   so never reset `me/`.
+7. Git must never wait for input. `clone`, `update` and `push` set
    `GIT_TERMINAL_PROMPT=0` and SSH batch mode, so an unreachable connection
    fails at once with a message instead of hanging the server.
-5. Give git a secret only through the environment, as `quietEnv` does with
+8. Give git a secret only through the environment, as `quietEnv` does with
    the GitHub token. Never put one in a URL, an argument or git's
    configuration files: git prints URLs in its errors, and other programs
    can read the rest.
-6. Put any shape that the local app's front end also needs in
+9. Put any shape that the local app's front end also needs in
    `src/views.ts`, as types only. The front end cannot load a file that
    imports Node modules, even for its types.
-7. Only `src/cli.ts`, `src/store.ts`, `src/connections.ts`, `src/tree.ts` and
+10. Only `src/cli.ts`, `src/store.ts`, `src/connections.ts`, `src/tree.ts` and
    `src/git.ts` use Node modules. The format code, and `src/feed.ts`, which
    builds the feed from items already read, must still run in a browser. See the
    [structure skill](../structure/SKILL.md).

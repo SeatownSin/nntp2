@@ -40,7 +40,9 @@ and exit, is in the [commands skill](../commands/SKILL.md).
    is taken by another connection, it fails and says to pass an
    alias. A name the tool made up would be shown as theirs in the reader.
 7. `update` in `src/git.ts` resets a copy to its upstream branch, so a
-   connection who rewrote their history is shown as they are now. It never
+   connection who rewrote their history is shown as they are now. It calls
+   `keepBytes` before the reset, which repairs a copy whose files git
+   changed. It never
    runs `git clean`: the tool never writes in a copy, and reads only the
    connection's own tree.
 8. Pass the `branch` setting to `clone` and `update`. They read that branch if

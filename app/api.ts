@@ -19,6 +19,7 @@ import {
   createKeyFile,
   editOwnItem,
   initRepository,
+  keepBytesOf,
   loadKeyFile,
   type NewImage,
   ownStatus,
@@ -73,6 +74,8 @@ export async function handleApi(req: IncomingMessage, res: ServerResponse, paths
       await sendFile(res, file[1]!, file[2]!, paths);
       return true;
     }
+    // Before the route reads your profile: one that git changed would stop it.
+    if (req.method === "POST") await keepBytesOf(paths.meDir, paths.keyFile);
     const body = await route_(route, req, paths);
     send(
       res,

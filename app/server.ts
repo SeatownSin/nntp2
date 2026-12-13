@@ -7,10 +7,18 @@ import path from "node:path";
 import react from "@vitejs/plugin-react";
 import { createServer as createVite } from "vite";
 import { config, root } from "../src/config.ts";
+import { keepBytesOf } from "../src/store.ts";
 import { handleApi, isOwnOrigin } from "./api.ts";
 
 const port = Number(process.env["PORT"] ?? 4000);
 if (!Number.isInteger(port) || port <= 0 || port > 65535) throw new Error(`bad PORT ${process.env["PORT"]}`);
+
+try {
+  await keepBytesOf(config.meDir, config.keyFile);
+} catch (e) {
+  // The page still starts, and says what is wrong with the key or the repository.
+  console.error(`could not check ${config.meDir}: ${e instanceof Error ? e.message : String(e)}`);
+}
 
 const server = http.createServer();
 const vite = await createVite({

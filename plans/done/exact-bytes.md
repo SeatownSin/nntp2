@@ -119,3 +119,34 @@ Then run the whole suite once with that `GIT_CONFIG_GLOBAL`.
 
 `npm run check` passes with `GIT_CONFIG_GLOBAL` naming the file in "Tests",
 and passes without it.
+
+## Result
+
+Built as planned, in `src/git.ts`, `src/store.ts` and `app/server.ts`, with
+tests in `test/bytes.test.ts`. These parts differ from the plan or add to it.
+
+1. `keepBytesOf(meDir, keyFile)` in `src/store.ts` does `keepOwnBytes` for
+   the owner of the key file, and nothing when there is no key or no
+   repository. The server calls it at start.
+2. The plan calls `keepOwnBytes` only from the functions in `src/store.ts`.
+   That is too late in places: a command or a route that reads the profile
+   first stops at the profile git changed. So `connect` and `disconnect` in
+   `src/connections.ts` call `keepOwnBytes`, and `nntp2 pull`,
+   `nntp2 publish` and every `POST` route in `app/api.ts` call
+   `keepBytesOf` before they read anything.
+3. `createKeyFile` does not call it. A new identity has no files to repair,
+   and once the line is there the files are not looked at again. For the same
+   reason `init` on a clone made by hand adds the line only when there is a
+   key.
+4. `verifyBytes` in `src/tree.ts` verifies one file of any kind, images
+   included, because an attributes file can make git change those too.
+5. A `.gitignore` in `me/` that git had changed is left alone, as it is not
+   signed, and can show as one change in the publish bar.
+
+One case still needs the app to be started again: someone clones `me/` by
+hand and copies in a key they already had while the app is running. The
+page then reads a profile that fails, and a `GET` repairs nothing. Starting
+the app again, or any command that changes or publishes, repairs it.
+
+The fault was confirmed by taking out parts of the fix: without the new
+index, or without the line in `clone` and `update`, the tests fail.
