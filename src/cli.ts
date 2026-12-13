@@ -22,6 +22,7 @@ import {
   edited,
   editOwnItem,
   initRepository,
+  keepBytesOf,
   loadKeyFile,
   publish as publishRepository,
   publishState,
@@ -87,9 +88,9 @@ async function profile(args: string[]): Promise<void> {
     allowPositionals: false,
   });
   const identity = await loadKeyFile(config.keyFile);
-  const current = await readOwnProfile(config.meDir, identity.publicKey);
 
   if (values.handle === undefined && values.bio === undefined) {
+    const current = await readOwnProfile(config.meDir, identity.publicKey);
     if (current === undefined) {
       console.log(`public key: ${identity.publicKey}\nNo profile yet. Make one with "nntp2 profile --handle <h>".`);
     } else {
@@ -224,6 +225,7 @@ async function disconnect(args: string[]): Promise<void> {
 
 async function pull(args: string[]): Promise<void> {
   parseArgs({ args, options: {}, allowPositionals: false });
+  await keepBytesOf(config.meDir, config.keyFile);
   const profile = await ownProfile();
   const listed = await refreshConnections(config.connectionsDir, profile.connections, config.branch);
   if (profile.connections.length === 0) {
@@ -364,6 +366,7 @@ see whom you pull from. Nothing is published until you run "nntp2 publish".`;
 
 async function publish(args: string[]): Promise<void> {
   const { values } = parseArgs({ args, options: { yes: { type: "boolean" } }, allowPositionals: false });
+  await keepBytesOf(config.meDir, config.keyFile);
   const state = await publishState(config.meDir, config.keyFile, config.branch);
   if (state.problems.length > 0) {
     throw new Error(`nothing was published:\n  ${state.problems.join("\n  ")}`);

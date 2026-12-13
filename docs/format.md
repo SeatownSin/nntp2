@@ -29,6 +29,14 @@ whatever the user calls themselves. For example, `facetcounter-test-nntp2`.
 The handle is a convenience for people. It proves nothing, and two users can
 pick the same one. Identity is always the public key.
 
+Git can change the bytes of a file when it commits it and when it checks it
+out: line endings, through `core.autocrlf` or an attributes file, and more
+through the `ident`, `filter` and `working-tree-encoding` attributes. A
+signed file that was changed fails verification, so a tool that uses git
+has to stop this in every clone it reads or publishes from. One line in the
+clone's own `.git/info/attributes` does it, and outranks every other
+setting: `* -text -filter -ident -working-tree-encoding`.
+
 ## Signed files
 
 Items and profiles share one file layout:

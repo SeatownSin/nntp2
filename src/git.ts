@@ -4,6 +4,7 @@
  */
 import { execFile, spawnSync } from "node:child_process";
 import fs from "node:fs";
+import path from "node:path";
 import type { Change } from "./views.ts";
 
 function git(dir: string, args: readonly string[]): { status: number | null; stdout: string } {
@@ -87,14 +88,50 @@ function gitAsync(args: readonly string[], cwd?: string): Promise<string> {
 }
 
 /**
+ * Tells git to keep every file as it is. A signature covers the exact bytes
+ * of a file, and git can be set up to change line endings and more.
+ */
+const KEEP_BYTES = "* -text -filter -ident -working-tree-encoding";
+
+/**
+ * Makes git keep the exact bytes of every file in the clone at `dir`,
+ * whatever the user's settings and the repository's own `.gitattributes`
+ * say. Returns whether the clone was not set up that way before. If so, its
+ * files may already have been changed: git now sees that they differ from
+ * what is committed, and what is staged is unstaged, but no file is touched.
+ */
+export async function keepBytes(dir: string): Promise<boolean> {
+  // `info/attributes` outranks every other attributes file and `core.autocrlf`, and is never published.
+  const attributes = await gitPath(dir, "info/attributes");
+  const before = fs.existsSync(attributes) ? fs.readFileSync(attributes, "utf8") : "";
+  if (before.split(/\r?\n/).includes(KEEP_BYTES)) return false;
+  const gap = before === "" || before.endsWith("\n") ? "" : "\n";
+  fs.mkdirSync(path.dirname(attributes), { recursive: true });
+  fs.writeFileSync(attributes, `${before}${gap}${KEEP_BYTES}\n`);
+  // The index holds sizes and times noted under the old settings, and git would trust them.
+  fs.rmSync(await gitPath(dir, "index"), { force: true });
+  await gitAsync(["reset", "--quiet"], dir);
+  return true;
+}
+
+/** Where git keeps `name`, a path in its own directory, for the clone at `dir`. */
+async function gitPath(dir: string, name: string): Promise<string> {
+  return path.resolve(dir, (await gitAsync(["rev-parse", "--git-path", name], dir)).replace(/\r?\n$/, ""));
+}
+
+/**
  * Clones `url` into `dir`, which must not exist yet or be empty. With
  * `branch`, shows what that branch holds if the repository has it, and the
  * default branch if not.
  */
 export async function clone(url: string, dir: string, branch?: string): Promise<void> {
-  await gitAsync(["clone", "--quiet", "--", url, dir]);
+  // No file may be written before `keepBytes`, or git could change its bytes.
+  await gitAsync(["clone", "--quiet", "--no-checkout", "--", url, dir]);
+  await keepBytes(dir);
   if (branch !== undefined && hasRemoteBranch(dir, branch)) {
     await gitAsync(["reset", "--hard", "--quiet", `refs/remotes/origin/${branch}`], dir);
+  } else if (hasCommits(dir)) {
+    await gitAsync(["reset", "--hard", "--quiet"], dir);
   }
 }
 
@@ -128,7 +165,8 @@ export async function checkoutBranch(dir: string, branch: string): Promise<void>
  * Fetches the clone at `dir` and resets it to what its upstream branch
  * holds now, even when the owner rewrote their history. With `branch`, it
  * is reset to that branch if the owner has it, and to the default branch if
- * not, so a branch they deleted stops showing. Untracked files are
+ * not, so a branch they deleted stops showing. A file whose bytes git
+ * changed in an older copy gets the right ones. Untracked files are
  * left alone: the tool never writes them, so a person put them there. A
  * repository with nothing pushed yet has no upstream branch, and is left as
  * it is.
@@ -137,7 +175,21 @@ export async function update(dir: string, branch?: string): Promise<void> {
   await gitAsync(["fetch", "--quiet", "--force", "--prune"], dir);
   const target = branch !== undefined && hasRemoteBranch(dir, branch) ? `refs/remotes/origin/${branch}` : "@{upstream}";
   if (git(dir, ["rev-parse", "--verify", "--quiet", target]).status !== 0) return;
+  await keepBytes(dir);
   await gitAsync(["reset", "--hard", "--quiet", target], dir);
+}
+
+/** The bytes of `file`, a path relative to the repository, as committed at `HEAD`. */
+export function committedBytes(dir: string, file: string): Uint8Array<ArrayBuffer> {
+  const result = spawnSync("git", ["-C", dir, "cat-file", "blob", `HEAD:${file}`], { maxBuffer: 64 * 1024 * 1024 });
+  if (result.error !== undefined) throw new Error(`could not run git: ${result.error.message}`);
+  if (result.status !== 0) throw new Error(`could not read what is committed at ${file}`);
+  return new Uint8Array(result.stdout);
+}
+
+/** Puts `file`, a path relative to the repository, back to what is committed at `HEAD`. */
+export async function restore(dir: string, file: string): Promise<void> {
+  await gitAsync(["checkout", "--quiet", "HEAD", "--", file], dir);
 }
 
 /**

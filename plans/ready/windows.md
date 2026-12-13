@@ -1,15 +1,10 @@
 # Windows
 
-After: exact-bytes
-
 ## Goal
 
 Someone with a Windows computer installs nntp2, sets up an identity, reads,
 posts and publishes, as on a Mac, with nothing more than the few commands in
 the README.
-
-Build [exact-bytes](exact-bytes.md) first. Until then, no connection's posts
-verify with the settings Git for Windows usually has.
 
 ## Design
 

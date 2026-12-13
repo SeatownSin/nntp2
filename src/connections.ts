@@ -10,7 +10,7 @@ import path from "node:path";
 import { clone, isRepository, remoteUrl, update } from "./git.ts";
 import { type Identity, PUBLIC_KEY } from "./keys.ts";
 import { type Connection, dirName, HANDLE, type Profile, readProfile } from "./profile.ts";
-import { addOwnConnection, profilePath, readOwnProfile, removeOwnConnection } from "./store.ts";
+import { addOwnConnection, keepOwnBytes, profilePath, readOwnProfile, removeOwnConnection } from "./store.ts";
 import { type Problem, readTree } from "./tree.ts";
 import type { ConnectionView, Connections } from "./views.ts";
 
@@ -125,6 +125,7 @@ export async function connect(
     throw new ConnectError("an alias is 1 to 64 letters, digits, '.', '_' or '-', and does not start with a dot");
   }
   if (key !== undefined && !PUBLIC_KEY.test(key)) throw new ConnectError("a public key is 64 lowercase hex digits");
+  await keepOwnBytes(meDir, identity.publicKey);
   const own = await readOwnProfile(meDir, identity.publicKey);
   if (own === undefined) throw new ConnectError(`you have no profile yet. Run "nntp2 profile --handle <h>" first.`);
 
@@ -208,6 +209,7 @@ export interface Disconnected {
  * compared without case.
  */
 export async function disconnect(meDir: string, identity: Identity, dir: string, name: string): Promise<Disconnected> {
+  await keepOwnBytes(meDir, identity.publicKey);
   const own = await readOwnProfile(meDir, identity.publicKey);
   if (own === undefined) throw new DisconnectError(`you have no profile yet. Run "nntp2 profile --handle <h>" first.`);
   const byKey = own.connections.filter((c) => c.publicKey === name);

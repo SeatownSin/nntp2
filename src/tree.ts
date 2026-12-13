@@ -106,6 +106,30 @@ export async function readTree(repo: string, publicKey: string, options: { check
 }
 
 /**
+ * Throws unless `raw` is what the format allows at `file`, a path relative to
+ * the repository with `/` between parts, in the tree of `publicKey`.
+ */
+export async function verifyBytes(publicKey: string, file: string, raw: Bytes): Promise<void> {
+  const [author, first, second, ...rest] = file.split("/");
+  if (author === publicKey && first !== undefined && rest.length === 0) {
+    if (first === "profile.txt" && second === undefined) {
+      await readProfile(raw, publicKey);
+      return;
+    }
+    if (first === FILES && second !== undefined && FILE_NAME.test(second)) {
+      await checkImage(second, raw);
+      return;
+    }
+    const version = second?.endsWith(".txt") ? second.slice(0, -".txt".length) : "";
+    if (ID.test(first) && VERSION.test(version)) {
+      await readItem(raw, { author: publicKey, id: first, version: Number(version) });
+      return;
+    }
+  }
+  throw new Error("the format has no file by this name");
+}
+
+/**
  * Reads one image from the tree of `publicKey` inside `repo`. Throws unless it
  * is there and is what its name says. Never follows a symbolic link, which
  * could lead out of the repository.
