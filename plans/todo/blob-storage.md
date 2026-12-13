@@ -89,7 +89,7 @@ gate is for hiding signal. The encryption is the access control.
 3. **Money.** The owner pays for what is stored and for what is fetched,
    and anyone can fetch a public blob as often as they like.
 4. **Credentials.** Uploading needs a secret for the store. It goes in the
-   `.env` file: [env-file](env-file.md).
+   `.env` file: [env-file](../done/env-file.md).
 5. **Removal.** Deleting from a bucket really deletes the bytes there,
    where git keeps them in its history. Copies others made still remain.
 6. **Cleaning.** An image is cleaned of what the camera wrote before it is

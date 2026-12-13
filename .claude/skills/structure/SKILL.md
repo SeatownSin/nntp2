@@ -53,12 +53,15 @@ description: Read this when you decide where a file, a setting or a piece of sta
 4. The user's secret stays in the key file, as the
    [keys-and-encryption skill](../keys-and-encryption/SKILL.md) says, and
    nowhere else.
+5. Any other secret, such as a GitHub token, goes in `.env` at the root of
+   the code repository, which git ignores. Add its name to `SECRETS` in
+   `src/config.ts`, and to `.env.example` with a short comment and no value.
+   `loadSecrets` puts it in `process.env`. Do not add it to `Config`, which
+   gets printed and passed around.
 
 ### Not built yet
 
-1. Other secrets, the first being a GitHub token, go in a `.env` file that
-   git ignores: [env-file](../../../plans/todo/env-file.md).
-2. Four settings are read straight from the environment: `PORT` in
+1. Four settings are read straight from the environment: `PORT` in
    `app/server.ts`, `NNTP2_SIM_DIR` and `NNTP2_EXPERIMENTS_DIR` in
    `scripts/experiment.ts`, and `CHROME` in `scripts/walkthrough.ts`:
    [settings-through-config](../../../plans/todo/settings-through-config.md).

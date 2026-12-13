@@ -35,12 +35,38 @@ export function isTracked(dir: string, file: string): boolean {
  * Git must never stop to ask for a password or a host key: there may be no
  * terminal, and a connection's repository that needs one is simply unreachable.
  */
-function quietEnv(): NodeJS.ProcessEnv {
+export function quietEnv(env: NodeJS.ProcessEnv = process.env): NodeJS.ProcessEnv {
   return {
-    ...process.env,
+    ...env,
     GIT_TERMINAL_PROMPT: "0",
-    GIT_SSH_COMMAND: process.env["GIT_SSH_COMMAND"] ?? "ssh -o BatchMode=yes",
+    GIT_SSH_COMMAND: env["GIT_SSH_COMMAND"] ?? "ssh -o BatchMode=yes",
+    ...(env["NNTP2_GITHUB_TOKEN"] ? githubTokenConfig(env) : {}),
   };
+}
+
+/**
+ * Settings, for one run of git, that make it use the token in
+ * `NNTP2_GITHUB_TOKEN` for github.com and no other host. The helper reads
+ * the token from the environment, so it is never in a URL, in a file, in an
+ * argument or in what git prints.
+ */
+function githubTokenConfig(env: NodeJS.ProcessEnv): NodeJS.ProcessEnv {
+  const helper = `!f() { test "$1" = get && printf 'username=x-access-token\\npassword=%s\\n' "$NNTP2_GITHUB_TOKEN"; }; f`;
+  const settings = [
+    // Empty drops the helpers set up on this machine, which would answer first or save the token.
+    ["credential.https://github.com.helper", ""],
+    ["credential.https://github.com.helper", helper],
+    // A token works only over HTTPS. Remotes and profiles keep the address they have.
+    ["url.https://github.com/.insteadOf", "git@github.com:"],
+    ["url.https://github.com/.insteadOf", "ssh://git@github.com/"],
+  ] as const;
+  const first = Number(env["GIT_CONFIG_COUNT"] ?? 0);
+  const out: NodeJS.ProcessEnv = { GIT_CONFIG_COUNT: String(first + settings.length) };
+  settings.forEach(([key, value], i) => {
+    out[`GIT_CONFIG_KEY_${first + i}`] = key;
+    out[`GIT_CONFIG_VALUE_${first + i}`] = value;
+  });
+  return out;
 }
 
 /** Runs git without blocking. Throws an Error holding git's message on failure. */

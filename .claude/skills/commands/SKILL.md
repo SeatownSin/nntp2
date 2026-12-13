@@ -27,10 +27,14 @@ description: Read this when you change `src/cli.ts`, `src/store.ts`, `src/tree.t
 4. Git must never wait for input. `clone`, `update` and `push` set
    `GIT_TERMINAL_PROMPT=0` and SSH batch mode, so an unreachable connection
    fails at once with a message instead of hanging the server.
-5. Put any shape that the local app's front end also needs in
+5. Give git a secret only through the environment, as `quietEnv` does with
+   the GitHub token. Never put one in a URL, an argument or git's
+   configuration files: git prints URLs in its errors, and other programs
+   can read the rest.
+6. Put any shape that the local app's front end also needs in
    `src/views.ts`, as types only. The front end cannot load a file that
    imports Node modules, even for its types.
-6. Only `src/cli.ts`, `src/store.ts`, `src/connections.ts`, `src/tree.ts` and
+7. Only `src/cli.ts`, `src/store.ts`, `src/connections.ts`, `src/tree.ts` and
    `src/git.ts` use Node modules. The format code, and `src/feed.ts`, which
    builds the feed from items already read, must still run in a browser. See the
    [structure skill](../structure/SKILL.md).
