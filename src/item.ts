@@ -66,10 +66,7 @@ const MAX_EMOJI_BYTES = 64;
 export function isEmoji(text: string): boolean {
   if (text === "" || new TextEncoder().encode(text).length > MAX_EMOJI_BYTES) return false;
   if (/[\s\p{Cc}]/u.test(text)) return false;
-  const segments = new Intl.Segmenter(undefined, { granularity: "grapheme" }).segment(text);
-  let count = 0;
-  for (const _ of segments) if (++count > 1) return false;
-  return count === 1;
+  return [...new Intl.Segmenter(undefined, { granularity: "grapheme" }).segment(text)].length === 1;
 }
 
 /** Whether an item's type is the reaction type, ignoring case and parameters. */

@@ -46,16 +46,21 @@ export function AddImage({ onAdd }: { onAdd: (image: ChosenImage) => void }) {
   );
 }
 
+/** Shows a file that is only in the page, through an address that lasts as long as this does. */
+function Preview({ file }: { file: Blob }) {
+  const img = useRef<HTMLImageElement>(null);
+  useEffect(() => {
+    const url = URL.createObjectURL(file);
+    img.current!.src = url;
+    return () => URL.revokeObjectURL(url);
+  }, [file]);
+  return <img ref={img} alt="" />;
+}
+
 /** One chosen image, with a box for its description. */
 export function Chosen(props: { image: ChosenImage; onChange: (image: ChosenImage) => void; onRemove: () => void }) {
   const { image, onChange, onRemove } = props;
-  const [url, setUrl] = useState<string>();
   const [failed, setFailed] = useState(false);
-  useEffect(() => {
-    const made = URL.createObjectURL(image.file);
-    setUrl(made);
-    return () => URL.revokeObjectURL(made);
-  }, [image.file]);
   const makeSmaller = () =>
     shrink(image.file).then(
       (file) => onChange({ id: image.id, file, alt: image.alt }),
@@ -63,7 +68,7 @@ export function Chosen(props: { image: ChosenImage; onChange: (image: ChosenImag
     );
   return (
     <div className="chosen">
-      {url !== undefined && image.problem !== "not an image" && <img src={url} alt="" />}
+      {image.problem !== "not an image" && <Preview file={image.file} />}
       <div>
         <input
           value={image.alt}

@@ -33,6 +33,17 @@ interface Shown {
 const START =
   "Add a file to your folder, or delete one, and watch the feed. Brian's and Phil's files have no delete button, because they are not yours. Nor are the copies other people have made of your files: deleting does not reach those.";
 
+async function shownIn(world: World): Promise<Shown> {
+  const files = await Promise.all(HANDLES.map((handle) => filesOf(world, handle)));
+  return { files, feed: await feedFrom(world, ME, [BRIAN, PHIL]) };
+}
+
+/** The picture as it first appears. */
+async function firstMix(as: readonly Identity[]): Promise<{ world: World; shown: Shown }> {
+  const world = await newMix(as, Date.now() - 3_600_000);
+  return { world, shown: await shownIn(world) };
+}
+
 export function Mix() {
   const [identities, setIdentities] = useState<readonly Identity[]>();
   const [world, setWorld] = useState<World>();
@@ -44,14 +55,13 @@ export function Mix() {
   const inputId = useId();
 
   async function read(of: World): Promise<void> {
-    const files = await Promise.all(HANDLES.map((handle) => filesOf(of, handle)));
-    setShown({ files, feed: await feedFrom(of, ME, [BRIAN, PHIL]) });
+    setShown(await shownIn(of));
   }
 
   async function begin(as: readonly Identity[]): Promise<void> {
-    const made = await newMix(as, Date.now() - 3_600_000);
-    setWorld(made);
-    await read(made);
+    const first = await firstMix(as);
+    setWorld(first.world);
+    setShown(first.shown);
     setNote(START);
   }
 
@@ -59,8 +69,10 @@ export function Mix() {
   useEffect(() => {
     newIdentities(HANDLES)
       .then(async (made) => {
+        const first = await firstMix(made);
         setIdentities(made);
-        await begin(made);
+        setWorld(first.world);
+        setShown(first.shown);
       })
       .catch(() => setError(true));
   }, []);

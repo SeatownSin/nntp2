@@ -4,7 +4,6 @@
  */
 import { execFile, spawnSync } from "node:child_process";
 import fs from "node:fs";
-import path from "node:path";
 import type { Change } from "./views.ts";
 
 function git(dir: string, args: readonly string[]): { status: number | null; stdout: string } {

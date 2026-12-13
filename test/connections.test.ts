@@ -263,7 +263,7 @@ test("connect adds one connection line and makes the copy, named by their handle
     { publicKey: phil.identity.publicKey, type: "pull", location: phil.url, handle: "philLapsley", others: [] },
   ]);
   assert.deepEqual(fs.readdirSync(dir), ["philLapsley"]);
-  const list = await listConnections(dir, profile!.connections);
+  const list = await listConnections(dir, profile.connections);
   assert.deepEqual(list.strays, []);
   assert.deepEqual(list.connections[0]?.warnings, []);
 });

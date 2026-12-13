@@ -120,7 +120,11 @@ test("an experiment starts for everyone, carries on, and resets without touching
   const started = run("start", "try");
   assert.equal(started.status, 0, started.stderr);
   const philMe = path.join(experiments, "try", "philLapsley", "me");
-  const settings = JSON.parse(fs.readFileSync(path.join(experiments, "try", "philLapsley", "local.json"), "utf8"));
+  const settings = JSON.parse(fs.readFileSync(path.join(experiments, "try", "philLapsley", "local.json"), "utf8")) as {
+    me: { dir: string };
+    identity: { keyFile: string };
+    branch: string;
+  };
   assert.deepEqual([settings.me.dir, settings.identity.keyFile, settings.branch], [philMe, philKey, "try"]);
   await updateOwnProfile(philMe, phil.identity, { bio: "experiment" });
   await publish(philMe, philKey, "try");

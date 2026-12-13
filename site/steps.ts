@@ -60,8 +60,9 @@ export const STEPS: readonly Step[] = [
     does: "Phil presses “Publish”, reads the warning that publishing is permanent, and confirms.",
     sees: "The post is public now, and anyone may keep a copy of it. It is still in nobody else's feed, because nobody pulls from Phil.",
     context: "publishing",
-    async run(world) {
+    run(world) {
       sim.publish(world, PHIL);
+      return Promise.resolve();
     },
   },
   {

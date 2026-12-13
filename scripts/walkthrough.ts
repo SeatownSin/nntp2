@@ -630,7 +630,7 @@ async function startApps(branch: string, users: readonly string[], started: Chil
   for (const end = Date.now() + TIMEOUT * 2; Date.now() < end; await sleep(100)) {
     if (exited) break;
     const urls = users.map((u) => new RegExp(`^\\[${u}\\] open (http\\S+)$`, "m").exec(out)?.[1]);
-    if (urls.every((u) => u !== undefined)) return urls as string[];
+    if (urls.every((u) => u !== undefined)) return urls;
   }
   throw new Error(`the app did not start:\n${out}`);
 }

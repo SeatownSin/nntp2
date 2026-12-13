@@ -14,6 +14,10 @@ reading found:
    removing a post or a reply is confirmed in a panel and not a `dialog`, the emoji picker
    is not a `popover`, and images in a post have no size.
 
+`npm run lint` finds none of these. The recommended rules of
+`eslint-plugin-jsx-a11y` leave out `control-has-associated-label`, which looks
+for an input or a button with no name.
+
 ## Open questions
 
 1. How far to go: a named standard such as WCAG 2.2 AA, or the rules in the
