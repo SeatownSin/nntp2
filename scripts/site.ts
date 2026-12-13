@@ -19,7 +19,13 @@ const siteDir = path.join(root, "site");
 const plansDir = path.join(root, "plans");
 
 /** The pages. Each is an HTML file in `site/`. */
-export const PAGES: readonly string[] = ["index.html", "verbs.html", "cryptography.html", "groups.html", "roadmap.html"];
+export const PAGES: readonly string[] = [
+  "index.html",
+  "verbs.html",
+  "cryptography.html",
+  "groups.html",
+  "roadmap.html",
+];
 
 /** Every plan in `plans/`, in the order of its folder and then its name. */
 export function readPlans(dir: string = plansDir): Plan[] {

@@ -28,7 +28,9 @@ export function ConnectionsBar({ filter }: { filter: ConnectionFilter }) {
           {notice}
         </p>
       )}
-      {list !== undefined && list.connections.length === 0 && <p className="muted small">No connections in your profile yet.</p>}
+      {list !== undefined && list.connections.length === 0 && (
+        <p className="muted small">No connections in your profile yet.</p>
+      )}
       {list !== undefined && list.connections.length > 0 && (
         <ul className="connections">
           {list.connections.map((c) => (
@@ -67,7 +69,9 @@ export function ConnectionsBar({ filter }: { filter: ConnectionFilter }) {
           c={details}
           onClose={() => setShown(undefined)}
           onRemoved={() =>
-            setNotice(`Removed ${details.dir} from your profile. ${DISCONNECTED} Nothing is published until you press "Publish".`)
+            setNotice(
+              `Removed ${details.dir} from your profile. ${DISCONNECTED} Nothing is published until you press "Publish".`,
+            )
           }
         />
       )}
@@ -127,7 +131,9 @@ function Details({ c, onClose, onRemoved }: { c: ConnectionView; onClose: () => 
   }
   return (
     <Dialog key="details" title={name} onClose={onClose}>
-      {profile?.handle !== undefined && profile.handle !== name && <p className="muted">Calls themselves {profile.handle}</p>}
+      {profile?.handle !== undefined && profile.handle !== name && (
+        <p className="muted">Calls themselves {profile.handle}</p>
+      )}
       {profile?.bio && <p>{profile.bio}</p>}
       {c.warnings.map((w) => (
         <p key={w} className="warning small">

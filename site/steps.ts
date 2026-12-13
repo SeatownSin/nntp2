@@ -128,7 +128,12 @@ export const STEPS: readonly Step[] = [
     sees: "Brian and facetcounter-test see the new text, marked “edited”, and Brian's reply says it answers an earlier version. Only Phil can edit the post, because nobody else can sign as Phil.",
     context: "removing",
     async run(world, made) {
-      await sim.edit(world, PHIL, made.post!.id, "Is anyone out there? This is my first post, and now I know that someone is.");
+      await sim.edit(
+        world,
+        PHIL,
+        made.post!.id,
+        "Is anyone out there? This is my first post, and now I know that someone is.",
+      );
       sim.publish(world, PHIL);
       await sim.fetchAll(world, BRIAN);
       await sim.fetchAll(world, ME);

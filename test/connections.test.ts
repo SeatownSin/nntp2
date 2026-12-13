@@ -2,7 +2,15 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";
 import { test } from "node:test";
-import { connect, dirName, disconnect, DisconnectError, listConnections, refreshConnections, verifyConnections } from "../src/connections.ts";
+import {
+  connect,
+  dirName,
+  disconnect,
+  DisconnectError,
+  listConnections,
+  refreshConnections,
+  verifyConnections,
+} from "../src/connections.ts";
 import { writeItem } from "../src/item.ts";
 import { newIdentity } from "../src/keys.ts";
 import { type Connection, writeProfile } from "../src/profile.ts";
@@ -32,7 +40,9 @@ test("fetching copies a connection that has no copy yet, and shows their profile
   const before = await listConnections(dir, connections);
   assert.equal(before.connections[0]?.cloned, false);
 
-  const { connections: [view] } = await refreshConnections(dir, connections);
+  const {
+    connections: [view],
+  } = await refreshConnections(dir, connections);
   assert.equal(view?.dir, "philLapsley");
   assert.equal(view?.cloned, true);
   assert.equal(view?.profile?.handle, "philLapsley");
@@ -47,7 +57,9 @@ test("fetching picks up a connection's new content", async () => {
   await refreshConnections(dir, connections);
 
   await publishProfile(phil, "philLapsley", "Now with a bio.");
-  const { connections: [view] } = await refreshConnections(dir, connections);
+  const {
+    connections: [view],
+  } = await refreshConnections(dir, connections);
   assert.equal(view?.profile?.bio, "Now with a bio.");
 });
 
@@ -77,7 +89,9 @@ test("fetching resets a copy to theirs when they rewrote their history", async (
   git(phil.work, "push", "-q", "--force", "origin", "main");
   fs.writeFileSync(path.join(dir, "philLapsley", "notes.txt"), "mine");
 
-  const { connections: [view] } = await refreshConnections(dir, connections);
+  const {
+    connections: [view],
+  } = await refreshConnections(dir, connections);
   assert.deepEqual(view?.warnings, []);
   assert.equal(fs.existsSync(path.join(dir, "philLapsley", dropped)), false, "the dropped post is gone");
   assert.ok(fs.existsSync(path.join(dir, "philLapsley", kept)));
@@ -98,7 +112,10 @@ test("a connection that cannot be reached is reported, and the others still load
 
   assert.equal(views[0]?.cloned, false);
   assert.match(views[0]?.warnings.join(" ") ?? "", /could not fetch/);
-  assert.deepEqual(views.map((v) => v.unreachable), [true, undefined]);
+  assert.deepEqual(
+    views.map((v) => v.unreachable),
+    [true, undefined],
+  );
   assert.equal(views[1]?.profile?.handle, "philLapsley");
 });
 
@@ -113,7 +130,9 @@ test("a fetch that fails leaves the time of the last one that worked", async () 
     assert.ok(worked);
     await new Promise((r) => setTimeout(r, 20));
     fs.renameSync(phil.url, `${phil.url}-away`);
-    const { connections: [view] } = await refreshConnections(dir, connections);
+    const {
+      connections: [view],
+    } = await refreshConnections(dir, connections);
     fs.renameSync(`${phil.url}-away`, phil.url);
     assert.match(view?.warnings.join(" ") ?? "", /could not fetch/);
     assert.equal(view?.fetchedAt, worked);
@@ -124,7 +143,9 @@ test("a repository with a profile for a different public key is a warning", asyn
   const phil = await publishedUser("philLapsley");
   const dir = tempDir("connections");
   const wrong: Connection = { ...pull(phil, { alias: "phil" }), publicKey: (await newIdentity()).publicKey };
-  const { connections: [view] } = await refreshConnections(dir, [wrong]);
+  const {
+    connections: [view],
+  } = await refreshConnections(dir, [wrong]);
 
   assert.equal(view?.profile, undefined);
   assert.match(view?.warnings.join(" ") ?? "", /no profile for this public key, but the repository has one for/);
@@ -138,7 +159,9 @@ test("a tampered profile is treated as missing", async () => {
 
   const file = path.join(dir, "phil", phil.identity.publicKey, "profile.txt");
   fs.writeFileSync(file, fs.readFileSync(file, "utf8").replace("philLapsley", "philLapsleY"));
-  const { connections: [view] } = await listConnections(dir, connections);
+  const {
+    connections: [view],
+  } = await listConnections(dir, connections);
   assert.equal(view?.profile, undefined);
   assert.match(view?.warnings.join(" ") ?? "", /no valid profile/);
 });
@@ -161,7 +184,13 @@ test("anything in the folder that no connection accounts for is a stray, is not 
 test("a fetch replaces something that is not a clone, and keeps a copy whose name differs only in case", async () => {
   const phil = await publishedUser("philLapsley");
   const dir = tempDir("connections");
-  const connection = { publicKey: phil.identity.publicKey, type: "pull", location: phil.url, handle: "philLapsley", others: [] };
+  const connection = {
+    publicKey: phil.identity.publicKey,
+    type: "pull",
+    location: phil.url,
+    handle: "philLapsley",
+    others: [],
+  };
   fs.mkdirSync(path.join(dir, "philLapsley"));
   const first = await refreshConnections(dir, [connection]);
   assert.equal(first.connections[0]?.profile?.handle, "philLapsley");
@@ -185,7 +214,10 @@ test("two connections that would share a folder get a warning, and only the firs
   const a = await publishedUser("sam");
   const b = await publishedUser("sam");
   const dir = tempDir("connections");
-  const { connections: views } = await refreshConnections(dir, [pull(a, { handle: "sam" }), pull(b, { handle: "sam" })]);
+  const { connections: views } = await refreshConnections(dir, [
+    pull(a, { handle: "sam" }),
+    pull(b, { handle: "sam" }),
+  ]);
 
   assert.equal(views[0]?.profile?.publicKey, a.identity.publicKey);
   assert.equal(views[1]?.cloned, false);
@@ -196,9 +228,17 @@ test("an empty repository with nothing pushed fetches without error", async () =
   const url = tempDir("empty-remote");
   git(url, "init", "-q", "--bare");
   const dir = tempDir("connections");
-  const c: Connection = { publicKey: (await newIdentity()).publicKey, type: "pull", location: url, alias: "empty", others: [] };
+  const c: Connection = {
+    publicKey: (await newIdentity()).publicKey,
+    type: "pull",
+    location: url,
+    alias: "empty",
+    others: [],
+  };
 
-  const { connections: [view] } = await refreshConnections(dir, [c]);
+  const {
+    connections: [view],
+  } = await refreshConnections(dir, [c]);
   assert.equal(view?.cloned, true);
   assert.deepEqual(view?.warnings, ["no valid profile published"]);
 });
@@ -256,7 +296,10 @@ test("connect keeps unknown headers and the connections already there", async ()
 
   await connectTo(me, dir, phil.url);
   const after = (await readOwnProfile(me.me, me.identity.publicKey))!;
-  assert.deepEqual(after.connections.map((c) => c.handle), ["sam", "philLapsley"]);
+  assert.deepEqual(
+    after.connections.map((c) => c.handle),
+    ["sam", "philLapsley"],
+  );
   assert.equal(after.bio, "Hello.");
   assert.deepEqual(after.others, [{ key: "from-the-future", value: "x" }]);
   assert.ok(after.updated >= before.updated);
@@ -348,7 +391,10 @@ test("disconnect by name or public key removes only that line, keeps the rest, a
   assert.equal(done.copyRemoved, true);
   assert.deepEqual(fs.readdirSync(dir), ["sam"]);
   const after = (await readOwnProfile(me.me, me.identity.publicKey))!;
-  assert.deepEqual(after.connections.map((c) => c.handle), ["sam"]);
+  assert.deepEqual(
+    after.connections.map((c) => c.handle),
+    ["sam"],
+  );
   assert.equal(after.bio, "Hello.");
   assert.deepEqual(after.others, [{ key: "from-the-future", value: "x" }]);
 
@@ -385,10 +431,20 @@ test("verify counts the items that verify and names a tampered one, and the list
   const file = path.join(dir, "philLapsley", bad);
   fs.writeFileSync(file, fs.readFileSync(file, "utf8").replace("bad", "mad"));
 
-  const { connections: [checked] } = await verifyConnections(dir, connections);
+  const {
+    connections: [checked],
+  } = await verifyConnections(dir, connections);
   assert.equal(checked?.items, 1);
-  assert.deepEqual(checked?.problems.map((p) => p.path), [`philLapsley/${bad.split(path.sep).join("/")}`]);
+  assert.deepEqual(
+    checked?.problems.map((p) => p.path),
+    [`philLapsley/${bad.split(path.sep).join("/")}`],
+  );
   assert.ok(good);
-  const { connections: [view] } = await listConnections(dir, connections);
-  assert.ok(view?.warnings.some((w) => /1 file in their tree fails verification/.test(w)), view?.warnings.join("; "));
+  const {
+    connections: [view],
+  } = await listConnections(dir, connections);
+  assert.ok(
+    view?.warnings.some((w) => /1 file in their tree fails verification/.test(w)),
+    view?.warnings.join("; "),
+  );
 });

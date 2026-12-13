@@ -96,7 +96,12 @@ class Page {
     const page = new Page(name, socket);
     await page.send("Runtime.enable");
     await page.send("Page.enable");
-    await page.send("Emulation.setDeviceMetricsOverride", { width: 820, height: 1300, deviceScaleFactor: 1, mobile: false });
+    await page.send("Emulation.setDeviceMetricsOverride", {
+      width: 820,
+      height: 1300,
+      deviceScaleFactor: 1,
+      mobile: false,
+    });
     await page.send("Browser.grantPermissions", { permissions: ["clipboardReadWrite", "clipboardSanitizedWrite"] });
     await page.send("Page.navigate", { url });
     return page;
@@ -169,7 +174,9 @@ class Page {
   /** Chooses a file in the box that "Add image" opens. */
   async choose(file: string): Promise<void> {
     const before = await this.eval<number>(`document.querySelectorAll(".chosen").length`);
-    const found = (await this.send("Runtime.evaluate", { expression: `document.querySelector("input[type=file]")` })) as {
+    const found = (await this.send("Runtime.evaluate", {
+      expression: `document.querySelector("input[type=file]")`,
+    })) as {
       result: { objectId: string };
     };
     await this.send("DOM.setFileInputFiles", { files: [file], objectId: found.result.objectId });
@@ -187,7 +194,10 @@ class Page {
   async fetchAll(): Promise<void> {
     await this.press("Fetch");
     await sleep(150);
-    await this.until(`[...document.querySelectorAll("button")].some((b) => b.innerText === "Fetch" && !b.disabled)`, "the fetch");
+    await this.until(
+      `[...document.querySelectorAll("button")].some((b) => b.innerText === "Fetch" && !b.disabled)`,
+      "the fetch",
+    );
     await sleep(500);
   }
 
@@ -218,13 +228,18 @@ class Page {
         (await this.value(LINE)) === them.line + (alias === undefined ? "" : ` alias=${alias}`),
     );
     await this.press("Add connection");
-    await this.until(`document.querySelector("[data-testid=added-key]")?.innerText === ${js(them.key)}`, "the new connection");
+    await this.until(
+      `document.querySelector("[data-testid=added-key]")?.innerText === ${js(them.key)}`,
+      "the new connection",
+    );
     await this.press("OK");
     await sleep(500);
   }
 
   async screenshot(file: string): Promise<void> {
-    const r = (await this.send("Page.captureScreenshot", { format: "png", captureBeyondViewport: true })) as { data: string };
+    const r = (await this.send("Page.captureScreenshot", { format: "png", captureBeyondViewport: true })) as {
+      data: string;
+    };
     fs.writeFileSync(file, Buffer.from(r.data, "base64"));
   }
 }
@@ -277,7 +292,10 @@ async function scenarios(facet: Page, brian: Page, phil: Page, files: Files): Pr
   const philLine = await phil.share();
   await brian.add(philLine);
   await brian.feedHas("original text");
-  check("2 Brian sees Phil's post, with its Markdown shown", await brian.eval<boolean>(`${TOP}.querySelector(".markdown strong")?.innerText === "bold words"`));
+  check(
+    "2 Brian sees Phil's post, with its Markdown shown",
+    await brian.eval<boolean>(`${TOP}.querySelector(".markdown strong")?.innerText === "bold words"`),
+  );
 
   await brian.press("Reply", item("original text"));
   await brian.type(`document.querySelector(".posts form textarea")`, "reply from brian");
@@ -302,7 +320,10 @@ async function scenarios(facet: Page, brian: Page, phil: Page, files: Files): Pr
   await facet.add(philLine, "phil");
   await facet.feedHas("original text");
   const joined = await facet.feed();
-  check("4 the thread is whole, with aliases", /\bphil\b/.test(joined) && /\bbrian\b/.test(joined) && !joined.includes("not here"));
+  check(
+    "4 the thread is whole, with aliases",
+    /\bphil\b/.test(joined) && /\bbrian\b/.test(joined) && !joined.includes("not here"),
+  );
   await facet.publish();
 
   await facet.press("Reply", item("reply from brian"));
@@ -329,7 +350,10 @@ async function scenarios(facet: Page, brian: Page, phil: Page, files: Files): Pr
   for (const p of [brian, facet]) {
     await p.fetchAll();
     const feed = await p.feed();
-    check(`6 ${p.name} sees the edit`, ["changed text", "edited", "to an earlier version", "👍 2"].every((t) => feed.includes(t)));
+    check(
+      `6 ${p.name} sees the edit`,
+      ["changed text", "edited", "to an earlier version", "👍 2"].every((t) => feed.includes(t)),
+    );
     check(`6 ${p.name} cannot edit it`, await p.eval<boolean>(`!${TOP}.querySelector(":scope > .own")`));
   }
 
@@ -376,7 +400,10 @@ async function scenarios(facet: Page, brian: Page, phil: Page, files: Files): Pr
   await brian.press("Disconnect", DIALOG);
   await brian.sees("Removed facetcounter-test");
   await brian.until(`!${FEED}.includes("answer from facetcounter-test")`, "the answer to go");
-  check("10 the answer is gone for Brian, and their own reply is not", (await brian.feed()).includes("reply from brian"));
+  check(
+    "10 the answer is gone for Brian, and their own reply is not",
+    (await brian.feed()).includes("reply from brian"),
+  );
   await brian.publish();
   await facet.fetchAll();
   check("10 facetcounter-test's feed is as it was", (await facet.feed()) === before);
@@ -394,11 +421,17 @@ async function scenarios(facet: Page, brian: Page, phil: Page, files: Files): Pr
   await brian.fetchAll();
   await brian.look();
   await brian.until(upright, "Phil's photo");
-  check("11 Brian sees Phil's photo, the right way up, from their own app", await brian.eval<boolean>(`${image}.src.startsWith(location.origin + "/api/files/")`));
+  check(
+    "11 Brian sees Phil's photo, the right way up, from their own app",
+    await brian.eval<boolean>(`${image}.src.startsWith(location.origin + "/api/files/")`),
+  );
   const served = `fetch(${image}.src).then((r) => r.text()).then((t) => { window.served = t; })`;
   await brian.eval(`(() => { ${served}; })()`);
   await brian.until(`window.served`, "the photo's bytes");
-  check("11 the photo does not say where it was taken", await brian.eval<boolean>(`!window.served.includes(${js(SECRET)})`));
+  check(
+    "11 the photo does not say where it was taken",
+    await brian.eval<boolean>(`!window.served.includes(${js(SECRET)})`),
+  );
 
   const chosen = (n: number) => `document.querySelectorAll(".chosen")[${n}]`;
   const cannotPost = `document.querySelector(".compose button[type=submit]").disabled`;
@@ -433,7 +466,13 @@ async function scenarios(facet: Page, brian: Page, phil: Page, files: Files): Pr
   await phil.press("Edit", TOP);
   const box = `document.querySelector(".posts form textarea")`;
   const lines = await phil.value(box);
-  await phil.type(box, lines.split("\n").filter((l) => !l.includes("a small square")).join("\n"));
+  await phil.type(
+    box,
+    lines
+      .split("\n")
+      .filter((l) => !l.includes("a small square"))
+      .join("\n"),
+  );
   await phil.press("Save");
   await phil.until(shown("a tall square"), "one picture");
   await phil.publish();
@@ -445,10 +484,16 @@ async function scenarios(facet: Page, brian: Page, phil: Page, files: Files): Pr
   await phil.look();
   await phil.press("Remove", TOP);
   await phil.press("Remove", `${TOP}.querySelector(".panel")`);
-  await phil.until(`${SUMMARY}.includes("4 changes") && (${UNPUBLISHED}.match(/removed an image/g) ?? []).length === 2`, "two versions and two images to publish");
+  await phil.until(
+    `${SUMMARY}.includes("4 changes") && (${UNPUBLISHED}.match(/removed an image/g) ?? []).length === 2`,
+    "two versions and two images to publish",
+  );
   await phil.publish();
   await brian.fetchAll();
-  check("14 the post is gone for Brian, and the photo is not", await brian.eval<boolean>(`${TOP}.innerText.includes("look at this")`));
+  check(
+    "14 the post is gone for Brian, and the photo is not",
+    await brian.eval<boolean>(`${TOP}.innerText.includes("look at this")`),
+  );
 
   await phil.type(`document.querySelector(".compose textarea")`, "![a cat](https://example.com/cat.png)");
   await phil.press("Post");
@@ -458,7 +503,9 @@ async function scenarios(facet: Page, brian: Page, phil: Page, files: Files): Pr
   for (const p of [phil, brian]) {
     check(
       `15 ${p.name} sees a link and no picture`,
-      await p.eval<boolean>(`${TOP}.querySelector("a")?.innerText === "[image: a cat]" && !${TOP}.querySelector("img")`),
+      await p.eval<boolean>(
+        `${TOP}.querySelector("a")?.innerText === "[image: a cat]" && !${TOP}.querySelector("img")`,
+      ),
     );
   }
 
@@ -473,7 +520,10 @@ async function scenarios(facet: Page, brian: Page, phil: Page, files: Files): Pr
   await brian.feedHas("nice photo");
   await brian.publish();
   await phil.fetchAll();
-  check("16 Phil sees the reply, marked edited", await phil.eval<boolean>(`!!${item("nice photo")}?.innerText.includes("edited")`));
+  check(
+    "16 Phil sees the reply, marked edited",
+    await phil.eval<boolean>(`!!${item("nice photo")}?.innerText.includes("edited")`),
+  );
   await brian.press("Remove", item("nice photo"));
   await brian.press("Remove", `document.querySelector(".posts .panel")`);
   await brian.until(`!${FEED}.includes("nice photo")`, "the reply to go");
@@ -549,7 +599,13 @@ function chromePath(): string {
 
 /** Starts Chrome with no window and a profile of its own. Returns its DevTools address. */
 async function startChrome(profile: string, started: ChildProcess[]): Promise<string> {
-  const args = ["--headless=new", "--remote-debugging-port=0", `--user-data-dir=${profile}`, "--no-first-run", "about:blank"];
+  const args = [
+    "--headless=new",
+    "--remote-debugging-port=0",
+    `--user-data-dir=${profile}`,
+    "--no-first-run",
+    "about:blank",
+  ];
   started.push(spawn(chromePath(), args, { stdio: "ignore", detached: true }));
   const file = path.join(profile, "DevToolsActivePort");
   for (const end = Date.now() + TIMEOUT; Date.now() < end; await sleep(100)) {
@@ -579,7 +635,9 @@ async function startApps(branch: string, users: readonly string[], started: Chil
   throw new Error(`the app did not start:\n${out}`);
 }
 
-const { values } = parseArgs({ options: { branch: { type: "string", default: "walkthrough" }, keep: { type: "boolean", default: false } } });
+const { values } = parseArgs({
+  options: { branch: { type: "string", default: "walkthrough" }, keep: { type: "boolean", default: false } },
+});
 const experiment = (...args: string[]) =>
   spawnSync(process.execPath, [path.join(root, "scripts/experiment.ts"), ...args], { encoding: "utf8" });
 
@@ -589,7 +647,9 @@ if (where.status !== 0) {
   process.exit(2);
 }
 if (fs.existsSync(where.stdout.trim())) {
-  console.error(`There is already an experiment ${values.branch}. Run "npm run experiment -- reset ${values.branch}" first.`);
+  console.error(
+    `There is already an experiment ${values.branch}. Run "npm run experiment -- reset ${values.branch}" first.`,
+  );
   process.exit(1);
 }
 
@@ -619,7 +679,11 @@ try {
   }
   for (const page of pages) await page.sees(`branch ${values.branch}`);
   await scenarios(pages[0]!, pages[1]!, pages[2]!, writeFiles(temp));
-  for (const page of pages) check(`${page.name}: no errors in the page${page.errors.map((e) => `\n     ${e}`).join("")}`, page.errors.length === 0);
+  for (const page of pages)
+    check(
+      `${page.name}: no errors in the page${page.errors.map((e) => `\n     ${e}`).join("")}`,
+      page.errors.length === 0,
+    );
 } catch (e) {
   failures++;
   console.log(`FAIL ${e instanceof Error ? e.message : String(e)}`);
@@ -627,7 +691,10 @@ try {
 if (failures > 0) {
   for (const page of pages) {
     const file = path.join(temp, `${page.name}.png`);
-    await page.screenshot(file).then(() => console.log(`screenshot: ${file}`), () => undefined);
+    await page.screenshot(file).then(
+      () => console.log(`screenshot: ${file}`),
+      () => undefined,
+    );
   }
 }
 stop();

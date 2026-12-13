@@ -62,7 +62,8 @@ const BRANCH = /^[a-z0-9][a-z0-9-]{0,63}$/;
 /** Checks a branch name from the configuration or a script. Empty means none. */
 export function branchName(text: string): string | undefined {
   if (text === "") return undefined;
-  if (!BRANCH.test(text)) throw new Error(`bad branch ${JSON.stringify(text)}: use lowercase letters, digits and hyphens`);
+  if (!BRANCH.test(text))
+    throw new Error(`bad branch ${JSON.stringify(text)}: use lowercase letters, digits and hyphens`);
   return text;
 }
 

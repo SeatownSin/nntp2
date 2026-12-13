@@ -77,7 +77,11 @@ function gitAsync(args: readonly string[], cwd?: string): Promise<string> {
         resolve(stdout);
         return;
       }
-      const message = stderr.trim().split("\n").filter((l) => !l.startsWith("warning:")).join(" ");
+      const message = stderr
+        .trim()
+        .split("\n")
+        .filter((l) => !l.startsWith("warning:"))
+        .join(" ");
       reject(new Error(message || error.message));
     });
   });
@@ -216,7 +220,11 @@ export function commit(dir: string, paths: readonly string[], message: string, a
 export function unpushed(dir: string): number {
   if (git(dir, ["rev-parse", "--verify", "--quiet", "HEAD"]).status !== 0) return 0;
   const hasUpstream = git(dir, ["rev-parse", "--verify", "--quiet", "@{upstream}"]).status === 0;
-  const { status, stdout } = git(dir, ["rev-list", "--count", ...(hasUpstream ? ["@{upstream}..HEAD"] : ["HEAD", "--not", "--remotes=origin"])]);
+  const { status, stdout } = git(dir, [
+    "rev-list",
+    "--count",
+    ...(hasUpstream ? ["@{upstream}..HEAD"] : ["HEAD", "--not", "--remotes=origin"]),
+  ]);
   if (status !== 0) throw new Error(`could not count the commits in ${dir}`);
   return Number(stdout.trim());
 }

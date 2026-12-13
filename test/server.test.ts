@@ -77,7 +77,7 @@ test("init clones the content repository and moves on to the key", async () => {
     const cloned = await call(app.url, "POST", "/api/init", { location: url });
     assert.equal(cloned.code, 200, cloned.text);
     assert.equal(cloned.json["stage"], "no-key");
-    assert.equal(cloned.json["location"], url, "the status says where the repository publishes, for \"Add me\"");
+    assert.equal(cloned.json["location"], url, 'the status says where the repository publishes, for "Add me"');
 
     assert.equal((await call(app.url, "POST", "/api/init", { location: url })).code, 400, "only at no-repo");
   } finally {
@@ -151,7 +151,9 @@ test("what is not published says whether each file is new, changed or removed", 
   const user = await newUser("brianKantor");
   const app = await serve({ meDir: user.me, keyFile: user.keyFile, connectionsDir: tempDir("connections") });
   const unpublished = async () =>
-    ((await call(app.url, "GET", "/api/publish")).json["changes"] as Change[]).map((c) => `${c.kind}: ${c.what}`).sort();
+    ((await call(app.url, "GET", "/api/publish")).json["changes"] as Change[])
+      .map((c) => `${c.kind}: ${c.what}`)
+      .sort();
   try {
     const posted = await call(app.url, "POST", "/api/posts", { text: "x".repeat(80) });
     const ref = (posted.json as unknown as FeedJson).threads[0]!.item!.key;
@@ -237,7 +239,11 @@ test("posting returns a feed led by the new post, and a fetched connection's pos
       [true, "philLapsley", "Hi", "From phil."],
     );
     const unpublished = await call(app.url, "GET", "/api/publish");
-    assert.ok((unpublished.json["changes"] as Change[]).some((c) => c.path === `${feed[0]!.key}.txt` && c.what === 'your post "Hi"'));
+    assert.ok(
+      (unpublished.json["changes"] as Change[]).some(
+        (c) => c.path === `${feed[0]!.key}.txt` && c.what === 'your post "Hi"',
+      ),
+    );
 
     // brian publishes a post, and phil connects to him and fetches.
     const { raw, key } = await writeItem(brian.identity, {
@@ -329,7 +335,8 @@ test("edit and remove change only your own content, and a removed post's reply s
   const user = await newUser("philLapsley");
   const app = await serve({ meDir: user.me, keyFile: user.keyFile, connectionsDir: tempDir("connections") });
   try {
-    const posted = (await call(app.url, "POST", "/api/posts", { title: "Hi", text: "Frist" })).json as unknown as FeedJson;
+    const posted = (await call(app.url, "POST", "/api/posts", { title: "Hi", text: "Frist" }))
+      .json as unknown as FeedJson;
     const ref = posted.threads[0]!.item!.key;
     const someone = `${"a".repeat(64)}/${"b".repeat(32)}`;
     assert.equal((await call(app.url, "POST", "/api/items/edit", { ref: someone, text: "x" })).code, 400, "not mine");
@@ -348,7 +355,10 @@ test("edit and remove change only your own content, and a removed post's reply s
     const [left] = (removed.json as unknown as FeedJson).threads;
     assert.equal(left!.item, undefined);
     assert.equal(left!.missing!.ref, ref.split("/").slice(0, 2).join("/"));
-    assert.deepEqual(left!.replies.map((r) => r.item!.text), ["A reply."]);
+    assert.deepEqual(
+      left!.replies.map((r) => r.item!.text),
+      ["A reply."],
+    );
     assert.equal((await call(app.url, "POST", "/api/items/remove", { ref: replyTo })).code, 400, "already gone");
   } finally {
     app.close();
@@ -408,7 +418,11 @@ test("a post's image is served from your tree and a connection's, and nothing el
     assert.equal((await call(app.url, "POST", "/api/posts", { text: "x", images: Array(5).fill(image) })).code, 400);
     assert.equal((await call(app.url, "POST", "/api/posts", { text: "x", images: "no" })).code, 400);
     assert.equal((await call(app.url, "POST", "/api/posts", { text: "", images: [] })).code, 400);
-    assert.equal((await call(app.url, "POST", "/api/replies", { ref: "x", text: "x".repeat(70_000) })).code, 400, "only posts may be large");
+    assert.equal(
+      (await call(app.url, "POST", "/api/replies", { ref: "x", text: "x".repeat(70_000) })).code,
+      400,
+      "only posts may be large",
+    );
 
     const feed = await call(app.url, "POST", "/api/posts", { text: "", images: [image] });
     assert.equal(feed.code, 200, feed.text);

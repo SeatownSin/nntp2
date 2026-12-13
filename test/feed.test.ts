@@ -30,7 +30,8 @@ test("a reply at any depth, a reaction or an edit brings a thread to the top", a
   const [me, brian] = await Promise.all([newIdentity(), newIdentity()]);
   const older = await item(me, { created: "2026-01-01T00:00:00Z", body: text("older") });
   const newer = await item(me, { created: "2026-02-01T00:00:00Z", body: text("newer") });
-  const order = (...more: Item[]) => posts(buildFeed([older, newer, ...more], me.publicKey, new Map())).map((p) => p.text);
+  const order = (...more: Item[]) =>
+    posts(buildFeed([older, newer, ...more], me.publicKey, new Map())).map((p) => p.text);
   assert.deepEqual(order(), ["newer", "older"]);
 
   const first = await reply(brian, older, "first", "2026-01-02T00:00:00Z");
@@ -38,14 +39,22 @@ test("a reply at any depth, a reaction or an edit brings a thread to the top", a
   assert.deepEqual(order(first, await reply(me, first, "deeper", "2026-03-01T00:00:00Z")), ["older", "newer"]);
 
   const like = { type: REACTION_TYPE, body: text("👍"), created: "2026-03-01T00:00:00Z" };
-  assert.deepEqual(order(await item(brian, { ...like, refs: [{ author: me.publicKey, id: older.key.id }] })), ["older", "newer"]);
+  assert.deepEqual(order(await item(brian, { ...like, refs: [{ author: me.publicKey, id: older.key.id }] })), [
+    "older",
+    "newer",
+  ]);
   assert.deepEqual(
     order(first, await item(brian, { ...like, refs: [{ author: brian.publicKey, id: first.key.id }] })),
     ["older", "newer"],
     "a reaction to a reply counts for the thread",
   );
 
-  const edit = await item(me, { id: older.key.id, version: 2, created: "2026-03-01T00:00:00Z", body: text("older, fixed") });
+  const edit = await item(me, {
+    id: older.key.id,
+    version: 2,
+    created: "2026-03-01T00:00:00Z",
+    body: text("older, fixed"),
+  });
   assert.deepEqual(order(edit), ["older, fixed", "newer"]);
 });
 
@@ -117,7 +126,13 @@ const reaction = (identity: Identity, to: Item, emoji: string, version?: number)
   });
 
 /** A reply to `to`, whose ref names `version`, or with `null` no version. */
-const reply = (identity: Identity, to: Item, body: string, created = "2026-06-01T00:00:00Z", version: number | null = to.key.version) =>
+const reply = (
+  identity: Identity,
+  to: Item,
+  body: string,
+  created = "2026-06-01T00:00:00Z",
+  version: number | null = to.key.version,
+) =>
   item(identity, {
     created,
     refs: [{ author: to.key.author, id: to.key.id, ...(version === null ? {} : { version }) }],
@@ -152,7 +167,11 @@ test("a reply and a reaction to content that is not here show under a placeholde
   const feed = buildFeed([post, answer, like], me.publicKey, names);
   assert.deepEqual(shape(feed.threads), [["missing", [["answer"]]], ["post"]], "ordered by its latest response");
   const placeholder = feed.threads[0]!;
-  assert.deepEqual(placeholder.missing, { ref: `${gone.publicKey}/${missing.key.id}`, author: gone.publicKey, name: "gone" });
+  assert.deepEqual(placeholder.missing, {
+    ref: `${gone.publicKey}/${missing.key.id}`,
+    author: gone.publicKey,
+    name: "gone",
+  });
   assert.deepEqual(
     placeholder.reactions.map((r) => [r.emoji, r.count, r.mine]),
     [["👍", 1, true]],

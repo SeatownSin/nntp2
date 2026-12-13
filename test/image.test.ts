@@ -58,7 +58,11 @@ test("an image over the limit is refused", async () => {
   segment.set([0xff, 0xe2, (segment.length - 2) >> 8, (segment.length - 2) & 0xff]);
   segment.set(new TextEncoder().encode("ICC_PROFILE\0"), 4);
   const count = Math.ceil(MAX_IMAGE_BYTES / segment.length);
-  const big = Buffer.concat([IMAGES.jpg.subarray(0, 20), ...Array<Uint8Array>(count).fill(segment), IMAGES.jpg.subarray(20)]);
+  const big = Buffer.concat([
+    IMAGES.jpg.subarray(0, 20),
+    ...Array<Uint8Array>(count).fill(segment),
+    IMAGES.jpg.subarray(20),
+  ]);
   await assert.rejects(cleanImage(new Uint8Array(big)), /at most 5 MB, and this one is 5\.1 MB/);
 });
 

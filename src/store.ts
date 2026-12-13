@@ -21,7 +21,16 @@ import {
   unpushed,
 } from "./git.ts";
 import { cleanImage, filesIn, ImageError, imageMarkdown, MAX_IMAGES, sizeText } from "./image.ts";
-import { isEmoji, isReaction, type Item, type ItemKey, type NewItem, REACTION_TYPE, reactionEmoji, writeItem } from "./item.ts";
+import {
+  isEmoji,
+  isReaction,
+  type Item,
+  type ItemKey,
+  type NewItem,
+  REACTION_TYPE,
+  reactionEmoji,
+  writeItem,
+} from "./item.ts";
 import { type Identity, loadIdentity, newIdentity, PUBLIC_KEY } from "./keys.ts";
 import { type Connection, HANDLE, type NewProfile, type Profile, readProfile, writeProfile } from "./profile.ts";
 import { ID, type Ref } from "./ref.ts";
@@ -153,7 +162,9 @@ async function claimDir(meDir: string, url: string): Promise<"created" | "empty"
   }
   const entries = await fs.readdir(meDir);
   if (entries.length > 0) {
-    throw new Error(`${meDir} is not empty and is not a git repository. It holds: ${entries.slice(0, 5).join(", ")}${entries.length > 5 ? ", …" : ""}. Not touching it.`);
+    throw new Error(
+      `${meDir} is not empty and is not a git repository. It holds: ${entries.slice(0, 5).join(", ")}${entries.length > 5 ? ", …" : ""}. Not touching it.`,
+    );
   }
   return "empty";
 }
@@ -345,7 +356,8 @@ export async function writeOwnPost(
       throw e;
     }
   }
-  const body = shown.length === 0 ? post.text : [post.text.trimEnd(), ...shown].filter((t) => t !== "").join("\n\n") + "\n";
+  const body =
+    shown.length === 0 ? post.text : [post.text.trimEnd(), ...shown].filter((t) => t !== "").join("\n\n") + "\n";
 
   const dir = path.join(meDir, identity.publicKey, "files");
   const written: string[] = [];
@@ -404,7 +416,12 @@ export async function removeOwnItem(meDir: string, publicKey: string, id: string
  * this version used go too. Returns whether the
  * version was there.
  */
-export async function removeOwnVersion(meDir: string, publicKey: string, id: string, version: number): Promise<boolean> {
+export async function removeOwnVersion(
+  meDir: string,
+  publicKey: string,
+  id: string,
+  version: number,
+): Promise<boolean> {
   if (!ID.test(id)) throw new Error(`bad content id ${JSON.stringify(id)}`);
   if (!Number.isSafeInteger(version) || version < 1) throw new Error(`bad version ${version}`);
   const dir = path.join(meDir, publicKey, id);
@@ -513,7 +530,9 @@ export async function publishState(meDir: string, keyFile: string, branch?: stri
   }
   const on = currentBranch(meDir);
   if (branch !== undefined && on !== branch) {
-    problems.push(`${meDir} is on ${on ?? "no branch"}, but the branch setting is ${branch}. Use a checkout made for that branch.`);
+    problems.push(
+      `${meDir} is on ${on ?? "no branch"}, but the branch setting is ${branch}. Use a checkout made for that branch.`,
+    );
   }
   const tree = await readTree(meDir, publicKey, { checkFiles: true });
   for (const p of tree.problems) problems.push(`${p.path}: ${p.reason}`);
@@ -522,7 +541,8 @@ export async function publishState(meDir: string, keyFile: string, branch?: stri
   }
   const named = new Set(tree.items.flatMap((i) => i.files));
   for (const name of tree.files) {
-    if (!named.has(name)) problems.push(`${publicKey}/files/${name}: no post of yours uses this image. Delete the file.`);
+    if (!named.has(name))
+      problems.push(`${publicKey}/files/${name}: no post of yours uses this image. Delete the file.`);
   }
   const warnings: string[] = [];
   if (tree.size > LARGE_TREE) {
@@ -586,10 +606,15 @@ export async function publish(meDir: string, keyFile: string, branch?: string): 
   const { publicKey } = await loadKeyFile(keyFile);
   if (before.changes.length > 0) {
     const profile = await readOwnProfile(meDir, publicKey);
-    commit(meDir, before.changes.map((c) => c.path), `Publish ${now()}`, {
-      name: profile?.handle ?? publicKey.slice(0, 16),
-      email: `${publicKey}@nntp2.invalid`,
-    });
+    commit(
+      meDir,
+      before.changes.map((c) => c.path),
+      `Publish ${now()}`,
+      {
+        name: profile?.handle ?? publicKey.slice(0, 16),
+        email: `${publicKey}@nntp2.invalid`,
+      },
+    );
   }
   let pushed = false;
   if (unpushed(meDir) > 0) {

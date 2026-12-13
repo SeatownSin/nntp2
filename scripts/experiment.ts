@@ -45,7 +45,10 @@ const experimentsDir = process.env["NNTP2_EXPERIMENTS_DIR"] ?? path.join(beside(
 async function directories(dir: string): Promise<string[]> {
   try {
     const entries = await fs.readdir(dir, { withFileTypes: true });
-    return entries.filter((e) => e.isDirectory()).map((e) => e.name).sort();
+    return entries
+      .filter((e) => e.isDirectory())
+      .map((e) => e.name)
+      .sort();
   } catch {
     return [];
   }
@@ -56,7 +59,8 @@ async function allUsers(): Promise<User[]> {
   const users: User[] = [{ name: "me", meDir: config.meDir, keyFile: config.keyFile }];
   for (const name of await directories(simDir)) {
     const meDir = path.join(simDir, name, "me");
-    if (name !== "me" && isDirectoryRepository(meDir)) users.push({ name, meDir, keyFile: path.join(meDir, "identity.key") });
+    if (name !== "me" && isDirectoryRepository(meDir))
+      users.push({ name, meDir, keyFile: path.join(meDir, "identity.key") });
   }
   return users;
 }
@@ -90,7 +94,8 @@ async function chosen(names: readonly string[]): Promise<User[]> {
 }
 
 async function start(branch: string, names: readonly string[]): Promise<void> {
-  if (config.branch !== undefined) throw new Error("this checkout is already in an experiment. Run this from one that is not.");
+  if (config.branch !== undefined)
+    throw new Error("this checkout is already in an experiment. Run this from one that is not.");
   const failed: string[] = [];
   for (const user of await chosen(names)) {
     const dir = path.join(experimentsDir, branch, user.name);

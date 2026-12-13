@@ -167,7 +167,9 @@ export async function connect(
     const name = dirName(connection);
     const taken = own.connections.some((c) => dirName(c).toLowerCase() === name.toLowerCase());
     if (taken) {
-      throw new ConnectError(`another connection is already called ${name}. Give this one an alias to call it something else.`);
+      throw new ConnectError(
+        `another connection is already called ${name}. Give this one an alias to call it something else.`,
+      );
     }
 
     const updated = await addOwnConnection(meDir, identity, connection);
@@ -209,10 +211,13 @@ export async function disconnect(meDir: string, identity: Identity, dir: string,
   const own = await readOwnProfile(meDir, identity.publicKey);
   if (own === undefined) throw new DisconnectError(`you have no profile yet. Run "nntp2 profile --handle <h>" first.`);
   const byKey = own.connections.filter((c) => c.publicKey === name);
-  const matches = byKey.length > 0 ? byKey : own.connections.filter((c) => dirName(c).toLowerCase() === name.toLowerCase());
+  const matches =
+    byKey.length > 0 ? byKey : own.connections.filter((c) => dirName(c).toLowerCase() === name.toLowerCase());
   if (matches.length === 0) throw new DisconnectError(`you have no connection called ${name}`);
   if (matches.length > 1) {
-    throw new DisconnectError(`${matches.length} connections are called ${name}. Give the public key of the one to remove.`);
+    throw new DisconnectError(
+      `${matches.length} connections are called ${name}. Give the public key of the one to remove.`,
+    );
   }
   const connection = matches[0]!;
   const updated = await removeOwnConnection(meDir, identity, connection.publicKey);
@@ -303,7 +308,9 @@ async function view(copy: string, name: string, c: Connection): Promise<Connecti
   const { problems } = await readTreeSafely(copy, c.publicKey);
   if (problems.length > 0) {
     const n = problems.length;
-    warnings.push(`${n} file${n === 1 ? "" : "s"} in their tree fail${n === 1 ? "s" : ""} verification. Run "nntp2 verify" to see them.`);
+    warnings.push(
+      `${n} file${n === 1 ? "" : "s"} in their tree fail${n === 1 ? "s" : ""} verification. Run "nntp2 verify" to see them.`,
+    );
   }
   const fetchedAt = await lastFetch(copy);
   return {

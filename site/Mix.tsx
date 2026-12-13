@@ -73,7 +73,8 @@ export function Mix() {
       </p>
     );
   }
-  if (identities === undefined || world === undefined || shown === undefined) return <p role="status">Writing the files…</p>;
+  if (identities === undefined || world === undefined || shown === undefined)
+    return <p role="status">Writing the files…</p>;
 
   async function submit(e: FormEvent): Promise<void> {
     e.preventDefault();
@@ -81,7 +82,9 @@ export function Mix() {
     await write(world!, ME, text.trim());
     await read(world!);
     setText("");
-    setNote("Posting is adding a file to your folder. It shows in the feed of everyone who reads your folder. Nobody else's folder changed.");
+    setNote(
+      "Posting is adding a file to your folder. It shows in the feed of everyone who reads your folder. Nobody else's folder changed.",
+    );
   }
 
   async function discard(file: FileView): Promise<void> {
@@ -103,7 +106,9 @@ export function Mix() {
             <header>
               <h3>{owner.whose} files</h3>
               <p>
-                {owner.handle === ME ? "You own this folder. Only you can change it." : `${owner.name} owns this folder. Only ${owner.name} can change it.`}
+                {owner.handle === ME
+                  ? "You own this folder. Only you can change it."
+                  : `${owner.name} owns this folder. Only ${owner.name} can change it.`}
               </p>
             </header>
             <ul className="sheets">
@@ -117,13 +122,20 @@ export function Mix() {
                   <p className="path">
                     {file.path}
                     {owner.handle === ME && (
-                      <button type="button" className="link" aria-label={`Delete your file: ${file.text}`} onClick={() => void discard(file)}>
+                      <button
+                        type="button"
+                        className="link"
+                        aria-label={`Delete your file: ${file.text}`}
+                        onClick={() => void discard(file)}
+                      >
                         Delete
                       </button>
                     )}
                   </p>
                   <p>{file.text}</p>
-                  {file.replyTo !== undefined && <p className="to">reply to {file.replyTo === ME ? "you" : ownerOf(file.replyTo)?.name}</p>}
+                  {file.replyTo !== undefined && (
+                    <p className="to">reply to {file.replyTo === ME ? "you" : ownerOf(file.replyTo)?.name}</p>
+                  )}
                 </li>
               ))}
             </ul>
@@ -132,7 +144,13 @@ export function Mix() {
                 <label htmlFor={inputId} className="unseen">
                   Write a post
                 </label>
-                <input id={inputId} value={text} onChange={(e) => setText(e.target.value)} placeholder="Write a post…" maxLength={80} />
+                <input
+                  id={inputId}
+                  value={text}
+                  onChange={(e) => setText(e.target.value)}
+                  placeholder="Write a post…"
+                  maxLength={80}
+                />
                 <button type="submit" disabled={text.trim() === ""}>
                   Add to your folder
                 </button>
@@ -175,7 +193,8 @@ export function Mix() {
 }
 
 /** `<public key>/<contentid>` of what a thread starts with. An item's key also names its version. */
-const contentOf = ({ item, missing }: ThreadView): string => (item?.key ?? missing!.ref).split("/").slice(0, 2).join("/");
+const contentOf = ({ item, missing }: ThreadView): string =>
+  (item?.key ?? missing!.ref).split("/").slice(0, 2).join("/");
 
 interface EntryProps {
   readonly thread: ThreadView;

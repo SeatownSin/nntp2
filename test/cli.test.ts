@@ -295,8 +295,10 @@ test("publish --yes commits the profile and .gitignore as the handle, and pushes
   assert.match(run.out, /Publishing is permanent/);
   assert.match(run.out, /Pushed/);
   assert.deepEqual(helpers.remoteFiles(user.url, user.me).sort(), [".gitignore", `${pk}/profile.txt`]);
-  assert.equal(git(user.me, "log", "-1", "--format=%an <%ae>|%cn <%ce>|%s").stdout.trim().split("|").slice(0, 2).join("|"),
-    `brianKantor <${pk}@nntp2.invalid>|brianKantor <${pk}@nntp2.invalid>`);
+  assert.equal(
+    git(user.me, "log", "-1", "--format=%an <%ae>|%cn <%ce>|%s").stdout.trim().split("|").slice(0, 2).join("|"),
+    `brianKantor <${pk}@nntp2.invalid>|brianKantor <${pk}@nntp2.invalid>`,
+  );
   assert.match(git(user.me, "log", "-1", "--format=%s").stdout, /^Publish \d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ$/m);
 });
 
@@ -618,7 +620,11 @@ test("post --image cleans the image and needs a description for each", async () 
   const run = nntp2(user.me, "post", "--image", photo, "--alt", "a cat");
   assert.equal(run.status, 0, run.err);
   const item = await posted(user.me, run.out);
-  assert.equal(new TextDecoder().decode(item.body), `![a cat](files/${item.files[0]})\n`, "a post can be an image alone");
+  assert.equal(
+    new TextDecoder().decode(item.body),
+    `![a cat](files/${item.files[0]})\n`,
+    "a post can be an image alone",
+  );
   const saved = fs.readFileSync(path.join(user.me, user.identity.publicKey, "files", item.files[0]!));
   assert.equal(saved.includes(SECRET), false);
   assert.equal(nntp2(user.me, "publish", "--yes").status, 0);

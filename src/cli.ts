@@ -114,11 +114,17 @@ async function connect(args: string[]): Promise<void> {
   const [location] = positionals;
   if (location === undefined || positionals.length !== 1) throw new UsageError("give exactly one location");
   const identity = await loadKeyFile(config.keyFile);
-  const view = await addConnection(config.meDir, identity, config.connectionsDir, {
-    location,
-    ...(values.alias === undefined ? {} : { alias: values.alias }),
-    ...(values.key === undefined ? {} : { key: values.key }),
-  }, config.branch);
+  const view = await addConnection(
+    config.meDir,
+    identity,
+    config.connectionsDir,
+    {
+      location,
+      ...(values.alias === undefined ? {} : { alias: values.alias }),
+      ...(values.key === undefined ? {} : { key: values.key }),
+    },
+    config.branch,
+  );
   const c = view.connection;
   console.log(`Connected to ${c.alias ?? c.handle ?? c.publicKey.slice(0, 16)}.`);
   console.log(`public key: ${c.publicKey}`);
@@ -208,7 +214,9 @@ async function disconnect(args: string[]): Promise<void> {
   const name = dirName(done.connection);
   if (done.copyRemoved) console.log(`Removed ${name} from your profile and deleted its copy.`);
   else if (done.copyProblem !== undefined) {
-    console.log(`Removed ${name} from your profile. Its copy could not be deleted, and now shows as a stray: ${done.copyProblem}`);
+    console.log(
+      `Removed ${name} from your profile. Its copy could not be deleted, and now shows as a stray: ${done.copyProblem}`,
+    );
   } else console.log(`Removed ${name} from your profile.`);
   console.log(DISCONNECTED);
   console.log(`Nothing is published until you run "nntp2 publish".`);
@@ -237,10 +245,14 @@ async function verify(args: string[]): Promise<void> {
 
   const checked = await verifyConnections(config.connectionsDir, profile.connections);
   const byKey = new Map(checked.connections.map((c) => [c.view.connection.publicKey, c]));
-  showConnections({ connections: checked.connections.map((c) => c.view), strays: checked.strays }, (v) => {
-    const c = byKey.get(v.connection.publicKey)!;
-    return v.cloned ? `${c.items} item${c.items === 1 ? "" : "s"} verify` : "no copy";
-  }, (v) => byKey.get(v.connection.publicKey)!.problems.map((p) => `${p.path}: ${p.reason}`));
+  showConnections(
+    { connections: checked.connections.map((c) => c.view), strays: checked.strays },
+    (v) => {
+      const c = byKey.get(v.connection.publicKey)!;
+      return v.cloned ? `${c.items} item${c.items === 1 ? "" : "s"} verify` : "no copy";
+    },
+    (v) => byKey.get(v.connection.publicKey)!.problems.map((p) => `${p.path}: ${p.reason}`),
+  );
   if (checked.connections.some((c) => c.problems.length > 0)) failed = true;
 
   if (failed) throw new Error("some files fail verification. A reader treats them as missing.");
@@ -340,7 +352,8 @@ async function bodyText(message: string | undefined, what: string, mayBeEmpty = 
     for await (const chunk of process.stdin) chunks.push(chunk as Buffer);
     text = Buffer.concat(chunks).toString("utf8");
   }
-  if (text.trim() === "" && !mayBeEmpty) throw new UsageError(`the ${what} is empty. Give its text after -m, or on standard input.`);
+  if (text.trim() === "" && !mayBeEmpty)
+    throw new UsageError(`the ${what} is empty. Give its text after -m, or on standard input.`);
   return text;
 }
 
@@ -378,7 +391,8 @@ async function publish(args: string[]): Promise<void> {
     }
   }
   const done = await publishRepository(config.meDir, config.keyFile, config.branch);
-  if (done.committed.length > 0) console.log(`Committed ${done.committed.length} file${done.committed.length === 1 ? "" : "s"}.`);
+  if (done.committed.length > 0)
+    console.log(`Committed ${done.committed.length} file${done.committed.length === 1 ? "" : "s"}.`);
   console.log(done.pushed ? "Pushed. It is published." : "Nothing to push.");
 }
 

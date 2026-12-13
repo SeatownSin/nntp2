@@ -86,7 +86,12 @@ export function reactionEmoji(item: Item): string {
  * Throws `InvalidFile` unless a reaction has exactly one `ref`, no title, and
  * a body that is one emoji. Items of other types pass.
  */
-function checkReaction(item: { readonly type: string; readonly title?: string | undefined; readonly refs: readonly Ref[]; readonly body: Bytes }): void {
+function checkReaction(item: {
+  readonly type: string;
+  readonly title?: string | undefined;
+  readonly refs: readonly Ref[];
+  readonly body: Bytes;
+}): void {
   if (!isReaction(item)) return;
   if (item.refs.length !== 1) throw new InvalidFile("a reaction has exactly one ref");
   if (item.title !== undefined) throw new InvalidFile("a reaction has no title");
@@ -164,7 +169,9 @@ export async function readItem(raw: Bytes, expected?: ItemKey): Promise<Item> {
     ...(title === undefined ? {} : { title }),
     refs,
     // A name this reader does not know may be a kind of file added later.
-    files: values(file, "file").filter((name) => FILE_NAME.test(name)).slice(0, MAX_IMAGES),
+    files: values(file, "file")
+      .filter((name) => FILE_NAME.test(name))
+      .slice(0, MAX_IMAGES),
     body: file.body,
   };
 }

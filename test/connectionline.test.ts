@@ -11,7 +11,10 @@ const full = `connection: key=${key} type=pull location=${location} handle=philL
 test("a connection line is the line a profile holds", async () => {
   const connection = { publicKey: key, type: "pull", location, handle: "philLapsley", others: [] };
   const line = formatConnectionLine(connection);
-  const file = await writeProfile(await loadIdentity("cd".repeat(32)), { handle: "brianKantor", connections: [connection] });
+  const file = await writeProfile(await loadIdentity("cd".repeat(32)), {
+    handle: "brianKantor",
+    connections: [connection],
+  });
   assert.ok(new TextDecoder().decode(file).split("\n").includes(line));
   assert.deepEqual((await readProfile(file)).connections, [connection]);
   assert.equal(lineProblem(line), undefined);
@@ -23,7 +26,11 @@ test("a field is read from a line with or without its header name", () => {
   assert.equal(lineField(full.replace("connection: ", ""), "alias"), "phil");
   assert.equal(lineField(`\n ${full} \n`, "alias"), "phil", "spaces and newlines from a paste");
   assert.equal(lineField("", "key"), "");
-  assert.equal(lineField(`location=https://x.example/?a=b`, "location"), "https://x.example/?a=b", "splits at the first =");
+  assert.equal(
+    lineField(`location=https://x.example/?a=b`, "location"),
+    "https://x.example/?a=b",
+    "splits at the first =",
+  );
 });
 
 test("building a line field by field, in any order, gives the line a profile holds", () => {
@@ -39,7 +46,10 @@ test("changing one field keeps the others, and fields this code does not know", 
   const newer = `${full} since=2027`;
   assert.equal(setLineField(newer, "alias", "pl"), newer.replace("alias=phil", "alias=pl"));
   assert.equal(setLineField(newer, "alias", ""), newer.replace(" alias=phil", ""));
-  assert.equal(setLineField(newer.replace("type=pull", "type=newkind"), "alias", "phil"), newer.replace("type=pull", "type=newkind"));
+  assert.equal(
+    setLineField(newer.replace("type=pull", "type=newkind"), "alias", "phil"),
+    newer.replace("type=pull", "type=newkind"),
+  );
 });
 
 test("emptying every field empties the line, and spaces cannot start a new field", () => {

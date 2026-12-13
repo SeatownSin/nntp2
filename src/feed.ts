@@ -104,13 +104,21 @@ export function buildFeed(items: readonly Item[], me: string, names: ReadonlyMap
    * The thread under `id`, and when the latest activity in it was. `above`
    * holds `id` and everything above it, so a loop is not followed.
    */
-  const thread = (id: string, above: ReadonlySet<string>, shownVersion?: number): { at: number; thread: ThreadView } => {
+  const thread = (
+    id: string,
+    above: ReadonlySet<string>,
+    shownVersion?: number,
+  ): { at: number; thread: ThreadView } => {
     visited.add(id);
     const content = shown.get(id);
     const under = (children.get(id) ?? [])
       .filter((child) => !above.has(child))
       .map((child) => shown.get(child)!)
-      .sort((a, b) => Date.parse(a.earliest.created) - Date.parse(b.earliest.created) || compare(contentKey(a.latest.key), contentKey(b.latest.key)))
+      .sort(
+        (a, b) =>
+          Date.parse(a.earliest.created) - Date.parse(b.earliest.created) ||
+          compare(contentKey(a.latest.key), contentKey(b.latest.key)),
+      )
       .map((child) => {
         const key = contentKey(child.latest.key);
         return thread(key, new Set([...above, key]), content?.latest.key.version);

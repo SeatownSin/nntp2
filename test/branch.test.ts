@@ -79,9 +79,17 @@ test("connections are read from the branch when they have it, and the default br
   await updateOwnProfile(philMe, phil.identity, { bio: "on a branch" });
   await publish(philMe, phil.keyFile, "try");
   assert.equal(await fetched(), "on a branch");
-  assert.equal(bio((await refreshConnections(dir, lines)).connections[0]), "", "without the setting, the default branch");
+  assert.equal(
+    bio((await refreshConnections(dir, lines)).connections[0]),
+    "",
+    "without the setting, the default branch",
+  );
   assert.equal(await fetched(), "on a branch");
-  assert.equal(bio((await refreshConnections(tempDir("connections"), lines, "try")).connections[0]), "on a branch", "a new copy");
+  assert.equal(
+    bio((await refreshConnections(tempDir("connections"), lines, "try")).connections[0]),
+    "on a branch",
+    "a new copy",
+  );
 
   assert.equal(await deleteRemoteBranch(philMe, "try"), true);
   assert.equal(await deleteRemoteBranch(philMe, "try"), false, "it is gone");

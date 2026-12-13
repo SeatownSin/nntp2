@@ -74,7 +74,11 @@ export async function handleApi(req: IncomingMessage, res: ServerResponse, paths
       return true;
     }
     const body = await route_(route, req, paths);
-    send(res, 200, STATUS_ROUTES.has(route) && paths.branch !== undefined ? { ...(body as Status), branch: paths.branch } : body);
+    send(
+      res,
+      200,
+      STATUS_ROUTES.has(route) && paths.branch !== undefined ? { ...(body as Status), branch: paths.branch } : body,
+    );
   } catch (e) {
     if (e instanceof NotFound) send(res, 404, { error: `no route ${route}` });
     else if (e instanceof BadRequest) send(res, 400, { error: e.message });
@@ -91,7 +95,14 @@ const FILE_ROUTE = /^\/api\/files\/([0-9a-f]{64})\/([0-9a-f]{64}\.(?:jpg|png|gif
 /** Sends an image from your tree or a connection's, or a 404 if it is not there or fails its check. */
 async function sendFile(res: ServerResponse, author: string, name: string, paths: Paths): Promise<void> {
   const { profile } = await readyStatus(paths);
-  const bytes = await readFileOf(author, name, paths.meDir, profile!.publicKey, paths.connectionsDir, profile!.connections);
+  const bytes = await readFileOf(
+    author,
+    name,
+    paths.meDir,
+    profile!.publicKey,
+    paths.connectionsDir,
+    profile!.connections,
+  );
   if (bytes === undefined) throw new NotFound();
   res.writeHead(200, {
     "content-type": IMAGE_TYPES[kindOf(name)],
@@ -162,11 +173,17 @@ async function route_(route: string, req: IncomingMessage, paths: Paths): Promis
       if (!location) throw new BadRequest("give the location of their content repository");
       await readyStatus(paths);
       try {
-        await connect(meDir, await loadKeyFile(keyFile), connectionsDir, {
-          location,
-          ...(alias === undefined ? {} : { alias }),
-          ...(key === undefined ? {} : { key }),
-        }, branch);
+        await connect(
+          meDir,
+          await loadKeyFile(keyFile),
+          connectionsDir,
+          {
+            location,
+            ...(alias === undefined ? {} : { alias }),
+            ...(key === undefined ? {} : { key }),
+          },
+          branch,
+        );
       } catch (e) {
         if (e instanceof ConnectError) throw new BadRequest(e.message);
         throw e;
@@ -198,12 +215,17 @@ async function route_(route: string, req: IncomingMessage, paths: Paths): Promis
       const title = field(body, "title")?.trim() || undefined;
       const text = field(body, "text");
       const images = imagesField(body);
-      if (text === undefined || (text.trim() === "" && images.length === 0)) throw new BadRequest("write something to post");
+      if (text === undefined || (text.trim() === "" && images.length === 0))
+        throw new BadRequest("write something to post");
       if (text.length > MAX_BODY) throw new BadRequest("the text is too long");
       if (title !== undefined && /[\r\n]/.test(title)) throw new BadRequest("a title is one line");
       await readyStatus(paths);
       try {
-        await writeOwnPost(meDir, await loadKeyFile(keyFile), { ...(title === undefined ? {} : { title }), text, images });
+        await writeOwnPost(meDir, await loadKeyFile(keyFile), {
+          ...(title === undefined ? {} : { title }),
+          text,
+          images,
+        });
       } catch (e) {
         if (e instanceof ImageError) throw new BadRequest(e.message);
         throw e;

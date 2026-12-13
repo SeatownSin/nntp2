@@ -183,9 +183,22 @@ function jpegSegment(marker: number, ...data: Uint8Array[]): Uint8Array[] {
 
 /** What draws the picture, its transparency, its colors, and its animation. */
 const PNG_KEEP = new Set([
-  "IHDR", "PLTE", "IDAT", "IEND", "tRNS",
-  "gAMA", "cHRM", "sRGB", "iCCP", "sBIT", "cICP", "mDCV", "cLLI",
-  "acTL", "fcTL", "fdAT",
+  "IHDR",
+  "PLTE",
+  "IDAT",
+  "IEND",
+  "tRNS",
+  "gAMA",
+  "cHRM",
+  "sRGB",
+  "iCCP",
+  "sBIT",
+  "cICP",
+  "mDCV",
+  "cLLI",
+  "acTL",
+  "fcTL",
+  "fdAT",
 ]);
 
 function cleanPng(bytes: Uint8Array): Uint8Array[] {
@@ -436,7 +449,10 @@ function concat(parts: readonly Uint8Array[]): Bytes {
 
 /** An image written in Markdown, as `![a cat](files/<name>)`. */
 export function imageMarkdown(name: string, alt: string): string {
-  const text = alt.trim().replace(/\s+/g, " ").replace(/[\\`*_[\]<>&~]/g, "\\$&");
+  const text = alt
+    .trim()
+    .replace(/\s+/g, " ")
+    .replace(/[\\`*_[\]<>&~]/g, "\\$&");
   return `![${text}](files/${name})`;
 }
 

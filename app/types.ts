@@ -14,7 +14,17 @@ import type {
   ThreadView,
 } from "../src/views.ts";
 
-export type { Connections, ConnectionView, Feed, ItemView, MissingView, PublishState, ReactionView, Status, ThreadView };
+export type {
+  Connections,
+  ConnectionView,
+  Feed,
+  ItemView,
+  MissingView,
+  PublishState,
+  ReactionView,
+  Status,
+  ThreadView,
+};
 
 export interface ApiError {
   readonly error: string;

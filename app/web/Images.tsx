@@ -36,7 +36,10 @@ export function AddImage({ onAdd }: { onAdd: (image: ChosenImage) => void }) {
           const file = e.target.files?.[0];
           // So that choosing the same file again is a change.
           const clear = e.target;
-          if (file) void choose(file).then(onAdd).finally(() => (clear.value = ""));
+          if (file)
+            void choose(file)
+              .then(onAdd)
+              .finally(() => (clear.value = ""));
         }}
       />
     </>
@@ -67,7 +70,9 @@ export function Chosen(props: { image: ChosenImage; onChange: (image: ChosenImag
           onChange={(e) => onChange({ ...image, alt: e.target.value })}
           placeholder="Describe the image, for someone who cannot see it"
         />
-        {image.problem === "not an image" && <p className="warning small">That is not a JPEG, PNG, GIF or WebP image.</p>}
+        {image.problem === "not an image" && (
+          <p className="warning small">That is not a JPEG, PNG, GIF or WebP image.</p>
+        )}
         {image.problem === "too large" && (
           <p className="warning small">
             This image is {sizeText(image.file.size)}, and the most is {sizeText(MAX_IMAGE_BYTES)}. Made smaller, it
