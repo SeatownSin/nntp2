@@ -4,9 +4,15 @@ import path from "node:path";
 import { test } from "node:test";
 import { PAGES, readPlans } from "../scripts/site.ts";
 import { CONTEXTS } from "../site/contexts.ts";
+import { filesOf, newMix, write } from "../site/mix.ts";
 import { parsePlan, plain, planUrl, THEME_ORDER, THEMES } from "../site/roadmap.ts";
 import * as sim from "../site/sim.ts";
 import { HANDLES, play, STEPS } from "../site/steps.ts";
+import { judge } from "../site/trust.ts";
+import { VERBS } from "../site/verbs.ts";
+import { writeItem } from "../src/item.ts";
+import { newIdentity } from "../src/keys.ts";
+import { readProfile, writeProfile } from "../src/profile.ts";
 import type { ThreadView } from "../src/views.ts";
 
 const [ME, BRIAN, PHIL] = HANDLES;
@@ -97,6 +103,80 @@ test("every step explains itself with a context that the cryptography page has",
   const ids = new Set(CONTEXTS.map((c) => c.id));
   assert.equal(ids.size, CONTEXTS.length, "each context has its own id");
   for (const step of STEPS) assert.ok(ids.has(step.context), `${step.title}: no context ${step.context}`);
+  for (const verb of VERBS) {
+    if (verb.context !== undefined) assert.ok(ids.has(verb.context), `${verb.name}: no context ${verb.context}`);
+  }
+});
+
+test("the entry page's reader interleaves the repositories it pulls, and only those", async () => {
+  const world = await newMix(await sim.newIdentities(HANDLES), START);
+  const feed = async (pulling: string[]) => outline((await sim.feedFrom(world, ME, pulling)).threads);
+
+  assert.deepEqual(await feed([BRIAN, PHIL]), [
+    "facetcounter: This file is in my own repository.",
+    "  philLapsley: And this reply is in mine.",
+    "brianKantor: Every post here is a file its author hosts.",
+    "philLapsley: Is anyone out there? 👍1",
+    "  brianKantor: I am. Welcome!",
+  ]);
+  assert.deepEqual(await feed([BRIAN]), [
+    "facetcounter: This file is in my own repository.",
+    "brianKantor: Every post here is a file its author hosts.",
+    "?: (not here) 👍1",
+    "  brianKantor: I am. Welcome!",
+  ]);
+  assert.deepEqual(await feed([]), ["facetcounter: This file is in my own repository."]);
+
+  assert.deepEqual(
+    (await filesOf(world, BRIAN)).map((f) => `${f.kind} ${f.label} ${f.about?.handle ?? ""}`.trim()),
+    ["reply I am. Welcome! philLapsley", "reaction 👍 philLapsley", "post No server"],
+  );
+});
+
+test("a reply written on the entry page is a file in the writer's repository alone", async () => {
+  const world = await newMix(await sim.newIdentities(HANDLES), START);
+  const before = (await filesOf(world, BRIAN)).length;
+  const brians = (await filesOf(world, BRIAN)).find((f) => f.kind === "post")!;
+  await write(world, ME, "Agreed.", brians.content);
+  await write(world, ME, "A post with no title.");
+
+  assert.equal((await filesOf(world, BRIAN)).length, before);
+  const mine = await filesOf(world, ME);
+  assert.deepEqual(mine.slice(1).map((f) => `${f.kind} ${f.label} ${f.about?.handle ?? ""}`.trim()), [
+    "reply Agreed. brianKantor",
+    "post A post with no title.",
+  ]);
+  const feed = outline((await sim.feedFrom(world, ME, [BRIAN])).threads);
+  assert.deepEqual(feed.slice(0, 2), ["facetcounter: A post with no title.", "facetcounter: This file is in my own repository."]);
+  assert.ok(feed.includes("  facetcounter: Agreed."));
+});
+
+test("a reader names a key only when it is a connection, whatever handle the key claims", async () => {
+  const [me, phil, other] = await Promise.all([newIdentity(), newIdentity(), newIdentity()]);
+  const body = new TextEncoder().encode("Hello");
+  const real = (await writeItem(phil, { body })).raw;
+  const fake = (await writeItem(other, { body })).raw;
+  const line = { publicKey: phil.publicKey, type: "pull", location: sim.locationOf("philLapsley"), handle: "philLapsley", others: [] };
+  const alone = await readProfile(await writeProfile(me, { handle: "me" }), me.publicKey);
+  const connected = await readProfile(await writeProfile(me, { handle: "me", connections: [line] }), me.publicKey);
+
+  assert.deepEqual(await judge(real, alone), { verified: true, author: phil.publicKey });
+  assert.deepEqual(await judge(real, connected), { verified: true, author: phil.publicKey, name: "philLapsley" });
+  assert.deepEqual(await judge(fake, connected), { verified: true, author: other.publicKey });
+  const changed = new TextEncoder().encode(new TextDecoder().decode(real).replace("Hello", "Jello"));
+  assert.deepEqual(await judge(changed, connected), { verified: false });
+});
+
+test("the verbs page names the verbs of the verbs plan, with the commands they have now", () => {
+  const dir = path.resolve(import.meta.dirname, "../plans");
+  const file = ["ready", "done"].map((state) => path.join(dir, state, "verbs.md")).find((f) => fs.existsSync(f))!;
+  const rows = [...fs.readFileSync(file, "utf8").matchAll(/^\| `([a-z]+ [a-z]+)` \| (reads|changes) \|[^|]*\|[^|]*\| ([^|]*) \|/gm)];
+  const planned = rows.map(([, name, kind, command]) => {
+    const now = command!.trim().replaceAll("`", "");
+    return `${name} ${kind} ${now === "none" ? "" : now}`.trim();
+  });
+  assert.ok(planned.length > 10, "the table in the verbs plan was not found");
+  assert.deepEqual(VERBS.map((v) => `${v.name} ${v.changes ? "changes" : "reads"} ${v.command ?? ""}`.trim()), planned);
 });
 
 test("a plan becomes an entry of the roadmap", () => {

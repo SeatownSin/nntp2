@@ -117,7 +117,8 @@ export function SignedFile({ text }: { text: string }) {
   return (
     <pre>
       {lines.map((line, i) => {
-        const kind = line.startsWith("sig: ") && i === 0 ? "sig" : line.startsWith("author: ") ? "author" : undefined;
+        const kind =
+          line.startsWith("sig: ") && i === 0 ? "sig" : /^(author|connection): /.test(line) ? "author" : undefined;
         return (
           <span key={i} className={kind}>
             {line}

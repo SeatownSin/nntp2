@@ -137,3 +137,16 @@ What differs from the plan:
    asks the host for `favicon.ico`.
 2. The workflow has not run. Pages has to be switched on first, in the
    repository's settings under "Pages", with "GitHub Actions" as the source.
+
+What changed after the first version was looked at:
+
+1. The overview became one point made in one screen: `site/Mix.tsx` shows
+   three repositories and the feed a reader weaves from them, and the
+   visitor can stop pulling one, post, and reply. `site/mix.ts` fills it.
+2. Under it, `site/Keys.tsx` takes the visitor through setting up an
+   identity, signing, and making a connection. `site/trust.ts` holds the
+   one decision in it. The key pair left the cryptography page, which keeps
+   the breakdown.
+3. The guide moved to a new verbs page, under the list in `site/verbs.ts`.
+   The roadmap moved to a page of its own. The site has five pages.
+4. The site has one look, dark, in place of following the system.

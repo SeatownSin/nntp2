@@ -3,7 +3,7 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <meta name="color-scheme" content="light dark" />
+    <meta name="color-scheme" content="dark" />
     <meta name="description" content="How nntp2 plans to support groups with no server to hold one: group conversations, votes, reputation and shared authority." />
     <title>Groups and community · nntp2</title>
     <link rel="icon" href="./favicon.svg" />
@@ -15,8 +15,10 @@
         <a class="wordmark" href="./index.html">nntp2</a>
         <nav aria-label="Pages">
           <a href="./index.html">Overview</a>
+          <a href="./verbs.html">Verbs</a>
           <a href="./cryptography.html">Cryptography</a>
-          <a href="./groups.html" aria-current="page">Groups and community</a>
+          <a href="./groups.html" aria-current="page">Groups</a>
+          <a href="./roadmap.html">Roadmap</a>
           <a class="out" href="https://github.com/facetcounter/nntp2">GitHub</a>
         </nav>
       </div>
@@ -46,10 +48,10 @@
           Take a vote among three people. Nobody collects the ballots. Each member signs their own vote
           into their own repository, and every member's reader fetches all three and counts.
         </p>
-        <div class="repos" role="img" aria-label="Three repositories, one for each member, each holding that member's signed vote. Every member's reader reads all three and works out the same result.">
-          <div class="repo"><b>facetcounter's repository</b><span>sig:</span> … vote: option 2</div>
-          <div class="repo"><b>brianKantor's repository</b><span>sig:</span> … vote: option 2</div>
-          <div class="repo"><b>philLapsley's repository</b><span>sig:</span> … vote: option 1</div>
+        <div class="repo-row" role="img" aria-label="Three repositories, one for each member, each holding that member's signed vote. Every member's reader reads all three and works out the same result.">
+          <div class="repo-box"><b>facetcounter's repository</b><span>sig:</span> … vote: option 2</div>
+          <div class="repo-box"><b>brianKantor's repository</b><span>sig:</span> … vote: option 2</div>
+          <div class="repo-box"><b>philLapsley's repository</b><span>sig:</span> … vote: option 1</div>
         </div>
         <p class="result small muted">Every member's reader reads the same three signed files and works out the same result.</p>
         <p class="prose-wide" style="margin-top: 1.5rem">
@@ -212,10 +214,10 @@
       <section aria-labelledby="more">
         <h2 id="more">Where this is going</h2>
         <div class="grid">
-          <a class="card" href="./index.html#roadmap">
+          <a class="card" href="./roadmap.html">
             <h3>The whole roadmap</h3>
             <p>Every plan, built, ready or an idea, read from the repository.</p>
-            <p class="go">The roadmap on the overview</p>
+            <p class="go">The roadmap</p>
           </a>
           <a class="card" href="./cryptography.html#private">
             <h3>How a private post is sealed</h3>

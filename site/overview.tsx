@@ -1,7 +1,7 @@
 import { markPlans, mount } from "./common.tsx";
-import { Guide } from "./Guide.tsx";
-import { Roadmap } from "./Roadmap.tsx";
+import { Keys } from "./Keys.tsx";
+import { Mix } from "./Mix.tsx";
 
-mount("guide", <Guide />);
-mount("roadmap", <Roadmap />);
+mount("mix", <Mix />);
+mount("keys", <Keys />);
 markPlans();

@@ -26,7 +26,8 @@ A first list, each tied to what the user meets:
 
 The site has a first form of these, as pages: `site/contexts.ts` holds one
 explanation for each thing a user does, and the cryptography page shows
-them. Nothing is in the app yet.
+them. The overview has three more, as steps to work through, in
+`site/Keys.tsx`. Nothing is in the app yet.
 
 ## Open questions
 

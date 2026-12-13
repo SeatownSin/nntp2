@@ -1,0 +1,79 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="color-scheme" content="dark" />
+    <meta name="description" content="Everything a user of nntp2 can do, named by the thing it acts on and the action, with a guide to try between three people." />
+    <title>Verbs · nntp2</title>
+    <link rel="icon" href="./favicon.svg" />
+    <link rel="stylesheet" href="./style.css" />
+  </head>
+  <body>
+    <header class="top">
+      <div class="wrap">
+        <a class="wordmark" href="./index.html">nntp2</a>
+        <nav aria-label="Pages">
+          <a href="./index.html">Overview</a>
+          <a href="./verbs.html" aria-current="page">Verbs</a>
+          <a href="./cryptography.html">Cryptography</a>
+          <a href="./groups.html">Groups</a>
+          <a href="./roadmap.html">Roadmap</a>
+          <a class="out" href="https://github.com/facetcounter/nntp2">GitHub</a>
+        </nav>
+      </div>
+    </header>
+
+    <main class="wrap">
+      <section class="hero prose-wide">
+        <p class="eyebrow">Verbs</p>
+        <h1>Everything you can do.</h1>
+        <p class="lede">
+          A verb is one thing a user can do, named by the thing it acts on and the action:
+          <code>post create</code>, <code>connection pull</code>. The verbs are the whole of what nntp2 does
+          for you. The app and the command line are two ways to call them.
+        </p>
+        <p class="small muted">
+          Every verb below works today, in the app, from the command line, or both. The two-word names are
+          how they <a data-plan="verbs" href="https://github.com/facetcounter/nntp2/tree/main/plans">will be called</a>. Each card says what
+          the command is called now.
+        </p>
+      </section>
+
+      <section aria-label="The verbs">
+        <div id="verbs">
+          <noscript><p class="note">The list needs JavaScript. The same table is in the <a href="https://github.com/facetcounter/nntp2/blob/main/plans/ready/verbs.md">verbs plan</a>.</p></noscript>
+        </div>
+      </section>
+
+      <section id="try" aria-labelledby="try-title">
+        <h2 id="try-title">See them between three people</h2>
+        <p class="prose-wide">
+          Ten steps, played in your browser on the same code as the tools. The three people get real key pairs,
+          made in this page and gone when you leave it. Every file is really signed, and each feed is built by
+          the real reader code after it has checked every signature.
+        </p>
+        <div id="guide">
+          <noscript><p class="note">The guide needs JavaScript. The same scenarios are written out in the walkthrough, linked at the foot of this page.</p></noscript>
+        </div>
+        <p class="prose-wide small muted" style="margin-top: 1.5rem">
+          The <a href="https://github.com/facetcounter/nntp2/blob/main/docs/walkthrough.md">walkthrough</a> has every scenario, with what to
+          press: pictures in posts, taking back a reaction, changing your profile and disconnecting as well.
+        </p>
+      </section>
+    </main>
+
+    <footer>
+      <div class="wrap">
+        <p>
+          <a href="https://github.com/facetcounter/nntp2">The code</a> ·
+          <a href="https://github.com/facetcounter/nntp2/blob/main/README.md">README</a> ·
+          <a href="https://github.com/facetcounter/nntp2/blob/main/docs/walkthrough.md">Walkthrough</a> ·
+          <a href="https://github.com/facetcounter/nntp2/blob/main/docs/format.md">Format</a>
+        </p>
+        <p>This page loads nothing from any other site.</p>
+      </div>
+    </footer>
+    <script type="module" src="./verbs-page.tsx"></script>
+  </body>
+</html>

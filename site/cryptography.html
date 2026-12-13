@@ -3,7 +3,7 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <meta name="color-scheme" content="light dark" />
+    <meta name="color-scheme" content="dark" />
     <meta name="description" content="How nntp2 uses a key pair in place of an account: what each key does for each thing you do, and what it does not prove." />
     <title>The cryptography · nntp2</title>
     <link rel="icon" href="./favicon.svg" />
@@ -15,8 +15,10 @@
         <a class="wordmark" href="./index.html">nntp2</a>
         <nav aria-label="Pages">
           <a href="./index.html">Overview</a>
+          <a href="./verbs.html">Verbs</a>
           <a href="./cryptography.html" aria-current="page">Cryptography</a>
-          <a href="./groups.html">Groups and community</a>
+          <a href="./groups.html">Groups</a>
+          <a href="./roadmap.html">Roadmap</a>
           <a class="out" href="https://github.com/facetcounter/nntp2">GitHub</a>
         </nav>
       </div>
@@ -61,18 +63,6 @@
           handle, such as <code>philLapsley</code>, is what a person calls themselves. It is a convenience,
           and it proves nothing.
         </p>
-      </section>
-
-      <section aria-labelledby="lab">
-        <h2 id="lab">Make one, sign with it, break it</h2>
-        <p class="prose-wide">
-          This is the tools' own code, running in your browser. Sign some text, then change one character
-          of the signed file, in the text, the author or the signature, and watch the check fail. Nothing
-          here is sent anywhere.
-        </p>
-        <div id="key-lab">
-          <noscript><p class="note">This part needs JavaScript.</p></noscript>
-        </div>
       </section>
 
       <section id="which-key" aria-labelledby="which-key-title">
@@ -179,10 +169,15 @@
             <p>What the tools must never do with a secret, and how signing and verifying are written.</p>
             <p class="go">The keys and encryption guide</p>
           </a>
-          <a class="card" href="./index.html#try">
+          <a class="card" href="./index.html#keys-title">
+            <h3>Try it yourself</h3>
+            <p>Make a key pair, sign a post and break it, and add a connection, in three steps.</p>
+            <p class="go">The three steps on the overview</p>
+          </a>
+          <a class="card" href="./verbs.html#try">
             <h3>See it between people</h3>
             <p>Three people with three key pairs post, reply, edit and remove, in ten steps.</p>
-            <p class="go">The guide on the overview</p>
+            <p class="go">The guide on the verbs page</p>
           </a>
         </div>
       </section>
