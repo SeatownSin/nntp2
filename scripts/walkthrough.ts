@@ -1,5 +1,5 @@
 /**
- * Runs every scenario in docs/walkthrough.md in a real browser, as you,
+ * Runs the scenarios in docs/walkthrough.md, from 2 on, in a real browser, as you,
  * brianKantor and philLapsley, on a branch of their real content
  * repositories, then deletes the branch.
  *
@@ -16,7 +16,7 @@ import os from "node:os";
 import path from "node:path";
 import { parseArgs } from "node:util";
 import { root } from "../src/config.ts";
-import { SECRET, TAGGED } from "../test/images.ts";
+import { IMAGES, SECRET, SVG, TAGGED } from "../test/images.ts";
 
 /** How long to wait for anything, with a push or a fetch from GitHub in it. */
 const TIMEOUT = 60_000;
@@ -155,11 +155,12 @@ class Page {
 
   /** Chooses a file in the box that "Add image" opens. */
   async choose(file: string): Promise<void> {
+    const before = await this.eval<number>(`document.querySelectorAll(".chosen").length`);
     const found = (await this.send("Runtime.evaluate", { expression: `document.querySelector("input[type=file]")` })) as {
       result: { objectId: string };
     };
     await this.send("DOM.setFileInputFiles", { files: [file], objectId: found.result.objectId });
-    await this.until(`document.querySelector(".chosen img")?.naturalWidth > 0`, "the chosen image");
+    await this.until(`document.querySelectorAll(".chosen").length === ${before + 1}`, "the chosen file");
   }
 
   async publish(): Promise<void> {
@@ -205,8 +206,36 @@ class Page {
   }
 }
 
+/** Files for Phil to choose. */
+interface Files {
+  /** 24 by 16, to be shown on its side, with what a camera writes. */
+  readonly photo: string;
+  /** The same, in a file over the limit. */
+  readonly large: string;
+  /** 24 by 16. */
+  readonly small: string;
+  readonly moving: string;
+  /** Not an image, whatever its name says. */
+  readonly fake: string;
+}
+
+function writeFiles(dir: string): Files {
+  const write = (name: string, bytes: Uint8Array): string => {
+    const file = path.join(dir, name);
+    fs.writeFileSync(file, bytes);
+    return file;
+  };
+  return {
+    photo: write("photo.jpg", TAGGED.jpg.raw),
+    large: write("large.jpg", Buffer.concat([TAGGED.jpg.raw, Buffer.alloc(5_000_000)])),
+    small: write("small.png", IMAGES.png),
+    moving: write("moving.gif", IMAGES.gif),
+    fake: write("fake.png", SVG),
+  };
+}
+
 /** The scenarios, numbered as in docs/walkthrough.md. */
-async function scenarios(facet: Page, brian: Page, phil: Page, photo: string): Promise<void> {
+async function scenarios(facet: Page, brian: Page, phil: Page, files: Files): Promise<void> {
   const everyone = [facet, brian, phil];
   const respond = `${TOP}.querySelector(".respond")`;
 
@@ -326,7 +355,7 @@ async function scenarios(facet: Page, brian: Page, phil: Page, photo: string): P
 
   await phil.look();
   await phil.type(`document.querySelector(".compose textarea")`, "look at this");
-  await phil.choose(photo);
+  await phil.choose(files.photo);
   await phil.type(`document.querySelector(".chosen input")`, "a colorful square");
   await phil.press("Post");
   const image = `${TOP}.querySelector(".markdown img")`;
@@ -342,6 +371,104 @@ async function scenarios(facet: Page, brian: Page, phil: Page, photo: string): P
   await brian.eval(`(() => { ${served}; })()`);
   await brian.until(`window.served`, "the photo's bytes");
   check("11 the photo does not say where it was taken", await brian.eval<boolean>(`!window.served.includes(${js(SECRET)})`));
+
+  const chosen = (n: number) => `document.querySelectorAll(".chosen")[${n}]`;
+  const cannotPost = `document.querySelector(".compose button[type=submit]").disabled`;
+  const pictures = `[...${TOP}.querySelectorAll(".markdown img")]`;
+  const shown = (...alts: string[]) =>
+    `${pictures}.every((i) => i.naturalWidth > 0) && ${pictures}.map((i) => i.alt).join() === ${js(alts.join())}`;
+  await phil.look();
+  await phil.choose(files.fake);
+  await phil.sees("That is not a JPEG, PNG, GIF or WebP image");
+  check("12 a file that is not a picture cannot be posted", await phil.eval<boolean>(cannotPost));
+  await phil.press("Remove image", chosen(0));
+  await phil.choose(files.large);
+  await phil.sees("and the most is 5 MB");
+  check("12 a picture that is too large cannot be posted", await phil.eval<boolean>(cannotPost));
+  await phil.press("Make it smaller", chosen(0));
+  await phil.until(`!${cannotPost}`, "the smaller picture");
+  await phil.choose(files.small);
+  await phil.choose(files.moving);
+  await phil.press("Remove image", chosen(2));
+  await phil.type(`${chosen(0)}.querySelector("input")`, "a tall square");
+  await phil.type(`${chosen(1)}.querySelector("input")`, "a small square");
+  await phil.press("Post");
+  await phil.until(shown("a tall square", "a small square"), "both pictures");
+  const bar = `document.querySelector("section.publish").innerText`;
+  await phil.until(`${bar}.includes("3 changes")`, "the post and two images in the bar");
+  await phil.publish();
+  await brian.fetchAll();
+  await brian.look();
+  await brian.until(shown("a tall square", "a small square"), "both pictures");
+  check("12 Brian sees both pictures in order", true);
+
+  await phil.look();
+  await phil.press("Edit", TOP);
+  const box = `document.querySelector(".posts form textarea")`;
+  const lines = await phil.value(box);
+  await phil.type(box, lines.split("\n").filter((l) => !l.includes("a small square")).join("\n"));
+  await phil.press("Save");
+  await phil.until(shown("a tall square"), "one picture");
+  await phil.publish();
+  await brian.fetchAll();
+  await brian.look();
+  await brian.until(shown("a tall square"), "one picture");
+  check("13 Brian sees one picture, marked edited", await brian.eval<boolean>(`${TOP}.innerText.includes("edited")`));
+
+  await phil.look();
+  await phil.press("Remove", TOP);
+  await phil.press("Remove", `${TOP}.querySelector(".panel")`);
+  await phil.until(`${bar}.includes("4 changes") && (${bar}.match(/removed an image/g) ?? []).length === 2`, "two versions and two images in the bar");
+  await phil.publish();
+  await brian.fetchAll();
+  check("14 the post is gone for Brian, and the photo is not", await brian.eval<boolean>(`${TOP}.innerText.includes("look at this")`));
+
+  await phil.type(`document.querySelector(".compose textarea")`, "![a cat](https://example.com/cat.png)");
+  await phil.press("Post");
+  await phil.feedHas("[image: a cat]");
+  await phil.publish();
+  await brian.fetchAll();
+  for (const p of [phil, brian]) {
+    check(
+      `15 ${p.name} sees a link and no picture`,
+      await p.eval<boolean>(`${TOP}.querySelector("a")?.innerText === "[image: a cat]" && !${TOP}.querySelector("img")`),
+    );
+  }
+
+  await brian.press("Reply", item("look at this"));
+  await brian.type(box, "nice foto");
+  await brian.press("Reply", `document.querySelector(".posts form")`);
+  await brian.feedHas("nice foto");
+  await brian.press("Edit", item("nice foto"));
+  check("16 a reply has no title to edit", await brian.eval<boolean>(`!document.querySelector(".posts form input")`));
+  await brian.type(box, "nice photo");
+  await brian.press("Save");
+  await brian.feedHas("nice photo");
+  await brian.publish();
+  await phil.fetchAll();
+  check("16 Phil sees the reply, marked edited", await phil.eval<boolean>(`!!${item("nice photo")}?.innerText.includes("edited")`));
+  await brian.press("Remove", item("nice photo"));
+  await brian.press("Remove", `document.querySelector(".posts .panel")`);
+  await brian.until(`!${FEED}.includes("nice photo")`, "the reply to go");
+  await brian.publish();
+  await phil.fetchAll();
+  const left = await phil.feed();
+  check("16 Phil sees the photo and no reply", left.includes("look at this") && !left.includes("nice photo"));
+
+  const facetLine = await facet.share();
+  await brian.type(LINE, facetLine.line);
+  await brian.type(field("Their public key"), philLine.key);
+  await brian.press("Add connection");
+  await brian.sees("not the public key you gave");
+  await brian.type(field("Their public key"), facetLine.key);
+  await brian.type(field("Alias"), "philLapsley");
+  await brian.press("Add connection");
+  await brian.sees("another connection is already called philLapsley");
+  check("17 neither mistake added anyone", await brian.eval<boolean>(`${bar}.includes("Everything is published")`));
+  await brian.add(facetLine);
+  await brian.feedHas("answer from facetcounter");
+  await brian.publish();
+  check("17 the answer is back for Brian", true);
 }
 
 function chromePath(): string {
@@ -427,9 +554,7 @@ try {
     pages.push(await Page.open(name, browser, urls[i]!));
   }
   for (const page of pages) await page.sees(`branch ${values.branch}`);
-  const photo = path.join(temp, "photo.jpg");
-  fs.writeFileSync(photo, TAGGED.jpg.raw);
-  await scenarios(pages[0]!, pages[1]!, pages[2]!, photo);
+  await scenarios(pages[0]!, pages[1]!, pages[2]!, writeFiles(temp));
   for (const page of pages) check(`${page.name}: no errors in the page${page.errors.map((e) => `\n     ${e}`).join("")}`, page.errors.length === 0);
 } catch (e) {
   failures++;

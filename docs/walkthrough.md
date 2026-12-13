@@ -22,6 +22,12 @@ The [README](../README.md) explains the ideas and the exact rules.
 | [9. Remove a post](#9-phil-removes-the-post) | Phil | Brian, facetcounter |
 | [10. Stop following someone](#10-brian-disconnects-from-facetcounter) | Brian | Brian |
 | [11. Post a photo](#11-phil-posts-a-photo) | Phil | Brian |
+| [12. Post several pictures](#12-phil-posts-pictures-with-no-text) | Phil | Brian |
+| [13. Take a picture out of a post](#13-phil-takes-a-picture-out-of-the-post) | Phil | Brian |
+| [14. Remove a post with pictures](#14-phil-removes-the-post-with-the-picture) | Phil | Brian |
+| [15. Mention a picture on another site](#15-phil-mentions-a-picture-on-another-site) | Phil | Brian |
+| [16. Edit and remove a reply](#16-brian-edits-a-reply-then-removes-it) | Brian | Phil |
+| [17. Be stopped from adding the wrong person](#17-brian-adds-facetcounter-again-and-makes-mistakes) | Brian | Brian |
 
 Two actions come up in every scenario:
 
@@ -37,8 +43,8 @@ the copies other people already fetched.
 
 ## Before you start
 
-1. Run `npm run sim -- --branch try-1`, with any name for the branch. It opens one page for each person. Keep them side by
-   side:
+1. Run `npm run sim -- --branch try-1`, with any name for the branch.
+   It opens one page for each person. Keep them side by side:
 
    | Person       | Page                  |
    |--------------|-----------------------|
@@ -49,15 +55,15 @@ the copies other people already fetched.
    The ports follow the order of the folders in `nntp2-sim/`. The lines the
    script prints say which port each person has.
 2. Check that each page shows that person's handle. If a page shows a setup
-   step instead, finish it first: clone an empty repository, create a new
-   identity, then make a profile.
+   step instead, stop the app and do scenario 1 for that person first.
 
 The scenarios publish to a branch of each person's real repository on GitHub.
 When you are done, stop the app and run `npm run experiment -- reset try-1`
 to delete the branch. See "Experiments on a branch" in the
 [README](../README.md#experiments-on-a-branch).
 
-`npm run walkthrough` runs all of this in Chrome by itself.
+`npm run walkthrough` runs scenarios 2 to 17 in Chrome by itself. It checks
+that scenario 1 is done, and does not do it.
 
 ## 1. Everyone publishes their profile
 
@@ -65,18 +71,29 @@ An experiment starts from what everyone has published, so do this once,
 before the first one, with `npm run sim` and no branch. If it is done, go on
 to scenario 2.
 
-1. **Phil**, **Brian** and **facetcounter** each look at the bar at the top.
+1. Each person creates an empty public repository on GitHub, named
+   `<handle>-nntp2`, pastes its git URL into "Git URL", and presses "Clone".
+2. Each person presses "Create a new identity". Someone who has a key from
+   another computer copies the key file into place instead, as the page says,
+   and presses "Check again".
+3. Each person types a handle and, if they like, something "About you", and
+   presses "Sign and save".
+4. **Phil**, **Brian** and **facetcounter** each look at the bar at the top.
    It lists two new files: their profile, and a `.gitignore` that the app
    made to keep their private key out of git.
-2. **Phil**, **Brian** and **facetcounter** each publish.
+5. **Phil**, **Brian** and **facetcounter** each publish.
 
 **Each sees** "Everything is published", "No posts yet", and "No connections
 in your profile yet".
 
+The key file, `me/identity.key`, is the identity. Nobody can recover a lost
+one, so each person keeps a copy somewhere safe.
+
 ## 2. Phil posts, and Brian follows Phil
 
 1. **Phil** types a title and some text at the top of "Feed" and presses
-   "Post". The post appears in Phil's feed, and the bar says there is a
+   "Post". Markdown works: `**bold**` shows as bold. The post appears in
+   Phil's feed, and the bar says there is a
    change not published.
 2. **Phil** publishes.
 3. **Phil** presses "Copy" beside "Add me as a connection" and gives the line
@@ -203,6 +220,106 @@ Brian, and are not told.
 **Brian sees** the photo under the text, the right way up. The copy Brian has
 does not say where or when it was taken, or with what camera.
 
+## 12. Phil posts pictures with no text
+
+1. **Phil** presses "Add image" and chooses a file that is named like a
+   picture and is not one. The app says "That is not a JPEG, PNG, GIF or WebP
+   image", and "Post" cannot be pressed. Phil presses "Remove image".
+2. **Phil** adds a picture over 5 MB. The app says how large it is, and "Post"
+   cannot be pressed. Phil presses "Make it smaller", and it can.
+3. **Phil** adds two more, then changes their mind about the last one and
+   presses "Remove image" beside it.
+4. **Phil** describes the two that are left, leaves the text empty, and
+   presses "Post". The bar lists the post and two images. The picture Phil
+   dropped is not there: it was never saved.
+5. **Phil** publishes, and **Brian** presses "Fetch all".
+
+**Brian sees** both pictures, in the order Phil added them. A post can have up
+to four. "Add image" goes away after the fourth.
+
+## 13. Phil takes a picture out of the post
+
+1. **Phil** presses "Edit" under the post. Each picture is a line in the text,
+   such as `![a small square](files/….png)`.
+2. **Phil** deletes the second line and presses "Save".
+3. **Phil** publishes, and **Brian** presses "Fetch all".
+
+**Brian sees** one picture, and "edited". The other picture's file is still in
+Phil's repository, because the first version of the post uses it. An edit
+cannot add a picture.
+
+## 14. Phil removes the post with the picture
+
+1. **Phil** presses "Remove" under the post, then "Remove" again. The bar
+   lists both versions and both images as removed.
+2. **Phil** publishes, and **Brian** presses "Fetch all".
+
+**Brian sees** nothing where the post was. There is no placeholder, because
+nobody had responded. An image that another post of Phil's still used would
+have stayed. Copies may remain, and Phil's git history keeps every image ever
+published, so the repository does not get smaller.
+
+## 15. Phil mentions a picture on another site
+
+1. **Phil** posts the text `![a cat](https://example.com/cat.png)`.
+2. **Phil** publishes, and **Brian** presses "Fetch all".
+
+**Phil and Brian see** a link that says "[image: a cat]", and no picture.
+Loading it would tell the other site who is reading.
+
+## 16. Brian edits a reply, then removes it
+
+1. **Brian** replies to Phil's photo from scenario 11, then presses "Edit"
+   under the reply. There is a box for the text and none for a title. Brian
+   changes the text and presses "Save".
+2. **Brian** publishes, and **Phil** presses "Fetch all". Phil sees the new
+   text, marked "edited".
+3. **Brian** presses "Remove" under the reply, then "Remove" again.
+4. **Brian** publishes, and **Phil** presses "Fetch all".
+
+**Phil sees** the photo with no reply under it.
+
+## 17. Brian adds facetcounter again, and makes mistakes
+
+1. **Brian** pastes the line from facetcounter, and changes "Their public key"
+   to Phil's. "Add connection" refuses: the profile there is for a different
+   public key. This is what Brian would see if the location were someone
+   else's.
+2. **Brian** puts the right key back, and types "philLapsley" into "Alias".
+   "Add connection" refuses: another connection is already called
+   philLapsley.
+3. **Brian** empties "Alias", presses "Add connection", then publishes.
+
+**Brian sees** facetcounter under "Connections", and their answer back in the
+feed. Neither mistake changed Brian's profile.
+
+## From the command line
+
+Everything above can be done without the app. Run each command with
+`node src/cli.ts`, as the user that the [README](../README.md#simulating-several-users)
+says how to choose.
+
+| In the app | Command |
+|------------|---------|
+| "Clone" | `init <git-url>` |
+| "Create a new identity" | `keygen` |
+| "Sign and save" | `profile --handle <h> --bio <text>` |
+| "Post", with "Add image" | `post --title <t> -m <text> --image <file> --alt <description>` |
+| "Reply" | `reply <ref> -m <text>` |
+| A reaction, and taking it back | `react <ref> <emoji>`, `react --remove <ref> <emoji>` |
+| "Edit" | `edit <content> -m <text>` |
+| "Remove" | `remove <content>` |
+| "Add connection" | `connect <location> --alias <a> --key <public key>` |
+| "Disconnect" | `disconnect <name>` |
+| "Fetch all" | `pull` |
+| "Publish" | `publish` |
+
+Two things are only there:
+
+1. `verify` checks every file of yours and of your connections, and names each
+   one that fails.
+2. `remove <content>/<version>` removes one version and keeps the others.
+
 ## If something looks wrong
 
 | What someone sees | What to do |
@@ -212,4 +329,10 @@ does not say where or when it was taken, or with what camera.
 | "[image: …]" in place of a picture | The file is missing or was changed, or it is on another site. The app loads nothing from other sites |
 | "another connection is already called …" | Enter an alias |
 | "These stop a publish" in the bar | Fix the problems listed there, then publish |
+| "the profile there is for …" when adding a connection | The key and the location do not belong together. Ask the person for their line again |
+| "could not copy …" when adding a connection | Check the location, and that you can reach it |
+| "this repository has no profile yet" | Ask its owner to publish |
+| A name under "Not in your profile" | Nothing is read from it, and "Fetch all" deletes it |
+| A connection with an old "fetched" time and a warning | Their repository could not be reached. You still see the last copy |
+| "no post of yours uses this image" in the bar | Delete the file it names |
 | A warning beside a connection | Read it. If it says the public key is different, ask them before you trust it |
