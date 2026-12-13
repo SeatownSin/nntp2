@@ -235,7 +235,7 @@ function ProfileForm(props: { handle?: string | undefined; bio?: string; onClose
     >
       <label>
         Handle
-        <input value={handle} onChange={(e) => setHandle(e.target.value)} placeholder="facetcounter" required />
+        <input value={handle} onChange={(e) => setHandle(e.target.value)} placeholder="facetcounter-test" required />
       </label>
       <p className="muted small">What you call yourself. It proves nothing: anyone can pick any handle.</p>
       <label>

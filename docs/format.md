@@ -25,8 +25,8 @@ other file in a repository.
 ```
 
 By convention the repository is named `<handle>-nntp2`, where the handle is
-whatever the user calls themselves. For example, `facetcounter-nntp2`. The
-handle is a convenience for people. It proves nothing, and two users can
+whatever the user calls themselves. For example, `facetcounter-test-nntp2`.
+The handle is a convenience for people. It proves nothing, and two users can
 pick the same one. Identity is always the public key.
 
 ## Signed files
@@ -206,7 +206,7 @@ or `version` header, which is what tells it apart from an item.
 sig: <signature>
 nntp2: 1
 author: <public key>
-handle: facetcounter
+handle: facetcounter-test
 updated: 2026-12-09T18:00:00Z
 connection: key=<public key> type=pull location=git@github.com:facetcounter/philLapsley-nntp2.git handle=philLapsley alias=phil
 

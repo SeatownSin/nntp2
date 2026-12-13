@@ -78,7 +78,7 @@ test("names are your handle, an alias, else the handle in your connection line, 
   const [me, alice, bob, stranger] = await Promise.all([newIdentity(), newIdentity(), newIdentity(), newIdentity()]);
   const own: Profile = {
     publicKey: me.publicKey,
-    handle: "facetcounter",
+    handle: "facetcounter-test",
     updated: "2026-12-01T00:00:00Z",
     bio: "",
     others: [],
@@ -90,7 +90,7 @@ test("names are your handle, an alias, else the handle in your connection line, 
   const items = await Promise.all([me, alice, bob, stranger].map((who) => item(who, { body: text("hi") })));
   const feed = buildFeed(items, me.publicKey, feedNames(own));
   const name = (who: Identity) => posts(feed).find((p) => p.author === who.publicKey)!;
-  assert.equal(name(me).name, "facetcounter");
+  assert.equal(name(me).name, "facetcounter-test");
   assert.equal(name(alice).name, "Al");
   assert.equal(name(bob).name, "bob");
   assert.equal(name(stranger).name, undefined);

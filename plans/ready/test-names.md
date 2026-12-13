@@ -22,8 +22,7 @@ use the real ones.
 | `git@github.com:alice/alice-nntp2.git` | `git@github.com:facetcounter/brianKantor-nntp2.git` |
 | `https://example.com/alice-nntp2.git` | `https://example.com/brianKantor-nntp2.git` |
 
-1. `me` stays. It is the user the test acts as, and `facetcounter` is
-   that user only on one person's machine.
+1. `me` stays. It is the user the test acts as, whoever that is.
 2. `stranger`, `gone` and `mallory` stay. Each names a part in the test,
    not a person: someone not in the profile, someone whose content is
    missing, and someone who tampers.

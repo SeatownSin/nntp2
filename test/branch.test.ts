@@ -96,7 +96,7 @@ test("the default branch is never deleted", async () => {
 
 test("an experiment starts for everyone, carries on, and resets without touching main or me/", async () => {
   const sim = tempDir("sim");
-  const me = await published("facetcounter");
+  const me = await published("facetcounter-test");
   const phil = await published("philLapsley");
   fs.mkdirSync(path.join(sim, "philLapsley"));
   fs.renameSync(phil.me, path.join(sim, "philLapsley", "me"));

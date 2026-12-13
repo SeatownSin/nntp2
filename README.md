@@ -586,8 +586,10 @@ npm run walkthrough                      run docs/walkthrough.md in Chrome on a 
 6. To try code from another branch on an experiment, pass a user of the
    experiment to the worktree script, as in
    `scripts/worktree.sh connect ../nntp2-experiments/try-1/philLapsley`.
-7. `walkthrough` needs everyone to start with no posts and no connections. A
-   run that fails keeps the branch to look at, as `--keep` does.
+7. `walkthrough` runs as you, `brianKantor` and `philLapsley`. Your handle
+   has to be `facetcounter-test`, and everyone has to start with no posts and
+   no connections. A run that fails keeps the branch to look at, as `--keep`
+   does.
 
 `npm test` uses temporary repositories and never the network.
 

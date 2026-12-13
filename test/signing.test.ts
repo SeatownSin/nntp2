@@ -205,10 +205,10 @@ test("a profile survives a round trip", async () => {
     },
     { publicKey: bob.publicKey, type: "pull", location: "https://example.com/b.git?x=1", others: [["since", "2026"]] as const },
   ];
-  const raw = await writeProfile(me, { handle: "facetcounter", connections, bio: "Hello.\n" });
+  const raw = await writeProfile(me, { handle: "facetcounter-test", connections, bio: "Hello.\n" });
   const profile = await readProfile(raw, me.publicKey);
   assert.equal(profile.publicKey, me.publicKey);
-  assert.equal(profile.handle, "facetcounter");
+  assert.equal(profile.handle, "facetcounter-test");
   assert.deepEqual(profile.connections, connections);
   assert.match(new TextDecoder().decode(raw), /^connection: key=[0-9a-f]{64} type=pull location=git@github.com:alice\/alice-nntp2.git handle=alice alias=al$/m);
   assert.equal(profile.bio, "Hello.\n");

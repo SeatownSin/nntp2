@@ -137,5 +137,5 @@ out. The inner `type` cannot be the private type.
 ## Done when
 
 `npm run walkthrough` passes with the new scenarios: Phil writes to Brian,
-Brian reads and replies, and facetcounter, connected to both, sees neither.
-`npm run check` passes.
+Brian reads and replies, and facetcounter-test, connected to both, sees
+neither. `npm run check` passes.
