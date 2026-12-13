@@ -84,7 +84,7 @@ test("an item with a ref does not start a thread", async () => {
 });
 
 test("names are your handle, an alias, else the handle in your connection line, never a stranger's", async () => {
-  const [me, alice, bob, stranger] = await Promise.all([newIdentity(), newIdentity(), newIdentity(), newIdentity()]);
+  const [me, brian, phil, stranger] = await Promise.all([newIdentity(), newIdentity(), newIdentity(), newIdentity()]);
   const own: Profile = {
     publicKey: me.publicKey,
     handle: "facetcounter-test",
@@ -92,18 +92,18 @@ test("names are your handle, an alias, else the handle in your connection line, 
     bio: "",
     others: [],
     connections: [
-      { publicKey: alice.publicKey, type: "pull", location: "x", handle: "alice", alias: "Al", others: [] },
-      { publicKey: bob.publicKey, type: "pull", location: "y", handle: "bob", others: [] },
+      { publicKey: brian.publicKey, type: "pull", location: "x", handle: "brianKantor", alias: "Bri", others: [] },
+      { publicKey: phil.publicKey, type: "pull", location: "y", handle: "philLapsley", others: [] },
     ],
   };
-  const items = await Promise.all([me, alice, bob, stranger].map((who) => item(who, { body: text("hi") })));
+  const items = await Promise.all([me, brian, phil, stranger].map((who) => item(who, { body: text("hi") })));
   const feed = buildFeed(items, me.publicKey, feedNames(own));
   const name = (who: Identity) => posts(feed).find((p) => p.author === who.publicKey)!;
   assert.equal(name(me).name, "facetcounter-test");
-  assert.equal(name(alice).name, "Al");
-  assert.equal(name(bob).name, "bob");
+  assert.equal(name(brian).name, "Bri");
+  assert.equal(name(phil).name, "philLapsley");
   assert.equal(name(stranger).name, undefined);
-  assert.equal(name(alice).mine, false);
+  assert.equal(name(brian).mine, false);
 });
 
 test("a body that is not UTF-8, or a type that is not text, has no text", async () => {
@@ -145,9 +145,9 @@ function shape(threads: readonly ThreadView[]): unknown[] {
 }
 
 test("a reply sits under its post, and a reply to a reply under that, oldest first", async () => {
-  const [me, alice] = await Promise.all([newIdentity(), newIdentity()]);
+  const [me, brian] = await Promise.all([newIdentity(), newIdentity()]);
   const post = await item(me, { created: "2026-01-01T00:00:00Z", body: text("post") });
-  const later = await reply(alice, post, "second", "2026-03-01T00:00:00Z");
+  const later = await reply(brian, post, "second", "2026-03-01T00:00:00Z");
   const first = await reply(me, post, "first", "2026-02-01T00:00:00Z");
   const deeper = await reply(me, first, "deeper", "2026-04-01T00:00:00Z");
   const feed = buildFeed([deeper, later, post, first], me.publicKey, new Map());
@@ -156,10 +156,10 @@ test("a reply sits under its post, and a reply to a reply under that, oldest fir
 });
 
 test("a reply and a reaction to content that is not here show under a placeholder", async () => {
-  const [me, alice, gone] = await Promise.all([newIdentity(), newIdentity(), newIdentity()]);
+  const [me, brian, gone] = await Promise.all([newIdentity(), newIdentity(), newIdentity()]);
   const post = await item(me, { created: "2026-01-01T00:00:00Z", body: text("post") });
   const missing = await item(gone, { created: "2025-01-01T00:00:00Z", body: text("never fetched") });
-  const answer = await reply(alice, missing, "answer", "2026-05-01T00:00:00Z");
+  const answer = await reply(brian, missing, "answer", "2026-05-01T00:00:00Z");
   const like = await reaction(me, missing, "👍");
   const names = new Map([[gone.publicKey, "gone"]]);
 
@@ -180,12 +180,12 @@ test("a reply and a reaction to content that is not here show under a placeholde
 });
 
 test("a reply to an earlier version sits under the latest, and says which version it was to", async () => {
-  const [me, alice] = await Promise.all([newIdentity(), newIdentity()]);
+  const [me, brian] = await Promise.all([newIdentity(), newIdentity()]);
   const v1 = await item(me, { created: "2026-01-01T00:00:00Z", body: text("first") });
   const v2 = await item(me, { id: v1.key.id, version: 2, created: "2026-02-01T00:00:00Z", body: text("fixed") });
-  const old = await reply(alice, v1, "to v1", "2026-01-15T00:00:00Z", 1);
-  const current = await reply(alice, v1, "to v2", "2026-02-15T00:00:00Z", 2);
-  const latest = await reply(alice, v1, "to the latest", "2026-03-15T00:00:00Z", null);
+  const old = await reply(brian, v1, "to v1", "2026-01-15T00:00:00Z", 1);
+  const current = await reply(brian, v1, "to v2", "2026-02-15T00:00:00Z", 2);
+  const latest = await reply(brian, v1, "to the latest", "2026-03-15T00:00:00Z", null);
   const feed = buildFeed([v1, v2, old, current, latest], me.publicKey, new Map());
   assert.deepEqual(shape(feed.threads), [["fixed", [["to v1"], ["to v2"], ["to the latest"]]]]);
   assert.deepEqual(
@@ -195,7 +195,7 @@ test("a reply to an earlier version sits under the latest, and says which versio
 });
 
 test("items that refer to each other, or to themselves, show once and do not loop", async () => {
-  const [me, alice] = await Promise.all([newIdentity(), newIdentity()]);
+  const [me, brian] = await Promise.all([newIdentity(), newIdentity()]);
   // Two items in a loop: each one's ref names the other. Their ids are
   // picked first, so each can refer to the other.
   const idA = "a".repeat(32);
@@ -203,10 +203,10 @@ test("items that refer to each other, or to themselves, show once and do not loo
   const a = await item(me, {
     id: idA,
     created: "2026-01-01T00:00:00Z",
-    refs: [{ author: alice.publicKey, id: idB }],
+    refs: [{ author: brian.publicKey, id: idB }],
     body: text("a"),
   });
-  const b = await item(alice, {
+  const b = await item(brian, {
     id: idB,
     created: "2026-02-01T00:00:00Z",
     refs: [{ author: me.publicKey, id: idA }],
@@ -223,19 +223,19 @@ test("items that refer to each other, or to themselves, show once and do not loo
 });
 
 test("reactions count each person once per emoji, mark yours, and name only those you have names for", async () => {
-  const [me, alice, bob, stranger] = await Promise.all([newIdentity(), newIdentity(), newIdentity(), newIdentity()]);
+  const [me, brian, phil, stranger] = await Promise.all([newIdentity(), newIdentity(), newIdentity(), newIdentity()]);
   const post = await item(me, { body: text("post") });
   const reactions = await Promise.all([
     reaction(me, post, "👍"),
-    reaction(alice, post, "👍"),
+    reaction(brian, post, "👍"),
     reaction(stranger, post, "👍"),
-    reaction(bob, post, "🎉"),
-    reaction(bob, post, "🎉", 1),
+    reaction(phil, post, "🎉"),
+    reaction(phil, post, "🎉", 1),
   ]);
   const names = new Map([
     [me.publicKey, "me"],
-    [alice.publicKey, "alice"],
-    [bob.publicKey, "bob"],
+    [brian.publicKey, "brianKantor"],
+    [phil.publicKey, "philLapsley"],
   ]);
   const [thread] = buildFeed([post, ...reactions], me.publicKey, names).threads;
   assert.deepEqual(thread!.reactions, [
@@ -243,10 +243,10 @@ test("reactions count each person once per emoji, mark yours, and name only thos
       emoji: "👍",
       count: 3,
       mine: true,
-      names: ["alice", "me"],
-      people: [me.publicKey, alice.publicKey, stranger.publicKey].sort(),
+      names: ["brianKantor", "me"],
+      people: [me.publicKey, brian.publicKey, stranger.publicKey].sort(),
     },
-    { emoji: "🎉", count: 1, mine: false, names: ["bob"], people: [bob.publicKey] },
+    { emoji: "🎉", count: 1, mine: false, names: ["philLapsley"], people: [phil.publicKey] },
   ]);
 });
 
