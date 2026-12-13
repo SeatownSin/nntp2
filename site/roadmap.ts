@@ -82,6 +82,7 @@ export const THEMES: Readonly<Record<string, string>> = {
   "blob-storage": "Hosting and reach",
   "env-file": "Hosting and reach",
   site: "Hosting and reach",
+  "simpler-overview": "Hosting and reach",
 
   "local-app": "The app",
   "dark-mode-toggle": "The app",

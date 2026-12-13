@@ -15,7 +15,7 @@ written yet.
 | This README                              | What nntp2 is, how it is arranged, how to work on it |
 | [docs/walkthrough.md](docs/walkthrough.md) | What people can do in the app, as scenarios between several users |
 | [docs/format.md](docs/format.md)         | The file format: what is in a content repository |
-| [The site](https://facetcounter.github.io/nntp2/) | For someone new: how repositories become a feed, what a key pair does, and pages on the verbs, the cryptography, groups and the roadmap |
+| [The site](https://facetcounter.github.io/nntp2/) | For someone new: how posts are files their author owns, how a key pair is an identity with no server, and pages on the verbs, the cryptography, groups and the roadmap |
 | [.claude/skills/](.claude/skills/README.md) | Guidelines for changing the code, for coding agents and for people |
 | [plans/](plans/)                         | Work not done yet: stubs in `todo/`, plans in `ready/`, finished work in `done/` |
 
