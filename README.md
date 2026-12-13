@@ -15,6 +15,7 @@ written yet.
 | This README                              | What nntp2 is, how it is arranged, how to work on it |
 | [docs/walkthrough.md](docs/walkthrough.md) | What people can do in the app, as scenarios between several users |
 | [docs/format.md](docs/format.md)         | The file format: what is in a content repository |
+| [The site](https://facetcounter.github.io/nntp2/) | An overview for someone new, with a guide to try in the page, the roadmap, and pages on the cryptography and on groups |
 | [.claude/skills/](.claude/skills/README.md) | Guidelines for changing the code, for coding agents and for people |
 | [plans/](plans/)                         | Work not done yet: stubs in `todo/`, plans in `ready/`, finished work in `done/` |
 
@@ -160,11 +161,13 @@ app/server.ts    the local app's server: API and front end on one port
 app/api.ts       the local app's JSON API
 app/web/         the local app's React front end
 web/             static reader: verifies items, shows threads     (not written)
+site/            the pages on GitHub Pages: overview, cryptography, groups
 scripts/worktree.sh  makes a worktree for a branch, set up to act as a user
 scripts/sim.sh       runs the app for several users
 scripts/experiment.ts starts and resets a branch of everyone's content repository
 scripts/walkthrough.ts runs docs/walkthrough.md in Chrome, on a branch
 scripts/web-guides.ts  copies the guides of Modern Web Guidance into the web-platform skill
+scripts/site.ts        serves or builds the site in site/
 test/
 ```
 
@@ -398,6 +401,21 @@ checks types. Tests use Node's built-in test runner.
 
 Read the [skill](.claude/skills/README.md) for a subject before changing code
 in it.
+
+### The site
+
+The pages at <https://facetcounter.github.io/nntp2/> are in `site/`. A
+workflow builds and publishes them on every push to `main`.
+
+```
+npm run site                serve the site at http://127.0.0.1:4300, with live reload
+npm run site -- --build     write site/dist/
+```
+
+The guide on the overview and the key pair on the cryptography page run the
+format code in `src/` in the visitor's browser. The roadmap is read from
+`plans/` when the site is built. The [site](.claude/skills/site/SKILL.md)
+skill has the rules.
 
 ### Branches and worktrees
 

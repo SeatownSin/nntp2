@@ -1,0 +1,204 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="color-scheme" content="light dark" />
+    <meta name="description" content="How nntp2 uses a key pair in place of an account: what each key does for each thing you do, and what it does not prove." />
+    <title>The cryptography · nntp2</title>
+    <link rel="icon" href="./favicon.svg" />
+    <link rel="stylesheet" href="./style.css" />
+  </head>
+  <body>
+    <header class="top">
+      <div class="wrap">
+        <a class="wordmark" href="./index.html">nntp2</a>
+        <nav aria-label="Pages">
+          <a href="./index.html">Overview</a>
+          <a href="./cryptography.html" aria-current="page">Cryptography</a>
+          <a href="./groups.html">Groups and community</a>
+          <a class="out" href="https://github.com/facetcounter/nntp2">GitHub</a>
+        </nav>
+      </div>
+    </header>
+
+    <main class="wrap">
+      <section class="hero prose-wide">
+        <p class="eyebrow">The cryptography</p>
+        <h1>A key pair in place of an account.</h1>
+        <p class="lede">
+          A platform knows who you are because you log in to it. nntp2 has nothing to log in to, so
+          everything a login did is done with two numbers that you hold. This page says what they are, and
+          then what each one does for each thing you do in the app.
+        </p>
+      </section>
+
+      <section aria-labelledby="pair">
+        <h2 id="pair">Two halves</h2>
+        <p class="prose-wide">
+          A key pair is two numbers made together. What one of them signs, the other can check, and
+          knowing the public one does not let anyone work out the secret one. On every page of this site the
+          secret is in one colour and the public key in another.
+        </p>
+        <div class="halves">
+          <div class="half secret">
+            <h3>secret</h3>
+            <p>
+              Thirty-two random bytes in one file on your machine. It makes signatures. It is never
+              published, never sent to a server, and never shown by the tools. Whoever holds it is you.
+            </p>
+          </div>
+          <div class="half public">
+            <h3>public key</h3>
+            <p>
+              Sixty-four characters, worked out from the secret. It checks signatures. It is safe to give
+              to anyone, and it is your identity: the name your content is filed under everywhere.
+            </p>
+          </div>
+        </div>
+        <p class="prose-wide small muted" style="margin-top: 1rem">
+          The keys are Ed25519, and the tools use only the cryptography built into Node and the browser. A
+          handle, such as <code>philLapsley</code>, is what a person calls themselves. It is a convenience,
+          and it proves nothing.
+        </p>
+      </section>
+
+      <section aria-labelledby="lab">
+        <h2 id="lab">Make one, sign with it, break it</h2>
+        <p class="prose-wide">
+          This is the tools' own code, running in your browser. Sign some text, then change one character
+          of the signed file, in the text, the author or the signature, and watch the check fail. Nothing
+          here is sent anywhere.
+        </p>
+        <div id="key-lab">
+          <noscript><p class="note">This part needs JavaScript.</p></noscript>
+        </div>
+      </section>
+
+      <section id="which-key" aria-labelledby="which-key-title">
+        <h2 id="which-key-title">Which key does what, and when</h2>
+        <p class="prose-wide">
+          Choose what you are doing. Each answer starts from what you see in the app, says which key is
+          used and whose it is, and then says what follows from that and what does not.
+        </p>
+        <div id="contexts">
+          <noscript><p class="note">This part needs JavaScript.</p></noscript>
+        </div>
+      </section>
+
+      <section aria-labelledby="trust">
+        <h2 id="trust">Three questions, three different answers</h2>
+        <p class="prose-wide">
+          “Can I trust this?” is three separate questions, and cryptography answers only the first.
+        </p>
+        <div class="grid">
+          <div class="card">
+            <h3>Did this key write this?</h3>
+            <p>The signature answers it. No trust is needed, in the host or in anyone else.</p>
+          </div>
+          <div class="card">
+            <h3>Is this the key I meant?</h3>
+            <p>
+              Only you can answer it. You get someone's connection line from them directly, once. Your
+              connection records their public key, and the tool warns you if their location ever shows a
+              different one.
+            </p>
+          </div>
+          <div class="card">
+            <h3>Do I want to see what it writes?</h3>
+            <p>
+              Your connections answer it. You can read any public repository, and your feed holds what the
+              people you chose to pull from wrote.
+            </p>
+          </div>
+        </div>
+      </section>
+
+      <section aria-labelledby="limits">
+        <h2 id="limits">What the cryptography does not do</h2>
+        <ul class="limits">
+          <li>
+            <strong>It cannot give you a new key.</strong>
+            Your public key is your identity and cannot change. There is no way to replace it and no way to
+            withdraw it, so a copied key file signs as you for good, and a lost one is gone.
+          </li>
+          <li>
+            <strong>It cannot recall anything.</strong>
+            A signed file verifies in every copy, whoever holds it. Removing a post changes what your
+            repository serves from now on, and nothing else.
+          </li>
+          <li>
+            <strong>It does not know the time.</strong>
+            The time on a post is its author's own claim. Nothing checks it.
+          </li>
+          <li>
+            <strong>It does not show what was there before.</strong>
+            A signature shows that the author wrote what is there now. An author can sign a new version, or
+            sign other text in place of an old one.
+          </li>
+          <li>
+            <strong>It hides nothing yet.</strong>
+            Everything published today is public, and so is the list of whom you pull from.
+            <a data-plan="private-posts" href="https://github.com/facetcounter/nntp2/tree/main/plans">Private posts</a>
+            will hide what a post says. They will not hide that you wrote one, when, about how large it is, or
+            how many people can read it. What an onlooker can still learn is the subject of
+            <a data-plan="signal" href="https://github.com/facetcounter/nntp2/tree/main/plans">its own plan</a>.
+          </li>
+        </ul>
+      </section>
+
+      <section aria-labelledby="two-keys">
+        <h2 id="two-keys">Why private posts get a second key</h2>
+        <div class="prose-wide">
+          <p>
+            Signing and encryption will use separate keys, both derived from the one secret, so there is
+            still one file to back up. The reasons are about what happens when something goes wrong.
+          </p>
+          <ol>
+            <li>An encryption key has to be replaceable, and your public key cannot change. With a separate key, you publish a new one in your profile and keep your identity.</li>
+            <li>A leaked key should do limited damage. With one key, a thief could sign as you and also read everything ever sent to you. With two, a leaked encryption key exposes private posts and nothing else.</li>
+            <li>The two are handled differently. A key that decrypts has to be on every device you read on. A key that signs is needed only where you write, and can be kept somewhere safer.</li>
+          </ol>
+          <p>
+            Deriving both from one secret has a cost, and the design says so: a leaked secret gives away
+            every key derived from it.
+          </p>
+        </div>
+      </section>
+
+      <section aria-labelledby="more">
+        <h2 id="more">The exact rules</h2>
+        <div class="grid">
+          <a class="card" href="https://github.com/facetcounter/nntp2/blob/main/docs/format.md#signed-files">
+            <h3>Signed files</h3>
+            <p>The layout of a signed file, byte for byte, and what a reader must check.</p>
+            <p class="go">The format on GitHub</p>
+          </a>
+          <a class="card" href="https://github.com/facetcounter/nntp2/blob/main/.claude/skills/keys-and-encryption/SKILL.md">
+            <h3>Rules for the code</h3>
+            <p>What the tools must never do with a secret, and how signing and verifying are written.</p>
+            <p class="go">The keys and encryption guide</p>
+          </a>
+          <a class="card" href="./index.html#try">
+            <h3>See it between people</h3>
+            <p>Three people with three key pairs post, reply, edit and remove, in ten steps.</p>
+            <p class="go">The guide on the overview</p>
+          </a>
+        </div>
+      </section>
+    </main>
+
+    <footer>
+      <div class="wrap">
+        <p>
+          <a href="https://github.com/facetcounter/nntp2">The code</a> ·
+          <a href="https://github.com/facetcounter/nntp2/blob/main/README.md">README</a> ·
+          <a href="https://github.com/facetcounter/nntp2/blob/main/docs/walkthrough.md">Walkthrough</a> ·
+          <a href="https://github.com/facetcounter/nntp2/blob/main/docs/format.md">Format</a>
+        </p>
+        <p>This page loads nothing from any other site.</p>
+      </div>
+    </footer>
+    <script type="module" src="./cryptography.tsx"></script>
+  </body>
+</html>

@@ -1,0 +1,143 @@
+/**
+ * The roadmap on the site, made from the files in `plans/`. This file turns
+ * one plan into one entry and says which heading it goes under. It reads no
+ * files itself: `scripts/site.ts` does that when the site is built.
+ */
+
+/** The folder a plan is in: `done`, `ready` or `todo`. */
+export type State = "done" | "ready" | "todo";
+export const STATES: readonly State[] = ["done", "ready", "todo"];
+
+/** What the site calls each folder. */
+export const STATE_NAME: Record<State, string> = { done: "Built", ready: "Ready to build", todo: "Idea" };
+
+export interface Plan {
+  /** The file's name without `.md`. It stays the same in every folder. */
+  readonly name: string;
+  readonly state: State;
+  readonly title: string;
+  /** The plan's first paragraph, as plain text. Backticks are kept. */
+  readonly summary: string;
+  /** The plans that must be built first, from the `After:` line. */
+  readonly after: readonly string[];
+  /** Whether the plan has `Priority: low`. */
+  readonly low: boolean;
+  readonly theme: string;
+}
+
+/** The headings of the roadmap, in the order they are shown. */
+export const THEME_ORDER: readonly string[] = [
+  "Writing and reading",
+  "Identity and connections",
+  "Privacy",
+  "Groups and community",
+  "Hosting and reach",
+  "The app",
+  "The project",
+  "Under the hood",
+];
+
+/** The heading for a plan that `THEMES` does not list. */
+export const OTHER = "Under the hood";
+
+/** Which heading each plan goes under, by the plan's name. */
+export const THEMES: Readonly<Record<string, string>> = {
+  post: "Writing and reading",
+  reply: "Writing and reading",
+  "edit-and-remove": "Writing and reading",
+  media: "Writing and reading",
+  "render-markdown": "Writing and reading",
+  "reposts-and-quotes": "Writing and reading",
+  mentions: "Writing and reading",
+  "multiple-refs": "Writing and reading",
+  "web-annotations": "Writing and reading",
+
+  "keygen-and-profile": "Identity and connections",
+  init: "Identity and connections",
+  publish: "Identity and connections",
+  connect: "Identity and connections",
+  "connection-line": "Identity and connections",
+  connections: "Identity and connections",
+  disconnect: "Identity and connections",
+  pull: "Identity and connections",
+  verify: "Identity and connections",
+  "publish-modes": "Identity and connections",
+
+  "private-posts": "Privacy",
+  signal: "Privacy",
+  "encryption-explainers": "Privacy",
+
+  "conversation-view": "Groups and community",
+  "group-votes": "Groups and community",
+  "ranked-choice": "Groups and community",
+  "secret-ballots": "Groups and community",
+  reputation: "Groups and community",
+  "shared-authority": "Groups and community",
+  tags: "Groups and community",
+  events: "Groups and community",
+
+  "static-hosting": "Hosting and reach",
+  "browser-reader": "Hosting and reach",
+  "index-json": "Hosting and reach",
+  "blob-storage": "Hosting and reach",
+  "env-file": "Hosting and reach",
+  site: "Hosting and reach",
+
+  "local-app": "The app",
+  "dark-mode-toggle": "The app",
+  themes: "The app",
+  accessibility: "The app",
+  localization: "The app",
+
+  ethics: "The project",
+};
+
+/** Markdown reduced to text: a link becomes its words, and emphasis marks go. Backticks stay. */
+export function plain(markdown: string): string {
+  return markdown
+    .replace(/!?\[([^\]]*)\]\([^)]*\)/g, "$1")
+    .replace(/\*\*([^*]+)\*\*/g, "$1")
+    .replace(/\s+/g, " ")
+    .trim();
+}
+
+/**
+ * Reads one plan. The title is the first `# ` line. The summary is the first
+ * paragraph of plain prose after it: not a heading, not the `After:` or
+ * `Priority:` line, not a list and not a table.
+ */
+export function parsePlan(name: string, state: State, text: string): Plan {
+  const lines = text.split("\n");
+  const titleAt = lines.findIndex((line) => line.startsWith("# "));
+  const title = titleAt === -1 ? name : plain(lines[titleAt]!.slice(2));
+
+  const blocks = lines
+    .slice(titleAt + 1)
+    .join("\n")
+    .split(/\n\s*\n/)
+    .map((block) => block.trim())
+    .filter((block) => block !== "");
+
+  let after: string[] = [];
+  let low = false;
+  let summary = "";
+  for (const block of blocks) {
+    const afterLine = /^After:\s*(.*)$/.exec(block);
+    if (afterLine !== null) {
+      after = afterLine[1]!.split(",").map((part) => part.trim()).filter((part) => part !== "");
+      continue;
+    }
+    const priority = /^Priority:\s*(\w+)/.exec(block);
+    if (priority !== null) {
+      low = priority[1]!.toLowerCase() === "low";
+      continue;
+    }
+    if (summary === "" && !/^(#|\d+\.\s|[-*]\s|\||```)/.test(block)) summary = plain(block);
+  }
+  return { name, state, title, summary, after, low, theme: THEMES[name] ?? OTHER };
+}
+
+/** The address of a plan's file on GitHub. */
+export function planUrl(repo: string, plan: Pick<Plan, "name" | "state">): string {
+  return `${repo}/blob/main/plans/${plan.state}/${plan.name}.md`;
+}

@@ -1,0 +1,83 @@
+---
+name: site
+description: Read this when you change anything in `site/`, `scripts/site.ts` or `.github/workflows/pages.yml`, or when a change to the code, the format, the walkthrough or a plan makes a page of the site wrong.
+---
+
+# The site
+
+The site is three pages on GitHub Pages for someone who has installed
+nothing: an overview, a page on the cryptography, and a page on groups and
+community. "Development" in the [README](../../../README.md#the-site) says
+how to serve and build it.
+
+## What it may say
+
+1. Say only what the README, [docs/format.md](../../../docs/format.md), the
+   skills and the plans say. The site is a second telling for a new reader,
+   not a second source. When it needs a fact that none of them has, add the
+   fact there first.
+2. State a limit beside every claim it limits. A visitor decides what to
+   trust from these pages, so "your content is yours" is followed by
+   "publishing is permanent", as "Published is permanent" in the
+   [content skill](../content/SKILL.md) requires of the tools.
+3. Never say that removing or editing makes content gone, that a key can be
+   reset or replaced, or that encryption hides more than the body.
+4. Do not write in a page how far a plan has got. Link to the plan with
+   `data-plan="<name>"`, and `markPlans` in `site/common.tsx` adds "Built",
+   "Ready to build" or "Idea" from the folder the plan is in. A page then
+   stays right when a plan moves.
+5. Describe a plan that is not in `done/` as planned, in the future tense,
+   and say that it can change. The groups page says in its first paragraph
+   that none of it is built.
+6. Use `facetcounter`, `brianKantor` and `philLapsley` wherever a page needs
+   people.
+
+## When something else changes
+
+1. When a scenario in [docs/walkthrough.md](../../../docs/walkthrough.md)
+   changes, change the step in `site/steps.ts` that tells it.
+2. When signing, verifying, the key file or a connection changes, change
+   `site/contexts.ts`, which says what each key does for each thing a user
+   does. A wrong explanation is worse than none.
+3. When a plan is added, give it a heading in `THEMES` in
+   `site/roadmap.ts` if a visitor would care about it. A plan with no
+   heading goes under "Under the hood".
+4. The roadmap shows each plan's title and first paragraph. The
+   [plans skill](../plans/SKILL.md) says how to write them.
+5. When a plan that a page describes is built, move what the page says
+   about it out of the future tense, and take its `plan` out of
+   `site/contexts.ts`.
+
+## How it is built
+
+1. A page is an HTML file in `site/` that holds its own words. Text that
+   needs no script is in the HTML, so the page reads with scripts off. Add
+   a page to `PAGES` in `scripts/site.ts`, and to the header of every page.
+2. A part that the visitor works is a React component, drawn into an
+   element of the page by `mount`. Its logic is in a `.ts` file beside it
+   with no React and no DOM, such as `site/sim.ts`, because `npm test` can
+   run that and cannot run a `.tsx` file.
+3. Use the format code in `src/` for anything a page signs, verifies or
+   shows as a feed. The guide and the key lab then do what the tools do,
+   and a change to the format shows up in them or breaks their test.
+4. Import only the code that runs in a browser: `keys`, `signed`, `item`,
+   `profile`, `connectionline`, `image`, `ref`, `feed` and `views`.
+5. Load nothing from another site: no font, script, image or counter. A
+   page about trusting no server must not report its readers to one.
+   `test/site.test.ts` checks the addresses in each page.
+6. Write every address in a page as a relative one, starting `./`. The site
+   is served under `/nntp2/`, and `base` in `scripts/site.ts` is `./` for
+   the same reason.
+7. Take every colour from a custom property on `:root` in `site/style.css`.
+   The secret is always `--secret` and a public key always `--public`, on
+   every page, so a reader learns the two once.
+8. The rules in the [web-platform skill](../web-platform/SKILL.md) apply:
+   light and dark, labels on inputs, and nothing that moves under
+   `prefers-reduced-motion: reduce`.
+
+## Publishing
+
+1. `.github/workflows/pages.yml` builds and publishes on every push to
+   `main`. Nothing built is committed: git ignores `site/dist/`.
+2. The workflow installs Node with mise, so the version comes from
+   `mise.toml` and is the one `npm run check` used.

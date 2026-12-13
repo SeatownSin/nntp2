@@ -10,3 +10,6 @@ node_modules/
 
 # This machine's configuration overrides.
 /config/local*
+
+# The built site. scripts/site.ts writes it, and GitHub Pages serves it.
+/site/dist/
