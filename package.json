@@ -13,8 +13,9 @@
     "experiment": "node scripts/experiment.ts",
     "walkthrough": "node scripts/walkthrough.ts",
     "web-guides": "node scripts/web-guides.ts",
+    "site": "node scripts/site.ts",
     "test": "node --test",
-    "typecheck": "tsc && tsc -p app/web",
+    "typecheck": "tsc && tsc -p app/web && tsc -p site",
     "check": "npm run typecheck && npm test"
   },
   "devDependencies": {

@@ -1,0 +1,231 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="color-scheme" content="light dark" />
+    <meta name="description" content="nntp2 does what social platforms did, with no platform: your identity is a key pair you hold, and your content is signed files you own." />
+    <title>nntp2: social media with nobody in the middle</title>
+    <link rel="icon" href="./favicon.svg" />
+    <link rel="stylesheet" href="./style.css" />
+  </head>
+  <body>
+    <header class="top">
+      <div class="wrap">
+        <a class="wordmark" href="./index.html">nntp2</a>
+        <nav aria-label="Pages">
+          <a href="./index.html" aria-current="page">Overview</a>
+          <a href="./cryptography.html">Cryptography</a>
+          <a href="./groups.html">Groups and community</a>
+          <a class="out" href="https://github.com/facetcounter/nntp2">GitHub</a>
+        </nav>
+      </div>
+    </header>
+
+    <main class="wrap">
+      <section class="hero prose-wide">
+        <p class="eyebrow">No company. No server to trust. No account.</p>
+        <h1>Everything you did on social media, with nobody in the middle.</h1>
+        <p class="lede">
+          nntp2 is a way to post, reply, react, follow people and share pictures with no platform underneath.
+          You are a key pair that you hold, not a login that someone grants you. What you publish is a folder
+          of signed files that belongs to you, and you can change it, remove from it or take it down at any
+          time.
+        </p>
+        <p class="row">
+          <a href="#try">Try it in this page</a>
+          <span class="muted">·</span>
+          <a href="#roadmap">See what is built and what is next</a>
+        </p>
+      </section>
+
+      <section aria-labelledby="idea">
+        <h2 id="idea">Four ideas hold it up</h2>
+        <div class="grid">
+          <div class="card">
+            <h3>You are your key</h3>
+            <p>
+              Your identity is a key pair made on your own machine. Nobody issued it, so nobody can suspend
+              it, and there is no authority to log in to.
+            </p>
+          </div>
+          <div class="card">
+            <h3>Your content is yours</h3>
+            <p>
+              Posts, replies, reactions and your profile are files in a repository that you own. Edit them,
+              remove them, or take the whole repository offline whenever you like.
+            </p>
+          </div>
+          <div class="card">
+            <h3>Nothing has to be trusted</h3>
+            <p>
+              Every file is signed by its author. Anyone can check who wrote it from the file alone. The
+              host stores files and serves them, and is trusted for nothing else.
+            </p>
+          </div>
+          <div class="card">
+            <h3>You choose what you see</h3>
+            <p>
+              Your feed is what the people you connected to wrote, newest first. Nothing ranks it, and
+              nothing is put into it that they did not write.
+            </p>
+          </div>
+        </div>
+      </section>
+
+      <section aria-labelledby="compare">
+        <h2 id="compare">The same things, done differently</h2>
+        <table class="compare">
+          <thead>
+            <tr>
+              <th scope="col"></th>
+              <th scope="col">On a platform</th>
+              <th scope="col">With nntp2</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <th scope="row">Who you are</th>
+              <td data-label="On a platform">An account. The platform made it, and the platform can lock it or close it.</td>
+              <td data-label="With nntp2">A key pair. You made it, and only you hold the secret half. Your public key is your identity everywhere.</td>
+            </tr>
+            <tr>
+              <th scope="row">Where your posts live</th>
+              <td data-label="On a platform">In the platform's database, under the platform's terms.</td>
+              <td data-label="With nntp2">In your own content repository: plain files, published to GitHub today and to any static host later.</td>
+            </tr>
+            <tr>
+              <th scope="row">How a post is known to be yours</th>
+              <td data-label="On a platform">The platform says so, and you take its word.</td>
+              <td data-label="With nntp2">Your signature is on the file. Anyone can check it with your public key, and a file that was altered fails the check.</td>
+            </tr>
+            <tr>
+              <th scope="row">Following someone</th>
+              <td data-label="On a platform">A row in the platform's records, which it uses to choose what to show you.</td>
+              <td data-label="With nntp2">A line in your own signed profile that says whose content you pull, and from where. Your reader fetches it and shows it.</td>
+            </tr>
+            <tr>
+              <th scope="row">Replies and reactions</th>
+              <td data-label="On a platform">Attached to the post, in the platform's keeping.</td>
+              <td data-label="With nntp2">Each one is a signed file in the repository of whoever made it. Readers join them into threads and count the reactions.</td>
+            </tr>
+            <tr>
+              <th scope="row">Editing and removing</th>
+              <td data-label="On a platform">Allowed where the platform allows it.</td>
+              <td data-label="With nntp2">Always yours to do, on your own files. An edit is a new signed version, and a removal deletes the files.</td>
+            </tr>
+            <tr>
+              <th scope="row">Leaving</th>
+              <td data-label="On a platform">You lose the account, and what you get to take is up to the platform.</td>
+              <td data-label="With nntp2">There is nothing to leave. The files and the key are already on your machine, and any tool that follows the format can use them.</td>
+            </tr>
+          </tbody>
+        </table>
+      </section>
+
+      <section aria-labelledby="limits">
+        <h2 id="limits">What you take on in exchange</h2>
+        <p class="prose">
+          Taking the platform away takes away what it did for you, too. nntp2 says so wherever it matters,
+          and so does this page.
+        </p>
+        <ul class="limits">
+          <li>
+            <strong>Publishing is permanent.</strong>
+            You can change or remove your own copy at any time. You cannot reach the copies other people
+            already fetched, and a signed file stays provably yours wherever it is.
+          </li>
+          <li>
+            <strong>A lost key is a lost identity.</strong>
+            Nobody else holds your secret, so nobody can reset it. You keep a copy of one small file
+            somewhere safe.
+          </li>
+          <li>
+            <strong>Connections are public.</strong>
+            Whom you pull from is a line in your public profile, and anyone can read it.
+          </li>
+          <li>
+            <strong>It is early.</strong>
+            Today nntp2 is a command-line tool and an app that runs on your own machine, and publishing
+            needs git and a GitHub account. A reader that opens in a browser with nothing installed is
+            <a data-plan="browser-reader" href="https://github.com/facetcounter/nntp2/tree/main/plans">planned</a>.
+          </li>
+        </ul>
+      </section>
+
+      <section id="try" aria-labelledby="try-title">
+        <h2 id="try-title">Try it: three people, ten steps</h2>
+        <p class="prose-wide">
+          This runs in your browser, on the same code as the tools. The three people below get real key
+          pairs, made in this page and gone when you leave it. Every file is really signed, and each feed
+          is built by the real reader code after it has checked every signature. Nothing is sent anywhere.
+        </p>
+        <div id="guide">
+          <noscript><p class="note">The guide needs JavaScript. The same scenarios are written out in the walkthrough, linked at the foot of this page.</p></noscript>
+        </div>
+        <p class="prose-wide small muted">
+          The app does all of this, and pictures in posts, taking back a reaction, changing your profile
+          and disconnecting as well. The
+          <a href="https://github.com/facetcounter/nntp2/blob/main/docs/walkthrough.md">walkthrough</a>
+          has every scenario, with what to press.
+        </p>
+      </section>
+
+      <section id="roadmap" aria-labelledby="roadmap-title">
+        <h2 id="roadmap-title">Roadmap</h2>
+        <p class="prose-wide">
+          Every piece of work is a file in the repository's <code>plans/</code> folder, and this list was
+          read from that folder when the page was built. “Built” is done and described as it was built.
+          “Ready to build” is designed in enough detail to build from. An “Idea” is a short note on what
+          we want and what is still to decide.
+        </p>
+        <div id="roadmap">
+          <noscript><p class="note">The roadmap needs JavaScript. The plans themselves are in the <a href="https://github.com/facetcounter/nntp2/tree/main/plans">plans folder</a> on GitHub.</p></noscript>
+        </div>
+      </section>
+
+      <section aria-labelledby="deeper">
+        <h2 id="deeper">Go deeper</h2>
+        <div class="grid">
+          <a class="card" href="./cryptography.html">
+            <h3>The cryptography</h3>
+            <p>
+              What a key pair is, with one you can make and sign with in the page. Then, for each thing
+              you do in the app, which key is used and what it does and does not prove.
+            </p>
+            <p class="go">Read about the keys</p>
+          </a>
+          <a class="card" href="./groups.html">
+            <h3>Groups and community</h3>
+            <p>
+              Group conversations, votes, reputation and moderation, when there is no server to hold a
+              group. What is decided, what is open, and what none of it may break.
+            </p>
+            <p class="go">Read about groups</p>
+          </a>
+          <a class="card" href="https://github.com/facetcounter/nntp2/blob/main/docs/format.md">
+            <h3>The file format</h3>
+            <p>
+              The contract between a content repository and any tool that reads or writes one. Short
+              enough to implement from.
+            </p>
+            <p class="go">Read the format on GitHub</p>
+          </a>
+        </div>
+      </section>
+    </main>
+
+    <footer>
+      <div class="wrap">
+        <p>
+          <a href="https://github.com/facetcounter/nntp2">The code</a> ·
+          <a href="https://github.com/facetcounter/nntp2/blob/main/README.md">README</a> ·
+          <a href="https://github.com/facetcounter/nntp2/blob/main/docs/walkthrough.md">Walkthrough</a> ·
+          <a href="https://github.com/facetcounter/nntp2/blob/main/docs/format.md">Format</a>
+        </p>
+        <p>This page loads nothing from any other site.</p>
+      </div>
+    </footer>
+    <script type="module" src="./overview.tsx"></script>
+  </body>
+</html>

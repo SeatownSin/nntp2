@@ -23,6 +23,10 @@ plans/
 2. Move a plan with `git mv`. Do not copy it.
 3. One piece of work for each file. If a plan grows two independent parts,
    split it into two plans.
+4. The roadmap on the site shows each plan's title and its first paragraph,
+   as the [site skill](../site/SKILL.md) says. Write that paragraph, the
+   one under the title in a stub and under "Goal" in a plan, so that it
+   says what the work is to someone who has read nothing else.
 
 ## Order
 

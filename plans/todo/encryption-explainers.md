@@ -24,11 +24,14 @@ A first list, each tied to what the user meets:
 | Others can see that a private post exists, when, and how large | What encryption hides and what it leaves in view |
 | Someone must sign their profile again before you can choose them | A separate key for encryption, published in the profile |
 
+The site has a first form of these, as pages: `site/contexts.ts` holds one
+explanation for each thing a user does, and the cryptography page shows
+them. Nothing is in the app yet.
+
 ## Open questions
 
-1. Where they are shown: beside the feature in the app, such as behind a
-   "How does this work?" link, as pages in `docs/`, or both with one
-   source?
+1. Whether they are also shown beside the feature in the app, such as
+   behind a "How does this work?" link, from the same source as the site's.
 2. How long each is, and whether it has a picture.
 3. Who checks them against the code when the code changes. A wrong
    explainer is worse than none, because the user decides what to trust
