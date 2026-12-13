@@ -1,7 +1,8 @@
 /**
  * Runs the scenarios in docs/walkthrough.md, from 2 on, in a real browser, as you,
  * brianKantor and philLapsley, on a branch of their real content
- * repositories, then deletes the branch.
+ * repositories, then deletes the branch. Your handle has to be
+ * facetcounter-test, the name the scenarios look for.
  *
  *     npm run walkthrough -- [--branch <name>] [--keep]
  *
@@ -305,20 +306,20 @@ async function scenarios(facet: Page, brian: Page, phil: Page, files: Files): Pr
   await facet.publish();
 
   await facet.press("Reply", item("reply from brian"));
-  await facet.type(`document.querySelector(".posts form textarea")`, "answer from facetcounter");
+  await facet.type(`document.querySelector(".posts form textarea")`, "answer from facetcounter-test");
   await facet.press("Reply", `document.querySelector(".posts form")`);
-  await facet.feedHas("answer from facetcounter");
+  await facet.feedHas("answer from facetcounter-test");
   await facet.press("👍 1", respond);
   await facet.feedHas("👍 2");
   await facet.publish();
   await brian.add(await facet.share());
   await brian.publish();
   await phil.fetchAll();
-  await brian.feedHas("answer from facetcounter");
+  await brian.feedHas("answer from facetcounter-test");
   await brian.feedHas("👍 2");
   check("5 Brian sees the answer", true);
   const unconnected = await phil.feed();
-  check("5 Phil does not", !unconnected.includes("answer from facetcounter") && unconnected.includes("👍 1"));
+  check("5 Phil does not", !unconnected.includes("answer from facetcounter-test") && unconnected.includes("👍 1"));
 
   await phil.press("Edit", TOP);
   await phil.type(`document.querySelector(".posts form textarea")`, "changed text");
@@ -349,7 +350,7 @@ async function scenarios(facet: Page, brian: Page, phil: Page, files: Files): Pr
   await facet.fetchAll();
   await facet.press("⋯", person("brian"));
   await facet.sees("new words about me");
-  check("8 facetcounter sees Brian's new profile", (await facet.text()).includes("Calls themselves brianKantor"));
+  check("8 facetcounter-test sees Brian's new profile", (await facet.text()).includes("Calls themselves brianKantor"));
   await facet.press("Close", DIALOG);
 
   await phil.press("Remove", TOP);
@@ -364,21 +365,21 @@ async function scenarios(facet: Page, brian: Page, phil: Page, files: Files): Pr
       `9 ${p.name} sees a placeholder with the replies`,
       feed.includes("that is not here") &&
         feed.includes("reply from brian") &&
-        feed.includes("answer from facetcounter") === (p !== phil),
+        feed.includes("answer from facetcounter-test") === (p !== phil),
     );
   }
 
   const before = await facet.feed();
-  await brian.press("⋯", person("facetcounter"));
+  await brian.press("⋯", person("facetcounter-test"));
   await brian.press("Disconnect", DIALOG);
-  await brian.sees("Disconnect from facetcounter?");
+  await brian.sees("Disconnect from facetcounter-test?");
   await brian.press("Disconnect", DIALOG);
-  await brian.sees("Removed facetcounter");
-  await brian.until(`!${FEED}.includes("answer from facetcounter")`, "the answer to go");
+  await brian.sees("Removed facetcounter-test");
+  await brian.until(`!${FEED}.includes("answer from facetcounter-test")`, "the answer to go");
   check("10 the answer is gone for Brian, and their own reply is not", (await brian.feed()).includes("reply from brian"));
   await brian.publish();
   await facet.fetchAll();
-  check("10 facetcounter's feed is as it was", (await facet.feed()) === before);
+  check("10 facetcounter-test's feed is as it was", (await facet.feed()) === before);
 
   await phil.look();
   await phil.type(`document.querySelector(".compose textarea")`, "look at this");
@@ -494,7 +495,7 @@ async function scenarios(facet: Page, brian: Page, phil: Page, files: Files): Pr
   check("17 neither mistake added anyone", await brian.eval<boolean>(`${SUMMARY}.includes("Everything is published")`));
   await brian.press("Cancel", DIALOG);
   await brian.add(facetLine);
-  await brian.feedHas("answer from facetcounter");
+  await brian.feedHas("answer from facetcounter-test");
   await brian.publish();
   check("17 the answer is back for Brian", true);
 
@@ -510,7 +511,7 @@ async function scenarios(facet: Page, brian: Page, phil: Page, files: Files): Pr
   await facet.until(`${TOP}.innerText.includes("look at this")`, "the photo first");
   check("18 a reaction brings the photo to the top", true);
   const everything = await facet.feed();
-  /** Whether the feed has facetcounter's own post, Phil's photo, and what Brian replied to. */
+  /** Whether the feed has facetcounter-test's own post, Phil's photo, and what Brian replied to. */
   const has = async () => {
     const feed = await facet.feed();
     return ["talking to myself", "look at this", "reply from brian"].map((t) => feed.includes(t)).join();
@@ -531,7 +532,7 @@ async function scenarios(facet: Page, brian: Page, phil: Page, files: Files): Pr
   await facet.press("Fetch and publish now", DIALOG);
   await facet.sees("Everything is published");
   await facet.feedHas("one more thing");
-  check("19 one press fetched Phil's post and published facetcounter's", true);
+  check("19 one press fetched Phil's post and published facetcounter-test's", true);
 }
 
 function chromePath(): string {
@@ -613,7 +614,7 @@ const pages: Page[] = [];
 try {
   const urls = await startApps(values.branch, ["me", "brianKantor", "philLapsley"], started);
   const browser = await startChrome(path.join(temp, "chrome"), started);
-  for (const [i, name] of ["facetcounter", "brianKantor", "philLapsley"].entries()) {
+  for (const [i, name] of ["facetcounter-test", "brianKantor", "philLapsley"].entries()) {
     pages.push(await Page.open(name, browser, urls[i]!));
   }
   for (const page of pages) await page.sees(`branch ${values.branch}`);
