@@ -15,7 +15,7 @@ written yet.
 | This README                              | What nntp2 is, how it is arranged, how to work on it |
 | [docs/walkthrough.md](docs/walkthrough.md) | What people can do in the app, as scenarios between several users |
 | [docs/format.md](docs/format.md)         | The file format: what is in a content repository |
-| [The site](https://facetcounter.github.io/nntp2/) | An overview for someone new, with a guide to try in the page, the roadmap, and pages on the cryptography and on groups |
+| [The site](https://facetcounter.github.io/nntp2/) | For someone new: how repositories become a feed, what a key pair does, and pages on the verbs, the cryptography, groups and the roadmap |
 | [.claude/skills/](.claude/skills/README.md) | Guidelines for changing the code, for coding agents and for people |
 | [plans/](plans/)                         | Work not done yet: stubs in `todo/`, plans in `ready/`, finished work in `done/` |
 
@@ -161,7 +161,7 @@ app/server.ts    the local app's server: API and front end on one port
 app/api.ts       the local app's JSON API
 app/web/         the local app's React front end
 web/             static reader: verifies items, shows threads     (not written)
-site/            the pages on GitHub Pages: overview, cryptography, groups
+site/            the pages on GitHub Pages: overview, verbs, cryptography, groups, roadmap
 scripts/worktree.sh  makes a worktree for a branch, set up to act as a user
 scripts/sim.sh       runs the app for several users
 scripts/experiment.ts starts and resets a branch of everyone's content repository
@@ -412,8 +412,8 @@ npm run site                serve the site at http://127.0.0.1:4300, with live r
 npm run site -- --build     write site/dist/
 ```
 
-The guide on the overview and the key pair on the cryptography page run the
-format code in `src/` in the visitor's browser. The roadmap is read from
+The picture and the key pair on the overview, and the guide on the verbs
+page, run the format code in `src/` in the visitor's browser. The roadmap is read from
 `plans/` when the site is built. The [site](.claude/skills/site/SKILL.md)
 skill has the rules.
 

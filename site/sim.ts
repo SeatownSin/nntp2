@@ -118,8 +118,9 @@ async function sign(world: World, p: Person, item: Parameters<typeof writeItem>[
   return key;
 }
 
+/** Signs a post. An empty title means no title. */
 export function post(world: World, handle: string, title: string, text: string): Promise<ItemKey> {
-  return sign(world, person(world, handle), { title, body: encode(text) });
+  return sign(world, person(world, handle), { ...(title === "" ? {} : { title }), body: encode(text) });
 }
 
 /** A reply names the version it answers, as the app's replies do. */
@@ -246,4 +247,26 @@ function unpublished(p: Person): number {
   }
   for (const path of p.published.keys()) if (!p.tree.has(path)) count++;
   return count;
+}
+
+/** The items one person has published, read and verified. */
+export function publishedItems(world: World, handle: string): Promise<Item[]> {
+  const p = person(world, handle);
+  return itemsIn(p.published, p.identity.publicKey);
+}
+
+/**
+ * The feed a reader builds for one person from their own published content
+ * and that of the people named, whoever is in their profile. Each person is
+ * shown by their handle.
+ */
+export async function feedFrom(world: World, handle: string, pulling: readonly string[]): Promise<Feed> {
+  const me = person(world, handle).identity.publicKey;
+  const names = new Map<string, string>();
+  const items: Item[] = [];
+  for (const who of [handle, ...pulling.filter((other) => other !== handle)]) {
+    names.set(person(world, who).identity.publicKey, who);
+    items.push(...(await publishedItems(world, who)));
+  }
+  return buildFeed(items, me, names);
 }

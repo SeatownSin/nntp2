@@ -5,9 +5,10 @@ description: Read this when you change anything in `site/`, `scripts/site.ts` or
 
 # The site
 
-The site is three pages on GitHub Pages for someone who has installed
-nothing: an overview, a page on the cryptography, and a page on groups and
-community. "Development" in the [README](../../../README.md#the-site) says
+The site is five pages on GitHub Pages for someone who has installed
+nothing. The overview shows repositories being woven into a feed, then what
+a key pair does. The others are the verbs, the cryptography, groups, and
+the roadmap. "Development" in the [README](../../../README.md#the-site) says
 how to serve and build it.
 
 ## What it may say
@@ -39,12 +40,14 @@ how to serve and build it.
 2. When signing, verifying, the key file or a connection changes, change
    `site/contexts.ts`, which says what each key does for each thing a user
    does. A wrong explanation is worse than none.
-3. When a plan is added, give it a heading in `THEMES` in
+3. When a verb is added or renamed, change `site/verbs.ts`. A test holds it
+   to the table in the verbs plan.
+4. When a plan is added, give it a heading in `THEMES` in
    `site/roadmap.ts` if a visitor would care about it. A plan with no
    heading goes under "Under the hood".
-4. The roadmap shows each plan's title and first paragraph. The
+5. The roadmap shows each plan's title and first paragraph. The
    [plans skill](../plans/SKILL.md) says how to write them.
-5. When a plan that a page describes is built, move what the page says
+6. When a plan that a page describes is built, move what the page says
    about it out of the future tense, and take its `plan` out of
    `site/contexts.ts`.
 
@@ -68,12 +71,22 @@ how to serve and build it.
 6. Write every address in a page as a relative one, starting `./`. The site
    is served under `/nntp2/`, and `base` in `scripts/site.ts` is `./` for
    the same reason.
-7. Take every colour from a custom property on `:root` in `site/style.css`.
-   The secret is always `--secret` and a public key always `--public`, on
-   every page, so a reader learns the two once.
-8. The rules in the [web-platform skill](../web-platform/SKILL.md) apply:
-   light and dark, labels on inputs, and nothing that moves under
-   `prefers-reduced-motion: reduce`.
+7. The overview's first screen is the picture in `site/Mix.tsx` and
+   nothing else: a heading, two sentences and the picture, fitting a screen
+   1280 by 800. It makes one point, that everyone hosts their own files and
+   a reader interleaves them. Put anything more below it or on another
+   page.
+8. The site has one look, dark, in the colours of Catppuccin Mocha. Take
+   every colour from a custom property on `:root` in `site/style.css`. The
+   secret is always `--secret` and a public key always `--public`, each
+   person has a colour of their own, and whatever the visitor can press is
+   `--accent`, so a reader learns each once.
+9. Keep motion small, and put every animation inside
+   `prefers-reduced-motion: no-preference` at the end of the stylesheet.
+   Motion makes some people ill.
+10. Give every input a `label`, and say what changed in an element with
+    `role="status"`, as the [web-platform skill](../web-platform/SKILL.md)
+    asks of the app.
 
 ## Publishing
 
