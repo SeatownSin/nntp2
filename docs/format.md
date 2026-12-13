@@ -14,13 +14,14 @@ and no username.
 
 Each user publishes from one git repository of their own. It holds that
 user's tree and nothing else: one `<public key>/` directory, containing only
-files that user signed. A reader ignores any file in a repository that was
-not signed by the repository's user.
+files that user signed and the images those files name. A reader ignores any
+other file in a repository.
 
 ```
 <public key>/profile.txt                  who this user is, and their connections
 <public key>/index.json                   what this user has published
 <public key>/<contentid>/<version>.txt    one file for each version of an item
+<public key>/files/<sha256>.<ext>         an image that an item shows
 ```
 
 By convention the repository is named `<handle>-nntp2`, where the handle is
@@ -106,6 +107,7 @@ The body.
 | `type`    | 1     | Media type of the body. `application/x-nntp2-reaction` for a reaction. |
 | `title`   | 0–1   | Display title.                                           |
 | `ref`     | 0+    | An item this one responds to.                            |
+| `file`    | 0–4   | An image this item may show: `<sha256>.<ext>`. See "Files". |
 
 The key is inside the signed bytes, so a valid file cannot be passed off as
 a different item, a different version, or another user's work.
@@ -147,12 +149,47 @@ Rules for readers:
 4. To take a reaction back, the user removes the item. As with any
    removal, copies may remain.
 
+### Files
+
+An item can show images from its author's own tree. Each is at
+`<public key>/files/<sha256>.<ext>`:
+
+1. The name is the SHA-256 of the file's bytes, as 64 lowercase hex
+   characters. The extension is `jpg`, `png`, `gif` or `webp`, for a JPEG,
+   PNG, GIF or WebP image. No other kind is allowed. SVG is not, because it
+   can hold scripts.
+2. A file is at most 5,000,000 bytes. An item names at most 4.
+3. An item names each file it uses in a `file` header. The item's signature
+   covers the name, and the name is the hash, so the file has no signature
+   of its own. A file that no item names is not content.
+4. A `text/markdown` body shows a file with a relative address:
+   `![a cat](files/<sha256>.jpg)`. The text in the brackets describes the
+   image.
+5. Several items, and several versions of one, can name the same file.
+
+Before an author's tool writes an image, it removes everything that is not
+needed to show it, such as the place, the time, the camera and any
+thumbnail. It keeps the rotation and the color profile.
+
+Rules for readers:
+
+1. Check that the size is within the limit, that the first bytes are those
+   of the kind the extension names, and that the hash is the name. Treat a
+   file that fails as missing.
+2. Show an image only when the item names its file in a header. Otherwise,
+   and when the file is missing, show the description in its place and keep
+   the rest of the item.
+3. Ignore a `file` value that does not match `<sha256>.<ext>` with one of
+   these extensions, and any after the fourth. Another kind may be added
+   later.
+
 ### Editing and removing
 
 A user's tree is theirs. They may change or remove anything in it at any time.
 
 1. To edit, publish the next version. Earlier versions may stay or go.
-2. To remove, delete the files. This changes what the repository serves
+2. To remove, delete the files, with each image that no other version of
+   anything names. This changes what the repository serves
    from now on. It does not reach copies other people already have, and the
    repository's git history still holds every version that was pushed.
 3. Nothing stops a user from rewriting a published version in place. The
@@ -261,6 +298,7 @@ page or thread from showing:
 4. An index lists a file that is missing.
 5. A profile is missing, or lists a connection whose repository is gone.
 6. A file fails verification.
+7. An image that an item names is missing, or is not what its name says.
 
 In each case the reader shows a placeholder for what is missing and keeps
 everything it does have, including responses to a missing item.
@@ -292,6 +330,3 @@ everything it does have, including responses to a missing item.
 6. **Connection types.** Only `pull` exists. Types for a connection both
    sides have made, or for the quality of a relationship, are not defined
    yet. They can be added as new `type` values or new fields.
-7. **Binary content.** Images in the user's tree, named by a header of the
-   item that shows them. The [media plan](../plans/ready/media.md) has the
-   design. It is not part of the format yet.

@@ -65,7 +65,7 @@ Images are JPEG, PNG, GIF and WebP. Video, audio and other files stay links.
 
 ### Left out
 
-1. Images in [private posts](private-posts.md). A file in the tree is public,
+1. Images in [private posts](../ready/private-posts.md). A file in the tree is public,
    so the app does not offer "Add image" for one.
 2. Copying a connection's text without their images. Git can do it with a
    partial clone, if copies get too large.
@@ -100,3 +100,41 @@ Images are JPEG, PNG, GIF and WebP. Video, audio and other files stay links.
 
 `npm run walkthrough` passes with a new scenario, where Phil posts a photo
 and Brian sees it after fetching, and `npm run check` passes.
+
+## Result
+
+Built as planned, on the branch `media`.
+
+1. `src/image.ts`: the names, limits and checks, and `cleanImage`. It has no
+   Node code, so the app uses the same limits.
+2. `src/item.ts`: `files` on an item, from its `file` headers. `src/tree.ts`:
+   `files/` in `readTree`, and `readFile` and `readFileOf`, which check an
+   image before returning it.
+3. `src/store.ts`: `writeOwnPost`, and removing images that nothing names.
+   `PublishState` has `warnings`, for the size of the tree.
+4. `GET /api/files/<public key>/<name>` in `app/api.ts`, `app/web/Images.tsx`
+   for choosing images, and `app/web/Markdown.ts` for showing them.
+5. `post --image <file> --alt <description>`.
+6. Tests: `test/image.test.ts` (new), with its images in `test/images.ts`, and
+   cases in the tests of each file above. Scenario 11 in the walkthrough.
+
+What the plan did not say, and what was chosen:
+
+1. Images go after the text, in the order they were added. A post can be
+   images alone.
+2. The command needs an `--alt` for each `--image`. The app asks for a
+   description and does not insist.
+3. An edit keeps the images its new text still shows. It cannot add one.
+   Replies cannot have images either.
+4. A reader ignores a `file` value it does not know, rather than rejecting the
+   item, so another kind of file can be added later.
+5. `readTree` reads the bytes of every image only to publish, to verify and to
+   list connections. The feed skips it, because the route checks each image
+   as it is served.
+6. The route also sends `Cross-Origin-Resource-Policy: same-origin`, so that
+   another site cannot load an image to learn whom you read.
+7. "Make it smaller" saves a JPEG, so transparency and animation are lost. The
+   app says so.
+
+`npm run walkthrough` passed with every user's repository replaced by a local
+bare one. It has not been run against GitHub.

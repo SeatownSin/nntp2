@@ -20,6 +20,7 @@ import {
   remoteUrl,
   unpushed,
 } from "./git.ts";
+import { cleanImage, filesIn, ImageError, imageMarkdown, MAX_IMAGES, sizeText } from "./image.ts";
 import { isEmoji, isReaction, type Item, type ItemKey, type NewItem, REACTION_TYPE, reactionEmoji, writeItem } from "./item.ts";
 import { type Identity, loadIdentity, newIdentity, PUBLIC_KEY } from "./keys.ts";
 import { type Connection, HANDLE, type NewProfile, type Profile, readProfile, writeProfile } from "./profile.ts";
@@ -311,9 +312,81 @@ export async function writeOwnItem(meDir: string, identity: Identity, item: NewI
   return key;
 }
 
+/** An image to put in a post, as the user's file has it. */
+export interface NewImage {
+  readonly bytes: Uint8Array<ArrayBuffer>;
+  /** What the image shows, for someone who cannot see it. */
+  readonly alt: string;
+}
+
+/**
+ * Signs a new post with images after its text, and writes the images just
+ * before it. Each image is cleaned first, as `src/image.ts` says, so there is
+ * no way to post one with what the camera wrote in it. If anything fails,
+ * nothing is left behind that this call wrote. Throws `ImageError` for an
+ * image that cannot be used.
+ */
+export async function writeOwnPost(
+  meDir: string,
+  identity: Identity,
+  post: { readonly title?: string; readonly text: string; readonly images?: readonly NewImage[] },
+): Promise<ItemKey> {
+  const images = post.images ?? [];
+  if (images.length > MAX_IMAGES) throw new ImageError(`a post can have at most ${MAX_IMAGES} images`);
+  const cleaned = new Map<string, Uint8Array>();
+  const shown: string[] = [];
+  for (const [i, image] of images.entries()) {
+    try {
+      const { name, bytes } = await cleanImage(image.bytes);
+      cleaned.set(name, bytes);
+      shown.push(imageMarkdown(name, image.alt));
+    } catch (e) {
+      if (e instanceof ImageError && images.length > 1) throw new ImageError(`image ${i + 1}: ${e.message}`);
+      throw e;
+    }
+  }
+  const body = shown.length === 0 ? post.text : [post.text.trimEnd(), ...shown].filter((t) => t !== "").join("\n\n") + "\n";
+
+  const dir = path.join(meDir, identity.publicKey, "files");
+  const written: string[] = [];
+  try {
+    if (cleaned.size > 0) await fs.mkdir(dir, { recursive: true });
+    for (const [name, bytes] of cleaned) {
+      const file = path.join(dir, name);
+      // The name is the hash of the bytes, so a file already there is this image.
+      if (!(await exists(file))) written.push(file);
+      await fs.writeFile(file, bytes);
+    }
+    return await writeOwnItem(meDir, identity, {
+      ...(post.title === undefined ? {} : { title: post.title }),
+      files: [...cleaned.keys()],
+      body: new TextEncoder().encode(body),
+    });
+  } catch (e) {
+    for (const file of written) await fs.rm(file, { force: true });
+    throw e;
+  }
+}
+
+/**
+ * Runs `remove`, which deletes versions of the user's own content, then
+ * deletes the images those versions named and nothing left in the tree does.
+ */
+async function removingFiles(meDir: string, publicKey: string, remove: () => Promise<void>): Promise<void> {
+  const named = async () => new Set((await readTree(meDir, publicKey)).items.flatMap((item) => item.files));
+  const before = await named();
+  await remove();
+  if (before.size === 0) return;
+  const after = await named();
+  for (const name of before) {
+    if (!after.has(name)) await fs.rm(path.join(meDir, publicKey, "files", name), { force: true });
+  }
+}
+
 /**
  * Deletes one piece of content, every version of it, from the user's own
- * tree. Deletes nothing outside `<meDir>/<public key>/<id>/`. Copies other
+ * tree, and its images that nothing else there uses. Deletes nothing outside
+ * `<meDir>/<public key>/`. Copies other
  * people fetched, and the repository's git history, are not touched.
  * Returns whether there was anything to delete.
  */
@@ -321,13 +394,14 @@ export async function removeOwnItem(meDir: string, publicKey: string, id: string
   if (!ID.test(id)) throw new Error(`bad content id ${JSON.stringify(id)}`);
   const dir = path.join(meDir, publicKey, id);
   if (!(await exists(dir))) return false;
-  await fs.rm(dir, { recursive: true, force: true });
+  await removingFiles(meDir, publicKey, () => fs.rm(dir, { recursive: true, force: true }));
   return true;
 }
 
 /**
  * Deletes one version of one piece of content from the user's own tree, and
- * the content id's directory when no file is left in it. Returns whether the
+ * the content id's directory when no file is left in it. Images that only
+ * this version used go too. Returns whether the
  * version was there.
  */
 export async function removeOwnVersion(meDir: string, publicKey: string, id: string, version: number): Promise<boolean> {
@@ -336,7 +410,7 @@ export async function removeOwnVersion(meDir: string, publicKey: string, id: str
   const dir = path.join(meDir, publicKey, id);
   const file = path.join(dir, `${version}.txt`);
   if (!(await exists(file))) return false;
-  await fs.rm(file);
+  await removingFiles(meDir, publicKey, () => fs.rm(file));
   if ((await fs.readdir(dir)).length === 0) await fs.rmdir(dir);
   return true;
 }
@@ -350,7 +424,8 @@ export interface ItemChange {
 /**
  * Signs the next version of one piece of the user's own content, keeping its
  * `type` and every `ref`, and keeping earlier versions. Throws if the user
- * has no content with that id, or if it is a reaction.
+ * has no content with that id, or if it is a reaction. An image stays in the
+ * new version if the new text still shows it.
  */
 export async function editOwnItem(meDir: string, identity: Identity, id: string, change: ItemChange): Promise<ItemKey> {
   if (!ID.test(id)) throw new Error(`bad content id ${JSON.stringify(id)}`);
@@ -358,12 +433,14 @@ export async function editOwnItem(meDir: string, identity: Identity, id: string,
   if (versions.length === 0) throw new Error(`you have no content ${id}`);
   const latest = versions.reduce((a, b) => (b.key.version > a.key.version ? b : a));
   if (isReaction(latest)) throw new Error("a reaction cannot be edited. Remove it and react again.");
+  const known = new Set(versions.flatMap((item) => item.files));
   const title = change.title === undefined ? latest.title : (change.title ?? undefined);
   return writeOwnItem(meDir, identity, {
     id,
     version: latest.key.version + 1,
     type: latest.type,
     refs: latest.refs,
+    files: filesIn(new TextDecoder().decode(change.body)).filter((name) => known.has(name)),
     ...(title === undefined ? {} : { title }),
     body: change.body,
   });
@@ -438,28 +515,47 @@ export async function publishState(meDir: string, keyFile: string, branch?: stri
   if (branch !== undefined && on !== branch) {
     problems.push(`${meDir} is on ${on ?? "no branch"}, but the branch setting is ${branch}. Use a checkout made for that branch.`);
   }
-  const tree = await readTree(meDir, publicKey);
+  const tree = await readTree(meDir, publicKey, { checkFiles: true });
   for (const p of tree.problems) problems.push(`${p.path}: ${p.reason}`);
   if (tree.profile === undefined && !tree.problems.some((p) => p.path === `${publicKey}/profile.txt`)) {
     problems.push(`you have no profile yet. Make one with "nntp2 profile --handle <h>".`);
+  }
+  const named = new Set(tree.items.flatMap((i) => i.files));
+  for (const name of tree.files) {
+    if (!named.has(name)) problems.push(`${publicKey}/files/${name}: no post of yours uses this image. Delete the file.`);
+  }
+  const warnings: string[] = [];
+  if (tree.size > LARGE_TREE) {
+    warnings.push(
+      `Everything you publish comes to ${sizeText(tree.size)}. Everyone who reads you copies all of it, ` +
+        "and GitHub asks for repositories under about 1 GB.",
+    );
   }
   const items = new Map(tree.items.map((i) => [`${i.key.author}/${i.key.id}/${i.key.version}.txt`, i]));
   return {
     changes: changes(meDir, publishPaths(publicKey)).map((c): Change => ({ ...c, what: describe(c.path, items) })),
     unpushed: unpushed(meDir),
     problems,
+    warnings,
   };
 }
+
+/** The size in bytes above which a publish warns. */
+const LARGE_TREE = 500_000_000;
 
 /** What a file in the user's content repository is, in a few words. */
 function describe(file: string, items: ReadonlyMap<string, Item>): string {
   if (file === ".gitignore") return "keeps your private key out of git";
   if (file.endsWith("/profile.txt")) return "your profile";
+  if (file.split("/")[1] === "files") return "an image";
   const item = items.get(file);
   // Removed, or it fails verification and is listed as a problem.
   if (item === undefined) return "a post, reply or reaction";
   if (isReaction(item)) return `your reaction ${reactionEmoji(item)}`;
-  const text = (item.title ?? new TextDecoder().decode(item.body)).trim().replace(/\s+/g, " ");
+  const text = (item.title ?? new TextDecoder().decode(item.body))
+    .replace(/!\[(.*?)\]\(files\/[^)]*\)/g, (_, alt: string) => `[image: ${alt || "no description"}]`)
+    .trim()
+    .replace(/\s+/g, " ");
   const start = [...text];
   const what = `your ${item.refs.length > 0 ? "reply" : "post"} "${start.length > 60 ? start.slice(0, 60).join("") + "…" : text}"`;
   return item.key.version > 1 ? `an edit of ${what}` : what;

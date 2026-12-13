@@ -26,6 +26,9 @@ description: Read this when you add a kind of content, change what is stored in 
 6. A new kind of content is an item with its own `type`, or a new header in
    the profile. Do not add a second file format or a second place to keep
    things.
+7. An image is part of the item that names it, not content of its own. It is
+   in `files/`, as "Files" in the [format](../../../docs/format.md) says. Any
+   other kind of file needs a change to the format first.
 
 ## The owner controls it
 
@@ -85,6 +88,9 @@ description: Read this when you add a kind of content, change what is stored in 
    `src/item.ts` and `src/profile.ts` verify before returning anything.
 2. Do not add a way to publish or show unsigned content. Anonymous content
    is not supported.
-3. A file belongs to the user whose key signed it and whose tree it sits in.
+3. An image has no signature. The signed item names it by the hash of its
+   bytes. Read one only through `readFile` or `readFileOf` in `src/tree.ts`,
+   which check the hash, the size and the kind.
+4. A file belongs to the user whose key signed it and whose tree it sits in.
    Both must agree. Pass the expected key or user to `readItem` and
    `readProfile` whenever the file came from a path.

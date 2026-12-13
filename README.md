@@ -146,10 +146,11 @@ src/signed.ts    the signed file layout shared by items and profiles
 src/item.ts      items
 src/profile.ts   profiles and connections
 src/connectionline.ts a connection line as text to copy, paste and edit
+src/image.ts     images: their names and limits, and removing what a camera wrote in them
 src/ref.ts       references
 src/config.ts    configuration (command-line tool only)
 src/git.ts       git: is the key file ignored, commit, push, clone, fetch (Node only)
-src/store.ts     cloning me/, the key file, your status, your profile, new items, edits, removals, reactions, publishing (Node only; index.json not written)
+src/store.ts     cloning me/, the key file, your status, your profile, new items, images, edits, removals, reactions, publishing (Node only; index.json not written)
 src/tree.ts      reads and verifies one user's tree, or yours and your connections' (Node only)
 src/feed.ts      builds the feed from verified items: threads, placeholders, reactions, names
 src/connections.ts copies of your connections: connect, disconnect, list, clone, fetch, verify (Node only)
@@ -166,7 +167,7 @@ scripts/walkthrough.ts runs docs/walkthrough.md in Chrome, on a branch
 test/
 ```
 
-The format code (`keys`, `signed`, `item`, `profile`, `connectionline`, `ref`) and `feed`
+The format code (`keys`, `signed`, `item`, `profile`, `connectionline`, `image`, `ref`) and `feed`
 run in Node and in a browser.
 
 Commands. Run them with `node src/cli.ts <command>`. All of them are
@@ -180,7 +181,8 @@ nntp2 connect <location> [--alias <a>] [--key <public key>]
                                               add a pull connection and copy their repository
 nntp2 disconnect <name>                       remove a connection and its copy
 nntp2 pull                                    fetch every connection, resetting each copy to theirs
-nntp2 post [--title <t>] [-m <text>]          prints <public key>/<contentid>/1
+nntp2 post [--title <t>] [-m <text>] [--image <file> --alt <description>]...
+                                              prints <public key>/<contentid>/1
 nntp2 edit <content> [--title <t>] [-m <text>]  signs the next version
 nntp2 remove <content>[/<version>]            deletes content, or one version
 nntp2 reply <ref> [-m <text>]                 respond to an item
@@ -213,7 +215,9 @@ nntp2 publish [--yes]                         verify, commit and push me/
    changed or removed, and a warning that publishing is
    permanent, and asks before it does anything; `--yes` skips the question.
    A push that fails leaves the commit, and the next `publish` pushes it. It
-   never pulls, merges or forces. It does not write `index.json` yet.
+   never pulls, merges or forces. It does not write `index.json` yet. It
+   refuses an image that is not what its name says or that no post of yours
+   uses, and warns when everything in your tree comes to more than 500 MB.
 5. `connect` copies the repository at `<location>` into `connections/`,
    reads the one profile in it, and adds a `connection` line for that
    public key to your profile, with the handle it found and your alias if
@@ -227,6 +231,12 @@ nntp2 publish [--yes]                         verify, commit and push me/
    writes it to `<public key>/<contentid>/1.txt` and never over a file
    that is there. It refuses an empty post, and needs a profile first. It
    prints the key. It does not publish.
+
+   `--image` puts a JPEG, PNG, GIF or WebP image after the text, up to four
+   times, each with an `--alt` that says what it shows. The text may then be
+   empty. What the camera wrote in the image, such as the place and the
+   time, is removed, and the pixels are not compressed again. An image over
+   5 MB after that is refused, because everyone who reads you copies it.
 7. `reply` works as `post` does, with one `ref` header for `<ref>` and no
    title. `<ref>` is `<public key>/<contentid>`, or with `/<version>` for
    one version. The item it names does not have to be on this machine.
@@ -238,12 +248,14 @@ nntp2 publish [--yes]                         verify, commit and push me/
    publishes.
 9. `edit` signs the next version of your own content. `<content>` is a
    content id, or a reference with your public key. It keeps the earlier
-   versions, the `type` and every `ref`, and the title unless you give
-   `--title`; `--title ""` removes it. The text comes from `-m` or standard
-   input. A reaction cannot be edited. It says that anyone who fetched an
+   versions, the `type` and every `ref`, each image that the new text still
+   shows, and the title unless you give `--title`; `--title ""` removes it.
+   The text comes from `-m` or standard input. A reaction cannot be edited. It says that anyone who fetched an
    earlier version may keep it.
 10. `remove` deletes every version of your own content, or only the one
-    version given, from your tree, and says that copies may remain.
+    version given, from your tree, and says that copies may remain. Images
+    that nothing else of yours uses go too. Git keeps every image ever
+    pushed, so this does not make your repository smaller.
 11. `disconnect` takes a connection's line out of your profile and deletes
     its copy. `<name>` is its public key or the name of its copy. It says
     that the line was public while it was there.
@@ -300,7 +312,10 @@ The feed:
 
 1. A box at the top takes an optional title and the text. "Post" runs the
    same code as `nntp2 post`, and the publish bar then shows the post as
-   not published.
+   not published. "Add image" adds up to four images, each with a box for a
+   description. An image stays in the page until you post, so one you drop
+   is never in `me/`. For an image over 5 MB, the app offers to make it
+   smaller.
 2. The feed shows the posts in your tree and in each connection's copy as
    threads, newest first by the time their authors claim. Each content
    shows its latest version, with "edited" when that is not the first.
@@ -322,8 +337,9 @@ The feed:
 6. Each item shows the author's name by the rules under "Trust", or the
    start of their public key when you have no name for them. Markdown is
    rendered, with its line breaks kept. HTML in it is shown as text. An image
-   is a link and is not loaded, because loading it would tell the site it is
-   on who is reading. Only web and mail addresses become links.
+   in the post is shown from the copy on your machine, after checking that it
+   is what the author signed. An image on another site is a link and is not
+   loaded, because loading it would tell that site who is reading. Only web and mail addresses become links.
 7. The server reads the trees from disk for every request, with no cache.
    The feed reads them again after "Fetch all".
 

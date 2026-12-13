@@ -1,7 +1,9 @@
 import { useEffect, useState } from "react";
+import { MAX_IMAGES } from "../../src/image.ts";
 import type { Feed as FeedData, ItemView, MissingView, ReactionView, ThreadView } from "../types.ts";
-import { api } from "./api.ts";
+import { api, type PostImage } from "./api.ts";
 import { PublicKey, when } from "./common.tsx";
+import { AddImage, Chosen, type ChosenImage, toBase64 } from "./Images.tsx";
 import { Markdown } from "./Markdown.ts";
 import { useAction } from "./useAction.ts";
 
@@ -64,7 +66,7 @@ export function Feed({ revision, onSaved }: { revision: string; onSaved: () => v
       <h2>Feed</h2>
       {error && <p className="error">{error}</p>}
       {notice && <p className="notice small">{notice}</p>}
-      <Compose busy={busy} onPost={(request) => save(() => api.post(request))} />
+      <Compose busy={busy} onPost={(make) => save(async () => api.post(await make()))} />
       {feed === undefined ? null : feed.threads.length === 0 ? (
         <p className="muted">No posts yet.</p>
       ) : (
@@ -87,28 +89,52 @@ function versionOf(item: ItemView): number {
   return Number(item.key.slice(item.key.lastIndexOf("/") + 1));
 }
 
-function Compose(props: { busy: boolean; onPost: (r: { title?: string; text: string }) => Promise<boolean> }) {
+interface NewPost {
+  readonly title?: string;
+  readonly text: string;
+  readonly images: readonly PostImage[];
+}
+
+function Compose(props: { busy: boolean; onPost: (make: () => Promise<NewPost>) => Promise<boolean> }) {
   const [title, setTitle] = useState("");
   const [text, setText] = useState("");
+  // Images stay in the page until the post is saved. Nothing is written to me/ for one that is dropped.
+  const [images, setImages] = useState<readonly ChosenImage[]>([]);
+  const post = async () => {
+    const ok = await props.onPost(async () => ({
+      ...(title.trim() === "" ? {} : { title }),
+      text,
+      images: await Promise.all(images.map(async (i) => ({ data: await toBase64(i.file), alt: i.alt }))),
+    }));
+    if (!ok) return;
+    setTitle("");
+    setText("");
+    setImages([]);
+  };
+  const empty = text.trim() === "" && images.length === 0;
   return (
     <form
       className="compose"
       onSubmit={(e) => {
         e.preventDefault();
-        void props.onPost({ ...(title.trim() === "" ? {} : { title }), text }).then((ok) => {
-          if (ok) {
-            setTitle("");
-            setText("");
-          }
-        });
+        void post();
       }}
     >
       <input value={title} onChange={(e) => setTitle(e.target.value)} placeholder="Title (optional)" />
-      <textarea value={text} onChange={(e) => setText(e.target.value)} rows={3} placeholder="Write a post. Markdown works." required />
+      <textarea value={text} onChange={(e) => setText(e.target.value)} rows={3} placeholder="Write a post. Markdown works." />
+      {images.map((image) => (
+        <Chosen
+          key={image.id}
+          image={image}
+          onChange={(next) => setImages((all) => all.map((i) => (i.id === image.id ? next : i)))}
+          onRemove={() => setImages((all) => all.filter((i) => i.id !== image.id))}
+        />
+      ))}
       <div className="row">
-        <button type="submit" disabled={props.busy || text.trim() === ""}>
+        <button type="submit" disabled={props.busy || empty || images.some((i) => i.problem !== undefined)}>
           Post
         </button>
+        {images.length < MAX_IMAGES && <AddImage onAdd={(image) => setImages((all) => [...all, image])} />}
         <span className="muted small">Signed and saved. Nothing is published until you press "Publish".</span>
       </div>
     </form>
@@ -168,7 +194,7 @@ function Item(props: { item: ItemView; toVersion: number | undefined; parentVers
       {item.title !== undefined && <h3>{item.title}</h3>}
       {item.text !== undefined ? (
         item.type.split(";")[0]!.trim().toLowerCase() === "text/markdown" ? (
-          <Markdown text={item.text} />
+          <Markdown text={item.text} author={item.author} files={item.files} />
         ) : (
           <p className="text">{item.text}</p>
         )

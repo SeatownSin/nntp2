@@ -279,3 +279,22 @@ test("a connection line must have key, type and location, each once", () => {
   assert.equal(parseConnection(`key=${key} type=pull location=x stray`), undefined, "no =");
   assert.equal(parseConnection(`key=${key} type=newkind location=x`)?.type, "newkind", "unknown types are kept");
 });
+
+test("an item's files survive a round trip, and a name this code does not know is left out", async () => {
+  const me = await newIdentity();
+  const names = ["jpg", "png", "gif", "webp"].map((ext, i) => `${String(i).repeat(64)}.${ext}`);
+  const { raw, key } = await writeItem(me, { files: names, body: text("hi") });
+  assert.deepEqual((await readItem(raw, key)).files, names);
+  await assert.rejects(writeItem(me, { files: [...names, `${"a".repeat(64)}.png`], body: text("hi") }), /at most 4/);
+  await assert.rejects(writeItem(me, { files: ["../profile.txt"], body: text("hi") }));
+
+  const later = await writeSigned(me, [
+    { key: "id", value: "a".repeat(32) },
+    { key: "version", value: "1" },
+    { key: "created", value: "2026-12-09T00:00:00Z" },
+    { key: "type", value: "text/markdown" },
+    { key: "file", value: `${"a".repeat(64)}.mp4` },
+    { key: "file", value: names[0]! },
+  ], text("hi"));
+  assert.deepEqual((await readItem(later)).files, [names[0]]);
+});

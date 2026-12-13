@@ -12,6 +12,7 @@ import {
   refreshConnections,
 } from "../src/connections.ts";
 import { buildFeed, type Feed, feedNames } from "../src/feed.ts";
+import { IMAGE_TYPES, ImageError, kindOf, MAX_IMAGE_BYTES, MAX_IMAGES } from "../src/image.ts";
 import { isEmoji } from "../src/item.ts";
 import { parseRef, type Ref } from "../src/ref.ts";
 import {
@@ -19,6 +20,7 @@ import {
   editOwnItem,
   initRepository,
   loadKeyFile,
+  type NewImage,
   ownStatus,
   publish,
   PublishError,
@@ -28,8 +30,9 @@ import {
   unreact,
   updateOwnProfile,
   writeOwnItem,
+  writeOwnPost,
 } from "../src/store.ts";
-import { readTrees } from "../src/tree.ts";
+import { readFileOf, readTrees } from "../src/tree.ts";
 import type { Status } from "./types.ts";
 
 export interface Paths {
@@ -65,6 +68,11 @@ export async function handleApi(req: IncomingMessage, res: ServerResponse, paths
   if (!url.pathname.startsWith("/api/")) return false;
   const route = `${req.method ?? "GET"} ${url.pathname}`;
   try {
+    const file = req.method === "GET" ? FILE_ROUTE.exec(url.pathname) : null;
+    if (file !== null) {
+      await sendFile(res, file[1]!, file[2]!, paths);
+      return true;
+    }
     const body = await route_(route, req, paths);
     send(res, 200, STATUS_ROUTES.has(route) && paths.branch !== undefined ? { ...(body as Status), branch: paths.branch } : body);
   } catch (e) {
@@ -76,6 +84,27 @@ export async function handleApi(req: IncomingMessage, res: ServerResponse, paths
 }
 
 class NotFound extends Error {}
+
+/** An image: `/api/files/<public key>/<name>`. Any other path under it is no route. */
+const FILE_ROUTE = /^\/api\/files\/([0-9a-f]{64})\/([0-9a-f]{64}\.(?:jpg|png|gif|webp))$/;
+
+/** Sends an image from your tree or a connection's, or a 404 if it is not there or fails its check. */
+async function sendFile(res: ServerResponse, author: string, name: string, paths: Paths): Promise<void> {
+  const { profile } = await readyStatus(paths);
+  const bytes = await readFileOf(author, name, paths.meDir, profile!.publicKey, paths.connectionsDir, profile!.connections);
+  if (bytes === undefined) throw new NotFound();
+  res.writeHead(200, {
+    "content-type": IMAGE_TYPES[kindOf(name)],
+    "content-length": bytes.length,
+    "cache-control": "no-store",
+    // Someone else made this file: the browser may draw it, and nothing more.
+    "x-content-type-options": "nosniff",
+    "content-security-policy": "default-src 'none'; sandbox",
+    // Another site's page could otherwise load it to learn whom you read.
+    "cross-origin-resource-policy": "same-origin",
+  });
+  res.end(bytes);
+}
 
 /** The routes that return a `Status`. */
 const STATUS_ROUTES = new Set(["GET /api/status", "POST /api/init", "POST /api/keygen", "POST /api/profile"]);
@@ -165,16 +194,20 @@ async function route_(route: string, req: IncomingMessage, paths: Paths): Promis
       return feed(paths);
 
     case "POST /api/posts": {
-      const body = await readJson(req);
+      const body = await readJson(req, MAX_POST_BODY);
       const title = field(body, "title")?.trim() || undefined;
       const text = field(body, "text");
-      if (text === undefined || text.trim() === "") throw new BadRequest("write something to post");
+      const images = imagesField(body);
+      if (text === undefined || (text.trim() === "" && images.length === 0)) throw new BadRequest("write something to post");
+      if (text.length > MAX_BODY) throw new BadRequest("the text is too long");
       if (title !== undefined && /[\r\n]/.test(title)) throw new BadRequest("a title is one line");
       await readyStatus(paths);
-      await writeOwnItem(meDir, await loadKeyFile(keyFile), {
-        ...(title === undefined ? {} : { title }),
-        body: new TextEncoder().encode(text),
-      });
+      try {
+        await writeOwnPost(meDir, await loadKeyFile(keyFile), { ...(title === undefined ? {} : { title }), text, images });
+      } catch (e) {
+        if (e instanceof ImageError) throw new BadRequest(e.message);
+        throw e;
+      }
       return feed(paths);
     }
 
@@ -274,12 +307,15 @@ function send(res: ServerResponse, code: number, body: unknown): void {
 
 const MAX_BODY = 64 * 1024;
 
-async function readJson(req: IncomingMessage): Promise<unknown> {
+/** A post carries its images, which base64 makes a third larger. */
+const MAX_POST_BODY = 2 * MAX_BODY + MAX_IMAGES * Math.ceil(MAX_IMAGE_BYTES / 3) * 4;
+
+async function readJson(req: IncomingMessage, max = MAX_BODY): Promise<unknown> {
   const chunks: Buffer[] = [];
   let size = 0;
   for await (const chunk of req as AsyncIterable<Buffer>) {
     size += chunk.length;
-    if (size > MAX_BODY) throw new BadRequest("request body too large");
+    if (size > max) throw new BadRequest("request body too large");
     chunks.push(chunk);
   }
   try {
@@ -303,6 +339,17 @@ function refField(body: unknown): Ref {
   const ref = text === undefined ? undefined : parseRef(text);
   if (ref === undefined) throw new BadRequest('"ref" must be <public key>/<contentid>[/<version>]');
   return ref;
+}
+
+/** The `images` of a post: a list of `{ data, alt }`, with the file's bytes in base64. */
+function imagesField(body: unknown): NewImage[] {
+  const list = (body as Record<string, unknown>)["images"] ?? [];
+  if (!Array.isArray(list)) throw new BadRequest('"images" must be a list');
+  return list.map((image) => {
+    const data = field(image, "data");
+    if (data === undefined) throw new BadRequest('an image needs "data"');
+    return { bytes: new Uint8Array(Buffer.from(data, "base64")), alt: field(image, "alt") ?? "" };
+  });
 }
 
 /** A string field of a JSON object, or undefined if it is absent. */

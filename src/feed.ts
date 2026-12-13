@@ -166,6 +166,7 @@ function view(item: Item, created: string, me: string, names: ReadonlyMap<string
     type: item.type,
     ...(item.title === undefined ? {} : { title: item.title }),
     ...(text === undefined ? {} : { text }),
+    files: item.files,
   };
 }
 

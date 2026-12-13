@@ -96,7 +96,7 @@ out. The inner `type` cannot be the private type.
    owner could ever read.
 3. It does not resist a future quantum computer that breaks X25519, and the
    encrypted posts will still be public then.
-4. It has no images. [Media](media.md) are public files.
+4. It has no images. [Media](../done/media.md) are public files.
 
 ## Steps
 

@@ -1,5 +1,6 @@
 #!/usr/bin/env node
 /** The nntp2 command. */
+import fs from "node:fs/promises";
 import { createInterface } from "node:readline/promises";
 import { parseArgs } from "node:util";
 import { config } from "./config.ts";
@@ -32,6 +33,7 @@ import {
   unreact,
   updateOwnProfile,
   writeOwnItem,
+  writeOwnPost,
 } from "./store.ts";
 
 const USAGE = `usage:
@@ -42,7 +44,8 @@ const USAGE = `usage:
                                                 add a pull connection and copy their repository
   nntp2 disconnect <name>                       remove a connection and its copy
   nntp2 pull                                    fetch every connection, resetting each copy to theirs
-  nntp2 post [--title <t>] [-m <text>]          sign a new post; the text is read from stdin without -m
+  nntp2 post [--title <t>] [-m <text>] [--image <file> --alt <description>]...
+                                                sign a new post; the text is read from stdin without -m
   nntp2 reply <ref> [-m <text>]                 sign a reply to <public key>/<contentid>[/<version>]
   nntp2 react [--remove] <ref> <emoji>          add a reaction, or remove yours
   nntp2 edit <content> [--title <t>] [-m <text>]
@@ -127,17 +130,27 @@ async function connect(args: string[]): Promise<void> {
 async function post(args: string[]): Promise<void> {
   const { values } = parseArgs({
     args,
-    options: { title: { type: "string" }, message: { type: "string", short: "m" } },
+    options: {
+      title: { type: "string" },
+      message: { type: "string", short: "m" },
+      image: { type: "string", multiple: true },
+      alt: { type: "string", multiple: true },
+    },
     allowPositionals: false,
   });
+  const files = values.image ?? [];
+  const alts = values.alt ?? [];
+  if (files.length !== alts.length) {
+    throw new UsageError("give --alt once for each --image, in the same order, to say what the image shows");
+  }
   const title = values.title?.trim() || undefined;
   if (title !== undefined && /[\r\n]/.test(title)) throw new UsageError("a title is one line");
-  const text = await bodyText(values.message, "post");
+  const images = await Promise.all(
+    files.map(async (file, i) => ({ bytes: new Uint8Array(await fs.readFile(file)), alt: alts[i]! })),
+  );
+  const text = await bodyText(values.message, "post", images.length > 0);
   const identity = await loadKeyFile(config.keyFile);
-  const key = await writeOwnItem(config.meDir, identity, {
-    ...(title === undefined ? {} : { title }),
-    body: new TextEncoder().encode(text),
-  });
+  const key = await writeOwnPost(config.meDir, identity, { ...(title === undefined ? {} : { title }), text, images });
   console.log(formatRef(key));
   console.log(`Signed and saved. Nothing is published until you run "nntp2 publish".`);
 }
@@ -318,8 +331,8 @@ function reference(text: string): Ref {
   return ref;
 }
 
-/** The text after -m, else standard input. Refuses empty text. */
-async function bodyText(message: string | undefined, what: string): Promise<string> {
+/** The text after -m, else standard input. Refuses empty text unless `mayBeEmpty`. */
+async function bodyText(message: string | undefined, what: string, mayBeEmpty = false): Promise<string> {
   let text = message;
   if (text === undefined) {
     if (process.stdin.isTTY) console.error(`Type your ${what}, then press Ctrl-D on a line of its own.`);
@@ -327,7 +340,7 @@ async function bodyText(message: string | undefined, what: string): Promise<stri
     for await (const chunk of process.stdin) chunks.push(chunk as Buffer);
     text = Buffer.concat(chunks).toString("utf8");
   }
-  if (text.trim() === "") throw new UsageError(`the ${what} is empty. Give its text after -m, or on standard input.`);
+  if (text.trim() === "" && !mayBeEmpty) throw new UsageError(`the ${what} is empty. Give its text after -m, or on standard input.`);
   return text;
 }
 
@@ -352,6 +365,7 @@ async function publish(args: string[]): Promise<void> {
   }
   if (config.branch !== undefined) console.log(`On the branch ${config.branch}.`);
   if (state.unpushed > 0) console.log(`${state.unpushed} commit${state.unpushed === 1 ? "" : "s"} not pushed yet.`);
+  for (const w of state.warnings) console.log(`warning: ${w}`);
   console.log(`\n${WARNING}\n`);
   if (values.yes !== true) {
     if (!process.stdin.isTTY) throw new UsageError("not asking without a terminal. Pass --yes to publish.");

@@ -16,6 +16,7 @@ import os from "node:os";
 import path from "node:path";
 import { parseArgs } from "node:util";
 import { root } from "../src/config.ts";
+import { SECRET, TAGGED } from "../test/images.ts";
 
 /** How long to wait for anything, with a push or a fetch from GitHub in it. */
 const TIMEOUT = 60_000;
@@ -147,6 +148,20 @@ class Page {
     await sleep(40);
   }
 
+  /** Brings the page to the front. Chrome loads images only in a page that can be seen. */
+  async look(): Promise<void> {
+    await this.send("Page.bringToFront");
+  }
+
+  /** Chooses a file in the box that "Add image" opens. */
+  async choose(file: string): Promise<void> {
+    const found = (await this.send("Runtime.evaluate", { expression: `document.querySelector("input[type=file]")` })) as {
+      result: { objectId: string };
+    };
+    await this.send("DOM.setFileInputFiles", { files: [file], objectId: found.result.objectId });
+    await this.until(`document.querySelector(".chosen img")?.naturalWidth > 0`, "the chosen image");
+  }
+
   async publish(): Promise<void> {
     await this.sees("not published");
     await this.press("Publish");
@@ -191,7 +206,7 @@ class Page {
 }
 
 /** The scenarios, numbered as in docs/walkthrough.md. */
-async function scenarios(facet: Page, brian: Page, phil: Page): Promise<void> {
+async function scenarios(facet: Page, brian: Page, phil: Page, photo: string): Promise<void> {
   const everyone = [facet, brian, phil];
   const respond = `${TOP}.querySelector(".respond")`;
 
@@ -308,6 +323,25 @@ async function scenarios(facet: Page, brian: Page, phil: Page): Promise<void> {
   await brian.publish();
   await facet.fetchAll();
   check("10 facetcounter's feed is as it was", (await facet.feed()) === before);
+
+  await phil.look();
+  await phil.type(`document.querySelector(".compose textarea")`, "look at this");
+  await phil.choose(photo);
+  await phil.type(`document.querySelector(".chosen input")`, "a colorful square");
+  await phil.press("Post");
+  const image = `${TOP}.querySelector(".markdown img")`;
+  // The photo is 24 by 16 and says to turn it on its side.
+  const upright = `${image}?.naturalWidth === 16 && ${image}.naturalHeight === 24 && ${image}.alt === "a colorful square"`;
+  await phil.until(upright, "the photo");
+  await phil.publish();
+  await brian.fetchAll();
+  await brian.look();
+  await brian.until(upright, "Phil's photo");
+  check("11 Brian sees Phil's photo, the right way up, from their own app", await brian.eval<boolean>(`${image}.src.startsWith(location.origin + "/api/files/")`));
+  const served = `fetch(${image}.src).then((r) => r.text()).then((t) => { window.served = t; })`;
+  await brian.eval(`(() => { ${served}; })()`);
+  await brian.until(`window.served`, "the photo's bytes");
+  check("11 the photo does not say where it was taken", await brian.eval<boolean>(`!window.served.includes(${js(SECRET)})`));
 }
 
 function chromePath(): string {
@@ -393,7 +427,9 @@ try {
     pages.push(await Page.open(name, browser, urls[i]!));
   }
   for (const page of pages) await page.sees(`branch ${values.branch}`);
-  await scenarios(pages[0]!, pages[1]!, pages[2]!);
+  const photo = path.join(temp, "photo.jpg");
+  fs.writeFileSync(photo, TAGGED.jpg.raw);
+  await scenarios(pages[0]!, pages[1]!, pages[2]!, photo);
   for (const page of pages) check(`${page.name}: no errors in the page${page.errors.map((e) => `\n     ${e}`).join("")}`, page.errors.length === 0);
 } catch (e) {
   failures++;

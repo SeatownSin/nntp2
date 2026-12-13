@@ -256,7 +256,7 @@ export async function verifyConnections(
 /** The number of items that verify in one tree, and its problems. Never throws. */
 async function readTreeSafely(repo: string, publicKey: string): Promise<{ items: number; problems: Problem[] }> {
   try {
-    const tree = await readTree(repo, publicKey);
+    const tree = await readTree(repo, publicKey, { checkFiles: true });
     return { items: tree.items.length, problems: tree.problems };
   } catch (e) {
     return { items: 0, problems: [{ path: publicKey, reason: e instanceof Error ? e.message : String(e) }] };

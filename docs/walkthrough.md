@@ -21,6 +21,7 @@ The [README](../README.md) explains the ideas and the exact rules.
 | [8. Change a profile](#8-brian-changes-their-profile) | Brian | facetcounter |
 | [9. Remove a post](#9-phil-removes-the-post) | Phil | Brian, facetcounter |
 | [10. Stop following someone](#10-brian-disconnects-from-facetcounter) | Brian | Brian |
+| [11. Post a photo](#11-phil-posts-a-photo) | Phil | Brian |
 
 Two actions come up in every scenario:
 
@@ -189,12 +190,26 @@ Removing a post removes only what its author wrote.
 the feed. **facetcounter sees** the same feed as before: they still follow
 Brian, and are not told.
 
+## 11. Phil posts a photo
+
+1. **Phil** types some text at the top of "Feed", presses "Add image" and
+   chooses a photo from a phone or a camera. It appears under the text, with
+   a box for a description.
+2. **Phil** describes the photo and presses "Post". The bar lists two new
+   files: the post and an image.
+3. **Phil** publishes.
+4. **Brian** presses "Fetch all".
+
+**Brian sees** the photo under the text, the right way up. The copy Brian has
+does not say where or when it was taken, or with what camera.
+
 ## If something looks wrong
 
 | What someone sees | What to do |
 |-------------------|------------|
 | Another person's change is missing | Check that they published, then press "Fetch all" |
 | Someone's reply never appears | Add them as a connection |
+| "[image: …]" in place of a picture | The file is missing or was changed, or it is on another site. The app loads nothing from other sites |
 | "another connection is already called …" | Enter an alias |
 | "These stop a publish" in the bar | Fix the problems listed there, then publish |
 | A warning beside a connection | Read it. If it says the public key is different, ask them before you trust it |

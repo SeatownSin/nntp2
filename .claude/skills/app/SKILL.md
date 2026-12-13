@@ -48,7 +48,8 @@ does is in "The local app" in the [README](../../../README.md).
 
 ## The API
 
-1. Every route returns JSON. An error is `{ "error": "<message>" }`, with
+1. Every route returns JSON, except `GET /api/files/<public key>/<name>`,
+   which returns an image. An error is `{ "error": "<message>" }`, with
    400 for something the user can fix and 500 for anything else. Throw
    `BadRequest` for a 400.
 2. A route that changes something returns the new state, such as the new
@@ -59,6 +60,12 @@ does is in "The local app" in the [README](../../../README.md).
 4. A route that publishes refuses unless the body has `"confirm": true`.
    Publishing is permanent, so a stray or repeated request must never
    publish without the user pressing the button that confirms.
+5. Serve an image only through `readFileOf`, for the user or someone in their
+   profile, and keep every header `sendFile` sets. A stranger made the file,
+   and the headers stop a browser from running it or another site from
+   loading it.
+6. Only `POST /api/posts` takes a large body, for its images. Keep the small
+   limit on every other route.
 
 ## The front end
 
@@ -96,7 +103,11 @@ does is in "The local app" in the [README](../../../README.md).
    API to publish as the reader.
 11. Never load anything from another site when showing a post, such as an
    image. It tells that site who is reading. `safeUrl` decides what can be
-   a link.
+   a link, and `imageUrl` what can be loaded: only a file that the item names
+   in a header, from this app's own server.
+12. Keep a chosen image in the page until the post is sent. `publish` commits
+   everything in `me/`, so an image saved there and then dropped could be
+   published.
 
 ## Tests
 

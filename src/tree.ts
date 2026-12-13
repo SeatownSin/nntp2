@@ -5,7 +5,9 @@
  */
 import fs from "node:fs/promises";
 import path from "node:path";
+import { checkImage, checkSize, FILE_NAME } from "./image.ts";
 import { type Item, readItem } from "./item.ts";
+import type { Bytes } from "./keys.ts";
 import { type Connection, dirName, type Profile, readProfile } from "./profile.ts";
 import { ID, VERSION } from "./ref.ts";
 
@@ -20,20 +22,32 @@ export interface Tree {
   readonly profile?: Profile;
   /** Every version of every item that verifies. */
   readonly items: Item[];
+  /** The names in `files/` that the format allows, whether or not an item names them. */
+  readonly files: string[];
+  /** What the profile, items and files come to, in bytes. */
+  readonly size: number;
   readonly problems: Problem[];
 }
+
+/** The directory in a tree that holds the files its items name. */
+const FILES = "files";
 
 /**
  * Reads and verifies every file in the tree of `publicKey` inside `repo`.
  * Each file is read on its own: a file that fails becomes a problem, and the
  * rest are still returned. A tree that does not exist is empty.
+ *
+ * What is inside the images in `files/` is checked only with `checkFiles`,
+ * because that reads all of every image. Without it only their names are.
  */
-export async function readTree(repo: string, publicKey: string): Promise<Tree> {
+export async function readTree(repo: string, publicKey: string, options: { checkFiles?: boolean } = {}): Promise<Tree> {
   const items: Item[] = [];
+  const files: string[] = [];
+  let size = 0;
   const problems: Problem[] = [];
   let profile: Profile | undefined;
   const top = await entries(path.join(repo, publicKey));
-  if (top === undefined) return { items, problems };
+  if (top === undefined) return { items, files, size, problems };
 
   for (const entry of top) {
     const rel = `${publicKey}/${entry.name}`;
@@ -41,9 +55,28 @@ export async function readTree(repo: string, publicKey: string): Promise<Tree> {
     if (entry.name === "index.json") continue;
     if (entry.name === "profile.txt" && entry.isFile()) {
       try {
-        profile = await readProfile(await read(file), publicKey);
+        const raw = await read(file);
+        size += raw.length;
+        profile = await readProfile(raw, publicKey);
       } catch (e) {
         problems.push({ path: rel, reason: reason(e) });
+      }
+      continue;
+    }
+    if (entry.name === FILES && entry.isDirectory()) {
+      for (const f of (await entries(file)) ?? []) {
+        const frel = `${rel}/${f.name}`;
+        if (!FILE_NAME.test(f.name) || !f.isFile()) {
+          problems.push({ path: frel, reason: "the format has no file or directory by this name" });
+          continue;
+        }
+        files.push(f.name);
+        try {
+          size += (await fs.lstat(path.join(file, f.name))).size;
+          if (options.checkFiles === true) await readFile(repo, publicKey, f.name);
+        } catch (e) {
+          problems.push({ path: frel, reason: reason(e) });
+        }
       }
       continue;
     }
@@ -61,13 +94,74 @@ export async function readTree(repo: string, publicKey: string): Promise<Tree> {
       }
       try {
         const key = { author: publicKey, id: entry.name, version: Number(version) };
-        items.push(await readItem(await read(path.join(file, v.name)), key));
+        const raw = await read(path.join(file, v.name));
+        size += raw.length;
+        items.push(await readItem(raw, key));
       } catch (e) {
         problems.push({ path: vrel, reason: reason(e) });
       }
     }
   }
-  return { ...(profile === undefined ? {} : { profile }), items, problems };
+  return { ...(profile === undefined ? {} : { profile }), items, files, size, problems };
+}
+
+/**
+ * Reads one image from the tree of `publicKey` inside `repo`. Throws unless it
+ * is there and is what its name says. Never follows a symbolic link, which
+ * could lead out of the repository.
+ */
+export async function readFile(repo: string, publicKey: string, name: string): Promise<Bytes> {
+  if (!FILE_NAME.test(name)) throw new Error("the format has no file by this name");
+  const file = path.join(repo, publicKey, FILES, name);
+  const stat = await fs.lstat(file);
+  if (!stat.isFile()) throw new Error("not a file");
+  checkSize(stat.size);
+  const bytes = await read(file);
+  await checkImage(name, bytes);
+  return bytes;
+}
+
+/**
+ * Where each tree the reader shows is: the user's own, then each connection's
+ * inside its copy. A connection whose directory an earlier one already has is
+ * left out.
+ */
+function sources(
+  meDir: string,
+  publicKey: string,
+  connectionsDir: string,
+  connections: readonly Connection[],
+): [repo: string, publicKey: string][] {
+  const found: [repo: string, publicKey: string][] = [[meDir, publicKey]];
+  const claimed = new Set<string>();
+  for (const c of connections) {
+    const name = dirName(c);
+    if (claimed.has(name)) continue;
+    claimed.add(name);
+    found.push([path.join(connectionsDir, name), c.publicKey]);
+  }
+  return found;
+}
+
+/**
+ * One image of `author`, who must be the user or one of their connections.
+ * Returns undefined when it is missing, fails its check, or is a stranger's.
+ */
+export async function readFileOf(
+  author: string,
+  name: string,
+  meDir: string,
+  publicKey: string,
+  connectionsDir: string,
+  connections: readonly Connection[],
+): Promise<Bytes | undefined> {
+  const source = sources(meDir, publicKey, connectionsDir, connections).find(([, key]) => key === author);
+  if (source === undefined) return undefined;
+  try {
+    return await readFile(...source, name);
+  } catch {
+    return undefined;
+  }
 }
 
 /**
@@ -84,16 +178,8 @@ export async function readTrees(
   connectionsDir: string,
   connections: readonly Connection[],
 ): Promise<Item[]> {
-  const sources: [repo: string, publicKey: string][] = [[meDir, publicKey]];
-  const claimed = new Set<string>();
-  for (const c of connections) {
-    const name = dirName(c);
-    if (claimed.has(name)) continue;
-    claimed.add(name);
-    sources.push([path.join(connectionsDir, name), c.publicKey]);
-  }
   const trees = await Promise.all(
-    sources.map(async ([repo, key]) => {
+    sources(meDir, publicKey, connectionsDir, connections).map(async ([repo, key]) => {
       try {
         return (await readTree(repo, key)).items;
       } catch {

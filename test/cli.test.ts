@@ -9,6 +9,7 @@ import { readItem } from "../src/item.ts";
 import { loadIdentity } from "../src/keys.ts";
 import { readProfile, writeProfile } from "../src/profile.ts";
 import * as helpers from "./helpers.ts";
+import { SECRET, SVG, TAGGED } from "./images.ts";
 
 /** A fresh content repository: an empty git repository in a temp directory. */
 function repo(): string {
@@ -599,4 +600,26 @@ test("remove deletes one version or all of them, and says copies may remain", as
   assert.equal(fs.existsSync(path.join(user.me, user.identity.publicKey, id)), false);
   assert.equal(nntp2(user.me, "remove", id).status, 1, "nothing left to remove");
   assert.equal(nntp2(user.me, "remove", "nope").status, 2);
+});
+
+test("post --image cleans the image and needs a description for each", async () => {
+  const user = await helpers.newUser("philLapsley");
+  const dir = helpers.tempDir("images");
+  const photo = path.join(dir, "photo.jpg");
+  fs.writeFileSync(photo, TAGGED.jpg.raw);
+  fs.writeFileSync(path.join(dir, "drawing.png"), SVG);
+
+  assert.equal(nntp2(user.me, "post", "-m", "x", "--image", photo).status, 2, "no --alt");
+  const svg = nntp2(user.me, "post", "-m", "x", "--image", path.join(dir, "drawing.png"), "--alt", "a drawing");
+  assert.equal(svg.status, 1);
+  assert.match(svg.err, /not a JPEG, PNG, GIF or WebP/);
+  assert.deepEqual(contentIds(user.me, user.identity.publicKey), []);
+
+  const run = nntp2(user.me, "post", "--image", photo, "--alt", "a cat");
+  assert.equal(run.status, 0, run.err);
+  const item = await posted(user.me, run.out);
+  assert.equal(new TextDecoder().decode(item.body), `![a cat](files/${item.files[0]})\n`, "a post can be an image alone");
+  const saved = fs.readFileSync(path.join(user.me, user.identity.publicKey, "files", item.files[0]!));
+  assert.equal(saved.includes(SECRET), false);
+  assert.equal(nntp2(user.me, "publish", "--yes").status, 0);
 });
