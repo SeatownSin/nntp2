@@ -14,7 +14,13 @@ each subject. `plans/` holds the work that is not done yet.
    `mise.toml`.
 6. Never commit to `main`. Work on a branch, in a worktree when other work
    runs at the same time, and follow the `branches-and-worktrees` skill.
-7. When an example, a test or a document needs people, use `facetcounter`,
-   `brianKantor` and `philLapsley`, or Brian and Phil for short. They are
-   the users the simulations and the walkthrough run as. Do not use Alice,
-   Bob, Sue or other made-up names.
+7. When an example, a test or a document needs people, use
+   `facetcounter-test`, `brianKantor` and `philLapsley`, or Brian and Phil
+   for short. They are the users the simulations and the walkthrough run as.
+   Do not use Alice, Bob, Sue or other made-up names. Do not use
+   `facetcounter` either: that is a real person's handle. It is also the
+   GitHub account in this project's addresses, which stay as they are.
+8. Never change anything in `~/work/nntp2/nntp2-facetcounter`, and never run
+   the app, a command or a script there. It is the checkout the user acts
+   from as themselves, with their real identity and content. Work and test
+   only in the checkouts under `~/work/nntp2/r`.

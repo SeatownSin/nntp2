@@ -1,0 +1,156 @@
+/**
+ * Reads and changes what the server has. Every component gets its data from
+ * the hooks here, so two that show the same thing share one copy. The server
+ * reads the disk for each request, and this is the only cache.
+ */
+import { type QueryKey, useIsMutating, useMutation, useMutationState, useQuery, useQueryClient } from "@tanstack/react-query";
+import type { Connections } from "../types.ts";
+import { api } from "./api.ts";
+import { fetchResult, withFetchWarnings } from "./fetches.ts";
+import { toBase64 } from "./Images.tsx";
+import type { Words } from "./operations.ts";
+
+const STATUS = ["status"];
+const CONNECTIONS = ["connections"];
+/** The key of a fetch, which is one kind of change to the connections. */
+const FETCH = [...CONNECTIONS, "fetch"];
+const FEED = ["feed"];
+const PUBLISH = ["publish"];
+
+export const useStatus = () => useQuery({ queryKey: STATUS, queryFn: api.status });
+export const useFeed = () => useQuery({ queryKey: FEED, queryFn: api.feed });
+export const usePublishState = () => useQuery({ queryKey: PUBLISH, queryFn: api.publishState });
+
+/** Your connections, with what the last fetch warned about. */
+export function useConnections() {
+  const query = useQuery({ queryKey: CONNECTIONS, queryFn: api.connections });
+  const fetched = useMutationState({
+    filters: { mutationKey: FETCH, status: "success" },
+    select: (mutation) => mutation.state.data as Connections,
+  }).at(-1);
+  return { error: query.error, data: query.data && withFetchWarnings(query.data, fetched) };
+}
+
+/**
+ * A change whose route returns the new state of `key`. The state goes into
+ * the cache, and everything else is read again, since one change on disk can
+ * show in several places. `words` is what `Operations` says about it.
+ */
+function useChange<Result, Input = void>(
+  key: QueryKey,
+  call: (input: Input) => Promise<Result>,
+  words: Words<Result>,
+  mutationKey = key,
+) {
+  const client = useQueryClient();
+  return useMutation({
+    mutationKey,
+    meta: { ...words },
+    mutationFn: (input: Input) => call(input),
+    onSuccess: async (result) => {
+      // A read that started before the change would put the old state back.
+      await client.cancelQueries({ queryKey: key });
+      client.setQueryData(key, result);
+      void client.invalidateQueries({ predicate: (query) => query.queryKey[0] !== key[0] });
+    },
+  });
+}
+
+export const useInit = () =>
+  useChange(STATUS, api.init, {
+    doing: "Cloning your content repository…",
+    failed: "Could not clone your content repository.",
+    done: "Cloned your content repository.",
+  });
+export const useKeygen = () =>
+  useChange(STATUS, api.keygen, {
+    doing: "Creating your key…",
+    failed: "Could not create a key.",
+    done: "Created your key.",
+  });
+export const useSetProfile = () =>
+  useChange(STATUS, api.profile, {
+    doing: "Saving your profile…",
+    failed: "Could not save your profile.",
+    done: "Saved your profile.",
+  });
+
+export const useConnect = () =>
+  useChange(CONNECTIONS, api.connect, {
+    doing: "Adding the connection…",
+    failed: "Could not add the connection.",
+    done: "Added the connection.",
+  });
+export const useDisconnect = () =>
+  useChange(CONNECTIONS, api.disconnect, {
+    doing: "Disconnecting…",
+    failed: "Could not disconnect.",
+    done: "Disconnected.",
+  });
+export const useFetchAll = () =>
+  useChange(
+    CONNECTIONS,
+    api.refresh,
+    {
+      doing: "Fetching from your connections…",
+      failed: "Could not fetch.",
+      done: fetchResult,
+      partly: (fetched) => fetched.connections.some((c) => c.unreachable),
+    },
+    FETCH,
+  );
+/** Whether a change to the connections is running. */
+export const useConnectionsBusy = () => useIsMutating({ mutationKey: CONNECTIONS }) > 0;
+
+interface NewPost {
+  readonly title?: string;
+  readonly text: string;
+  readonly images: readonly { readonly file: Blob; readonly alt: string }[];
+}
+
+export const usePost = () =>
+  useChange(
+    FEED,
+    async ({ images, ...post }: NewPost) =>
+      api.post({ ...post, images: await Promise.all(images.map(async (i) => ({ data: await toBase64(i.file), alt: i.alt }))) }),
+    { doing: "Saving your post…", failed: "Could not save your post.", done: "Saved your post." },
+  );
+export const useReply = () =>
+  useChange(FEED, api.reply, {
+    doing: "Saving your reply…",
+    failed: "Could not save your reply.",
+    done: "Saved your reply.",
+  });
+export const useReact = () =>
+  useChange(FEED, api.react, {
+    doing: "Saving your reaction…",
+    failed: "Could not save your reaction.",
+    done: "Saved your reaction.",
+  });
+export const useUnreact = () =>
+  useChange(FEED, api.unreact, {
+    doing: "Taking back your reaction…",
+    failed: "Could not take back your reaction.",
+    done: "Took back your reaction.",
+  });
+export const useEdit = () =>
+  useChange(FEED, api.edit, {
+    doing: "Saving your edit…",
+    failed: "Could not save your edit.",
+    done: "Saved your edit.",
+  });
+export const useRemove = () =>
+  useChange(FEED, api.remove, {
+    doing: "Removing it…",
+    failed: "Could not remove it.",
+    done: "Removed it from your repository.",
+  });
+/** Whether a change to your own content is running. */
+export const useFeedBusy = () => useIsMutating({ mutationKey: FEED }) > 0;
+
+export const usePublish = () =>
+  useChange(PUBLISH, api.publish, {
+    doing: "Publishing…",
+    failed: "Could not publish.",
+    done: "Published.",
+  });

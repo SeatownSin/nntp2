@@ -1,7 +1,8 @@
 /**
  * Runs the scenarios in docs/walkthrough.md, from 2 on, in a real browser, as you,
  * brianKantor and philLapsley, on a branch of their real content
- * repositories, then deletes the branch.
+ * repositories, then deletes the branch. Your handle has to be
+ * facetcounter-test, the name the scenarios look for.
  *
  *     npm run walkthrough -- [--branch <name>] [--keep]
  *
@@ -31,12 +32,18 @@ function check(what: string, passed: boolean): void {
 }
 
 /** Where things are on the page, as code that finds them. */
-const LINE = `document.querySelector(".add-connection .line")`;
 const TOP = `document.querySelector(".posts > li")`;
 const item = (text: string) =>
   `[...document.querySelectorAll(".posts li")].filter((l) => l.innerText.includes(${js(text)})).at(-1)`;
 const field = (label: string) =>
   `[...document.querySelectorAll("label")].find((l) => l.innerText.trim().startsWith(${js(label)}))?.querySelector("input,textarea")`;
+const LINE = field("Connection");
+const DIALOG = `document.querySelector("dialog[open]")`;
+/** Beside "Publish": how much is not published, and the list that the button there opens. */
+const SUMMARY = `document.querySelector("[data-testid=publish-summary]").innerText`;
+const UNPUBLISHED = `document.querySelector("[data-testid=unpublished]").textContent`;
+const person = (name: string) =>
+  `[...document.querySelectorAll("[data-testid=connection-row]")].find((l) => l.querySelector("button").innerText === ${js(name)})`;
 const FEED = `(document.querySelector(".posts")?.innerText ?? "")`;
 
 interface Share {
@@ -90,6 +97,7 @@ class Page {
     await page.send("Runtime.enable");
     await page.send("Page.enable");
     await page.send("Emulation.setDeviceMetricsOverride", { width: 820, height: 1300, deviceScaleFactor: 1, mobile: false });
+    await page.send("Browser.grantPermissions", { permissions: ["clipboardReadWrite", "clipboardSanitizedWrite"] });
     await page.send("Page.navigate", { url });
     return page;
   }
@@ -103,7 +111,7 @@ class Page {
   }
 
   async eval<T>(expression: string): Promise<T> {
-    const r = (await this.send("Runtime.evaluate", { expression, returnByValue: true })) as {
+    const r = (await this.send("Runtime.evaluate", { expression, returnByValue: true, awaitPromise: true })) as {
       result: { value: T };
       exceptionDetails?: { exception?: { description?: string } };
     };
@@ -127,10 +135,15 @@ class Page {
   sees = (text: string) => this.until(`document.body.innerText.includes(${js(text)})`, js(text));
   feedHas = (text: string) => this.until(`${FEED}.includes(${js(text)})`, `${js(text)} in the feed`);
 
-  /** Presses the first button in `scope` that says exactly `label`, with the mouse. */
+  /** Presses the first button or link in `scope` that says exactly `label`, with the mouse. */
   async press(label: string, scope = "document"): Promise<void> {
-    const button = `[...((${scope})?.querySelectorAll("button") ?? [])].find((b) => b.innerText.trim() === ${js(label)} && !b.disabled)`;
-    await this.until(button, `the button ${js(label)}`);
+    const button = `[...((${scope})?.querySelectorAll("button, a") ?? [])].find((b) => b.innerText.trim() === ${js(label)} && !b.disabled && b.checkVisibility())`;
+    await this.click(button, `the button ${js(label)}`);
+  }
+
+  /** Presses an element, with the mouse. */
+  async click(button: string, what: string): Promise<void> {
+    await this.until(button, what);
     const at = await this.eval<{ x: number; y: number }>(
       `(() => { const b = ${button}; b.scrollIntoView({ block: "center" }); const r = b.getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y + r.height / 2 }; })()`,
     );
@@ -166,26 +179,36 @@ class Page {
   async publish(): Promise<void> {
     await this.sees("not published");
     await this.press("Publish");
-    await this.press("Publish now");
+    await this.press("Publish now", DIALOG);
+    check(`${this.name}: the dialog closes while it publishes`, await this.eval<boolean>(`${DIALOG} === null`));
     await this.sees("Everything is published");
   }
 
   async fetchAll(): Promise<void> {
-    await this.press("Fetch all");
+    await this.press("Fetch");
     await sleep(150);
-    await this.until(`[...document.querySelectorAll("button")].some((b) => b.innerText === "Fetch all" && !b.disabled)`, "the fetch");
+    await this.until(`[...document.querySelectorAll("button")].some((b) => b.innerText === "Fetch" && !b.disabled)`, "the fetch");
     await sleep(500);
   }
 
-  /** The line under "Add me as a connection". */
+  /** Presses your name at the top of the page. */
+  openProfile = () => this.click(`document.querySelector('a[href="#/profile"]')`, "the link to the profile");
+
+  /** The line that "Copy my connection info" copies. */
   async share(): Promise<Share> {
-    const line = await this.eval<string>(`document.querySelector(".add-me pre").innerText`);
+    await this.look();
+    await this.openProfile();
+    await this.press("Copy my connection info");
+    await this.sees("Copied.");
+    const line = await this.eval<string>("navigator.clipboard.readText()");
+    await this.press("Back to the feed");
     const m = /^connection: key=(\S+) type=pull location=(\S+) handle=\S+$/.exec(line);
     if (m === null) throw new Error(`${this.name}: not a connection line: ${line}`);
     return { line, key: m[1]!, location: m[2]! };
   }
 
   async add(them: Share, alias?: string): Promise<void> {
+    await this.press("Add");
     await this.type(LINE, them.line);
     if (alias !== undefined) await this.type(field("Alias"), alias);
     check(
@@ -195,7 +218,7 @@ class Page {
         (await this.value(LINE)) === them.line + (alias === undefined ? "" : ` alias=${alias}`),
     );
     await this.press("Add connection");
-    await this.until(`document.querySelector(".added pre")?.innerText === ${js(them.key)}`, "the new connection");
+    await this.until(`document.querySelector("[data-testid=added-key]")?.innerText === ${js(them.key)}`, "the new connection");
     await this.press("OK");
     await sleep(500);
   }
@@ -249,7 +272,7 @@ async function scenarios(facet: Page, brian: Page, phil: Page, files: Files): Pr
   await phil.type(`document.querySelector(".compose input")`, "First post");
   await phil.type(`document.querySelector(".compose textarea")`, "original text with **bold words**");
   await phil.press("Post");
-  await phil.sees('your post "First post"');
+  await phil.until(`${UNPUBLISHED}.includes('your post "First post"')`, "the post among what is not published");
   await phil.publish();
   const philLine = await phil.share();
   await brian.add(philLine);
@@ -283,20 +306,20 @@ async function scenarios(facet: Page, brian: Page, phil: Page, files: Files): Pr
   await facet.publish();
 
   await facet.press("Reply", item("reply from brian"));
-  await facet.type(`document.querySelector(".posts form textarea")`, "answer from facetcounter");
+  await facet.type(`document.querySelector(".posts form textarea")`, "answer from facetcounter-test");
   await facet.press("Reply", `document.querySelector(".posts form")`);
-  await facet.feedHas("answer from facetcounter");
+  await facet.feedHas("answer from facetcounter-test");
   await facet.press("👍 1", respond);
   await facet.feedHas("👍 2");
   await facet.publish();
   await brian.add(await facet.share());
   await brian.publish();
   await phil.fetchAll();
-  await brian.feedHas("answer from facetcounter");
+  await brian.feedHas("answer from facetcounter-test");
   await brian.feedHas("👍 2");
   check("5 Brian sees the answer", true);
   const unconnected = await phil.feed();
-  check("5 Phil does not", !unconnected.includes("answer from facetcounter") && unconnected.includes("👍 1"));
+  check("5 Phil does not", !unconnected.includes("answer from facetcounter-test") && unconnected.includes("👍 1"));
 
   await phil.press("Edit", TOP);
   await phil.type(`document.querySelector(".posts form textarea")`, "changed text");
@@ -317,14 +340,18 @@ async function scenarios(facet: Page, brian: Page, phil: Page, files: Files): Pr
   await phil.fetchAll();
   check("7 Phil sees no reaction", !(await phil.feed()).includes("👍"));
 
-  await brian.press("Edit", `document.querySelectorAll("section.card")[1]`);
+  await brian.openProfile();
+  await brian.press("Edit");
   await brian.type(field("About you"), "new words about me");
   await brian.press("Sign and save");
   await brian.sees("new words about me");
+  await brian.press("Back to the feed");
   await brian.publish();
   await facet.fetchAll();
-  const people = await facet.text();
-  check("8 facetcounter sees Brian's new profile", people.includes("new words about me") && people.includes("brian · calls themselves brianKantor"));
+  await facet.press("⋯", person("brian"));
+  await facet.sees("new words about me");
+  check("8 facetcounter-test sees Brian's new profile", (await facet.text()).includes("Calls themselves brianKantor"));
+  await facet.press("Close", DIALOG);
 
   await phil.press("Remove", TOP);
   await phil.press("Remove", `${TOP}.querySelector(".panel")`);
@@ -338,20 +365,21 @@ async function scenarios(facet: Page, brian: Page, phil: Page, files: Files): Pr
       `9 ${p.name} sees a placeholder with the replies`,
       feed.includes("that is not here") &&
         feed.includes("reply from brian") &&
-        feed.includes("answer from facetcounter") === (p !== phil),
+        feed.includes("answer from facetcounter-test") === (p !== phil),
     );
   }
 
   const before = await facet.feed();
-  const row = `[...document.querySelectorAll(".connections li")].find((l) => l.querySelector("strong").innerText === "facetcounter")`;
-  await brian.press("Disconnect", row);
-  await brian.press("Disconnect", `${row}.querySelector(".panel")`);
-  await brian.sees("Removed facetcounter");
-  await brian.until(`!${FEED}.includes("answer from facetcounter")`, "the answer to go");
+  await brian.press("⋯", person("facetcounter-test"));
+  await brian.press("Disconnect", DIALOG);
+  await brian.sees("Disconnect from facetcounter-test?");
+  await brian.press("Disconnect", DIALOG);
+  await brian.sees("Removed facetcounter-test");
+  await brian.until(`!${FEED}.includes("answer from facetcounter-test")`, "the answer to go");
   check("10 the answer is gone for Brian, and their own reply is not", (await brian.feed()).includes("reply from brian"));
   await brian.publish();
   await facet.fetchAll();
-  check("10 facetcounter's feed is as it was", (await facet.feed()) === before);
+  check("10 facetcounter-test's feed is as it was", (await facet.feed()) === before);
 
   await phil.look();
   await phil.type(`document.querySelector(".compose textarea")`, "look at this");
@@ -394,8 +422,7 @@ async function scenarios(facet: Page, brian: Page, phil: Page, files: Files): Pr
   await phil.type(`${chosen(1)}.querySelector("input")`, "a small square");
   await phil.press("Post");
   await phil.until(shown("a tall square", "a small square"), "both pictures");
-  const bar = `document.querySelector("section.publish").innerText`;
-  await phil.until(`${bar}.includes("3 changes")`, "the post and two images in the bar");
+  await phil.until(`${SUMMARY}.includes("3 changes")`, "the post and two images to publish");
   await phil.publish();
   await brian.fetchAll();
   await brian.look();
@@ -418,7 +445,7 @@ async function scenarios(facet: Page, brian: Page, phil: Page, files: Files): Pr
   await phil.look();
   await phil.press("Remove", TOP);
   await phil.press("Remove", `${TOP}.querySelector(".panel")`);
-  await phil.until(`${bar}.includes("4 changes") && (${bar}.match(/removed an image/g) ?? []).length === 2`, "two versions and two images in the bar");
+  await phil.until(`${SUMMARY}.includes("4 changes") && (${UNPUBLISHED}.match(/removed an image/g) ?? []).length === 2`, "two versions and two images to publish");
   await phil.publish();
   await brian.fetchAll();
   check("14 the post is gone for Brian, and the photo is not", await brian.eval<boolean>(`${TOP}.innerText.includes("look at this")`));
@@ -456,6 +483,7 @@ async function scenarios(facet: Page, brian: Page, phil: Page, files: Files): Pr
   check("16 Phil sees the photo and no reply", left.includes("look at this") && !left.includes("nice photo"));
 
   const facetLine = await facet.share();
+  await brian.press("Add");
   await brian.type(LINE, facetLine.line);
   await brian.type(field("Their public key"), philLine.key);
   await brian.press("Add connection");
@@ -464,11 +492,47 @@ async function scenarios(facet: Page, brian: Page, phil: Page, files: Files): Pr
   await brian.type(field("Alias"), "philLapsley");
   await brian.press("Add connection");
   await brian.sees("another connection is already called philLapsley");
-  check("17 neither mistake added anyone", await brian.eval<boolean>(`${bar}.includes("Everything is published")`));
+  check("17 neither mistake added anyone", await brian.eval<boolean>(`${SUMMARY}.includes("Everything is published")`));
+  await brian.press("Cancel", DIALOG);
   await brian.add(facetLine);
-  await brian.feedHas("answer from facetcounter");
+  await brian.feedHas("answer from facetcounter-test");
   await brian.publish();
   check("17 the answer is back for Brian", true);
+
+  await facet.fetchAll();
+  await facet.type(`document.querySelector(".compose textarea")`, "talking to myself");
+  await facet.press("Post");
+  await facet.feedHas("talking to myself");
+  check("18 the new post is first", await facet.eval<boolean>(`${TOP}.innerText.includes("talking to myself")`));
+  // Times are in whole seconds, so let one pass: the reaction has to be later than the post.
+  await sleep(1100);
+  await facet.press("+", item("look at this"));
+  await facet.press("🎉", item("look at this"));
+  await facet.until(`${TOP}.innerText.includes("look at this")`, "the photo first");
+  check("18 a reaction brings the photo to the top", true);
+  const everything = await facet.feed();
+  /** Whether the feed has facetcounter-test's own post, Phil's photo, and what Brian replied to. */
+  const has = async () => {
+    const feed = await facet.feed();
+    return ["talking to myself", "look at this", "reply from brian"].map((t) => feed.includes(t)).join();
+  };
+  await facet.press("brian");
+  check("18 only what Brian took part in", (await has()) === "false,false,true");
+  await facet.press("phil");
+  check("18 what either took part in", (await has()) === "false,true,true");
+  await facet.press("brian");
+  check("18 only what Phil took part in", (await has()) === "false,true,true");
+  await facet.press("phil");
+  check("18 everything again", (await facet.feed()) === everything);
+
+  await phil.type(`document.querySelector(".compose textarea")`, "one more thing");
+  await phil.press("Post");
+  await phil.publish();
+  await facet.press("Fetch and publish");
+  await facet.press("Fetch and publish now", DIALOG);
+  await facet.sees("Everything is published");
+  await facet.feedHas("one more thing");
+  check("19 one press fetched Phil's post and published facetcounter-test's", true);
 }
 
 function chromePath(): string {
@@ -550,7 +614,7 @@ const pages: Page[] = [];
 try {
   const urls = await startApps(values.branch, ["me", "brianKantor", "philLapsley"], started);
   const browser = await startChrome(path.join(temp, "chrome"), started);
-  for (const [i, name] of ["facetcounter", "brianKantor", "philLapsley"].entries()) {
+  for (const [i, name] of ["facetcounter-test", "brianKantor", "philLapsley"].entries()) {
     pages.push(await Page.open(name, browser, urls[i]!));
   }
   for (const page of pages) await page.sees(`branch ${values.branch}`);

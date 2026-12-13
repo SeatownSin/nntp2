@@ -53,11 +53,11 @@ test("status walks from no repository to ready, and never returns the secret", a
     assert.equal((await call(app.url, "POST", "/api/keygen")).code, 400, "a second keygen is refused");
     assert.equal((await call(app.url, "POST", "/api/profile", { handle: ".bad" })).code, 400);
 
-    const ready = await call(app.url, "POST", "/api/profile", { handle: "facetcounter", bio: "Hi." });
+    const ready = await call(app.url, "POST", "/api/profile", { handle: "facetcounter-test", bio: "Hi." });
     assert.equal(ready.json["stage"], "ready");
     assert.equal(ready.json["location"], undefined, "a repository with no origin has no location");
     assert.ok(!ready.text.includes(secret));
-    assert.equal((ready.json["profile"] as { handle: string }).handle, "facetcounter");
+    assert.equal((ready.json["profile"] as { handle: string }).handle, "facetcounter-test");
   } finally {
     app.close();
   }
@@ -94,7 +94,7 @@ test("connections are fetched for a ready user, and strays are named, then delet
   try {
     assert.equal((await call(app.url, "GET", "/api/connections")).code, 400, "no profile yet");
     await call(app.url, "POST", "/api/keygen");
-    await call(app.url, "POST", "/api/profile", { handle: "facetcounter" });
+    await call(app.url, "POST", "/api/profile", { handle: "facetcounter-test" });
 
     // Add brian as a connection by writing the profile directly, so that no copy is made yet.
     const identity = await loadKeyFile(paths.keyFile);
@@ -105,7 +105,7 @@ test("connections are fetched for a ready user, and strays are named, then delet
       handle: "brianKantor",
       others: [],
     };
-    await writeOwnProfile(meDir, identity, { handle: "facetcounter", connections: [connection] });
+    await writeOwnProfile(meDir, identity, { handle: "facetcounter-test", connections: [connection] });
 
     const before = await call(app.url, "GET", "/api/connections");
     assert.deepEqual(before.json["strays"], ["someone"]);
@@ -307,7 +307,9 @@ test("a reply and a reaction to a connection's post show under it, and the react
       thread!.replies.map((r) => [r.item!.name, r.item!.mine, r.item!.text]),
       [["philLapsley", true, "Nice."]],
     );
-    assert.deepEqual(thread!.reactions, [{ emoji: "👍", count: 1, mine: true, names: ["philLapsley"] }]);
+    assert.deepEqual(thread!.reactions, [
+      { emoji: "👍", count: 1, mine: true, names: ["philLapsley"], people: [user.identity.publicKey] },
+    ]);
     const unpublished = (await call(app.url, "GET", "/api/publish")).json["changes"] as Change[];
     const items = unpublished.filter((c) => !c.path.endsWith("profile.txt") && c.path !== ".gitignore");
     assert.deepEqual(items.map((c) => c.what).sort(), ["your reaction 👍", 'your reply "Nice."']);
@@ -512,9 +514,9 @@ test("npm start serves the API and the front end on one port", async () => {
 });
 
 test("the front end's imports are served, and other files in the repository are not", async () => {
-  const app = await (await fetch(`${base}/App.tsx`)).text();
-  const imported = /from "(\/@fs\/[^"]*\/src\/connectionline\.ts[^"]*)"/.exec(app)?.[1];
-  assert.ok(imported, "App.tsx imports the format code");
+  const page = await (await fetch(`${base}/Profile.tsx`)).text();
+  const imported = /from "(\/@fs\/[^"]*\/src\/connectionline\.ts[^"]*)"/.exec(page)?.[1];
+  assert.ok(imported, "Profile.tsx imports the format code");
   assert.equal((await fetch(base + imported)).status, 200);
   // A file beside me/, so what holds for it holds for me/identity.key.
   for (const query of ["", "?raw", "?url", "?import&raw"]) {

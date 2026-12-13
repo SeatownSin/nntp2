@@ -8,7 +8,7 @@ import type { Identity } from "../src/keys.ts";
 import * as sim from "./sim.ts";
 
 /** The people the simulations and the walkthrough run as. */
-export const HANDLES = ["facetcounter", "brianKantor", "philLapsley"] as const;
+export const HANDLES = ["facetcounter-test", "brianKantor", "philLapsley"] as const;
 const [ME, BRIAN, PHIL] = HANDLES;
 
 /** What earlier steps made, for later steps to answer, edit or remove. */
@@ -34,7 +34,7 @@ export const STEPS: readonly Step[] = [
   {
     title: "Three people, three key pairs",
     who: HANDLES,
-    does: "facetcounter, Brian and Phil each make a key pair on their own machine, choose a handle, and publish a signed profile.",
+    does: "facetcounter-test, Brian and Phil each make a key pair on their own machine, choose a handle, and publish a signed profile.",
     sees: "Nobody asked a server for an account. Each person is the public key under their name. Nobody follows anybody yet, so every feed is empty.",
     context: "identity",
     async run(world) {
@@ -78,7 +78,7 @@ export const STEPS: readonly Step[] = [
   {
     title: "Brian replies and reacts",
     who: [BRIAN],
-    does: "Brian writes a reply, adds 👍, and publishes. Phil presses “Fetch all”.",
+    does: "Brian writes a reply, adds 👍, and publishes. Phil presses “Fetch”.",
     sees: "The reply and the 👍 are files in Brian's own repository, signed by Brian. Phil does not see them, because Phil does not pull from Brian.",
     context: "signing",
     async run(world, made) {
@@ -100,10 +100,10 @@ export const STEPS: readonly Step[] = [
     },
   },
   {
-    title: "facetcounter adds Brian, and not Phil",
+    title: "facetcounter-test adds Brian, and not Phil",
     who: [ME],
-    does: "facetcounter adds Brian as a connection, with the alias “brian”, and publishes.",
-    sees: "facetcounter sees Brian's reply under a placeholder. The post it answers is Phil's, and facetcounter has no connection to Phil, so has no post and no name for its author.",
+    does: "facetcounter-test adds Brian as a connection, with the alias “brian”, and publishes.",
+    sees: "facetcounter-test sees Brian's reply under a placeholder. The post it answers is Phil's, and facetcounter-test has no connection to Phil, so has no post and no name for its author.",
     context: "connecting",
     async run(world) {
       await sim.connect(world, ME, BRIAN, "brian");
@@ -111,10 +111,10 @@ export const STEPS: readonly Step[] = [
     },
   },
   {
-    title: "facetcounter adds Phil",
+    title: "facetcounter-test adds Phil",
     who: [ME],
-    does: "facetcounter adds Phil too, with the alias “phil”, and publishes.",
-    sees: "The post takes the placeholder's place. facetcounter sees the names “phil” and “brian”, the aliases facetcounter chose. A name comes from your own connections, never from what a stranger claims.",
+    does: "facetcounter-test adds Phil too, with the alias “phil”, and publishes.",
+    sees: "The post takes the placeholder's place. facetcounter-test sees the names “phil” and “brian”, the aliases facetcounter-test chose. A name comes from your own connections, never from what a stranger claims.",
     context: "connecting",
     async run(world) {
       await sim.connect(world, ME, PHIL, "phil");
@@ -124,8 +124,8 @@ export const STEPS: readonly Step[] = [
   {
     title: "Phil edits the post",
     who: [PHIL],
-    does: "Phil presses “Edit”, changes the text, and publishes. Brian and facetcounter press “Fetch all”.",
-    sees: "Brian and facetcounter see the new text, marked “edited”, and Brian's reply says it answers an earlier version. Only Phil can edit the post, because nobody else can sign as Phil.",
+    does: "Phil presses “Edit”, changes the text, and publishes. Brian and facetcounter-test press “Fetch”.",
+    sees: "Brian and facetcounter-test see the new text, marked “edited”, and Brian's reply says it answers an earlier version. Only Phil can edit the post, because nobody else can sign as Phil.",
     context: "removing",
     async run(world, made) {
       await sim.edit(world, PHIL, made.post!.id, "Is anyone out there? This is my first post, and now I know that someone is.");
@@ -137,7 +137,7 @@ export const STEPS: readonly Step[] = [
   {
     title: "Phil removes the post",
     who: [PHIL],
-    does: "Phil presses “Remove”, confirms, and publishes. Brian and facetcounter press “Fetch all”.",
+    does: "Phil presses “Remove”, confirms, and publishes. Brian and facetcounter-test press “Fetch”.",
     sees: "All three see a placeholder where the post was, with Brian's reply still under it. Removing changes what Phil's repository serves from now on. It does not reach copies that other people already made, and the reply is Brian's to keep.",
     context: "removing",
     async run(world, made) {

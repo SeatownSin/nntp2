@@ -1,20 +1,14 @@
 # Update from the app
 
-After: front-end-state
-
 ## Goal
 
 A user can bring their copy of nntp2 up to date from the app. The app says
 what is new, and one button gets the new code, installs what it needs and
 starts the app again, with no terminal.
 
-This is the code repository only. "Fetch all" already does the same for the
+This is the code repository only. "Fetch" already does the same for the
 copies of connections, and nothing here reads or writes `me/` or
 `connections/`.
-
-Build [front-end-state](front-end-state.md) first. The
-[front-end skill](../../.claude/skills/front-end/SKILL.md) says to, before
-adding a screen that reads the API.
 
 ## Design
 

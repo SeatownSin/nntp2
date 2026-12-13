@@ -59,9 +59,9 @@ test("the guide plays the walkthrough, and each person sees what it says", async
 
   assert.deepEqual(await feed("Phil adds Brian", PHIL), [`philLapsley: ${first} 👍1`, "  brianKantor: I am. Welcome!"]);
 
-  assert.deepEqual(await feed("facetcounter adds Brian, and not Phil", ME), ["?: (not here) 👍1", "  brian: I am. Welcome!"]);
+  assert.deepEqual(await feed("facetcounter-test adds Brian, and not Phil", ME), ["?: (not here) 👍1", "  brian: I am. Welcome!"]);
 
-  assert.deepEqual(await feed("facetcounter adds Phil", ME), [`phil: ${first} 👍1`, "  brian: I am. Welcome!"]);
+  assert.deepEqual(await feed("facetcounter-test adds Phil", ME), [`phil: ${first} 👍1`, "  brian: I am. Welcome!"]);
 
   const edited = await feed("Phil edits the post", BRIAN);
   assert.match(edited[0]!, /^philLapsley: .*now I know that someone is\. \(edited\) 👍1$/);
@@ -114,10 +114,10 @@ test("the entry page's reader combines the folders it pulls, and only those", as
   const feed = async (pulling: string[]) => outline((await sim.feedFrom(world, ME, pulling)).threads);
 
   assert.deepEqual(await feed([BRIAN, PHIL]), [
-    "facetcounter: Hello from my own folder.",
+    "facetcounter-test: Hello from my own folder.",
     "  philLapsley: Hello back, from mine.",
     "brianKantor: Lunch on Friday?",
-    "  facetcounter: I'll be there.",
+    "  facetcounter-test: I'll be there.",
     "philLapsley: Is anyone out there?",
     "  brianKantor: I am. Welcome!",
   ]);
@@ -125,7 +125,7 @@ test("the entry page's reader combines the folders it pulls, and only those", as
 
   assert.deepEqual(await fileLines(world, ME), ["Hello from my own folder.", "I'll be there. -> brianKantor"]);
   assert.deepEqual(await fileLines(world, BRIAN), ["Lunch on Friday?", "I am. Welcome! -> philLapsley"]);
-  assert.deepEqual(await fileLines(world, PHIL), ["Is anyone out there?", "Hello back, from mine. -> facetcounter"]);
+  assert.deepEqual(await fileLines(world, PHIL), ["Is anyone out there?", "Hello back, from mine. -> facetcounter-test"]);
 });
 
 test("adding and deleting a file on the entry page changes the owner's folder alone", async () => {
@@ -140,8 +140,8 @@ test("adding and deleting a file on the entry page changes the owner's folder al
   assert.deepEqual(await others(), before);
   assert.deepEqual(await fileLines(world, ME), ["I'll be there. -> brianKantor", "A new file."]);
   const feed = outline((await sim.feedFrom(world, ME, [BRIAN, PHIL])).threads);
-  assert.ok(feed.includes("facetcounter: A new file."));
-  const gone = feed.indexOf("facetcounter: (not here)");
+  assert.ok(feed.includes("facetcounter-test: A new file."));
+  const gone = feed.indexOf("facetcounter-test: (not here)");
   assert.notEqual(gone, -1, "a placeholder stands for the deleted post");
   assert.equal(feed[gone + 1], "  philLapsley: Hello back, from mine.", "Phil's reply is Phil's file, and stays");
 });

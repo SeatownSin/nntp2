@@ -2,11 +2,11 @@
 
 After: dark-mode-toggle
 
-Let the app be shown in more than one look. Every colour but one already
-comes from a custom property on `:root` in `app/web/style.css`, with a
-second set for dark, chosen by the system.
+Let the app be shown in more than one look. Every colour already comes
+from a custom property on `:root` in `app/web/style.css`. There is one set,
+Catppuccin Mocha.
 
-[dark-mode-toggle](../ready/dark-mode-toggle.md) lets the user choose light
+[dark-mode-toggle](dark-mode-toggle.md) lets the user choose light
 or dark, and moves every colour to a `light-dark()` pair. A theme is more
 than that: another set of colours altogether. Build the toggle first.
 

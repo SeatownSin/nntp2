@@ -1,16 +1,14 @@
 # Front end tests
 
-After: front-end-state
-
 ## Goal
 
 A hook or a component in `app/web/` can have a test beside it, and `npm
 test` runs it. The hooks and components that exist are tested as the
 [front-end skill](../../.claude/skills/front-end/SKILL.md) says.
 
-Build [front-end-state](front-end-state.md) first. The hooks it writes are
-the first things worth testing, and tests of the code it replaces would be
-thrown away.
+The hooks in `app/web/queries.ts`, from
+[front-end-state](../done/front-end-state.md), are the first things worth
+testing.
 
 ## Design
 

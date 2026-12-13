@@ -19,7 +19,9 @@ does is in "The local app" in the [README](../../../README.md).
    only through HTTP.
 3. `app/web/` is the React front end. It talks to the server only through
    `app/web/api.ts`, and keeps no state besides what the server last
-   returned. Reload must always show the truth on disk.
+   returned. Reload must always show the truth on disk. What the user
+   chose for this browser alone, such as whether "Publish" asks, is in
+   `localStorage`: it is not content, and the server does not need it.
    How its components and state are built is in the
    [front-end skill](../front-end/SKILL.md).
 4. The front end takes the API's types from `app/types.ts`, which takes them
@@ -61,7 +63,7 @@ does is in "The local app" in the [README](../../../README.md).
    `/api/connections/refresh`.
 4. A route that publishes refuses unless the body has `"confirm": true`.
    Publishing is permanent, so a stray or repeated request must never
-   publish without the user pressing the button that confirms.
+   publish without the user pressing a button that publishes.
 5. Serve an image only through `readFileOf`, for the user or someone in their
    profile, and keep every header `sendFile` sets. A stranger made the file,
    and the headers stop a browser from running it or another site from
@@ -71,13 +73,20 @@ does is in "The local app" in the [README](../../../README.md).
 
 ## The front end
 
-1. Show the first setup step that is not done, as `ownStatus` reports it.
-   Do not let the user skip ahead.
+1. Show the first setup step that is not done, as `ownStatus` reports it,
+   on the profile page, and send the user there from any other page. Do not
+   let them skip ahead: nothing else works before the steps are done.
 2. Commands shown to the user start with a `cd` to the directory they run
    in, using the real paths from `Status`.
-3. Say when something is saved but not published. The publish bar does
-   this. Commit and push only from "Publish", after showing the files and
-   the warning, never as a side effect of saving.
+3. Say when something is saved but not published. `SyncBar`, above
+   the feed and the profile, does this. Commit and push only when the user
+   presses "Publish" or "Fetch and publish", never as a side effect of
+   saving. Show the files and the warning first, unless the user has turned
+   the question off. `useAskBeforePublishing` keeps that choice for one
+   identity on one branch, so that turning it off for an experiment does not
+   turn it off for the real repository. Publish only what the user was
+   shown: start the publish at once, and never after a fetch or any other
+   wait in which they could write something more.
 4. Show warnings about a connection beside that connection, never as an
    error for the whole page.
 5. Show strays by name only, under "Not in your profile". Never show a
@@ -107,7 +116,11 @@ does is in "The local app" in the [README](../../../README.md).
    image. It tells that site who is reading. `safeUrl` decides what can be
    a link, and `imageUrl` what can be loaded: only a file that the item names
    in a header, from this app's own server.
-12. Keep a chosen image in the page until the post is sent. `publish` commits
+12. Filter the feed in the page, with `involves` in `app/web/involves.ts`,
+   by public key and never by name: two people can have the same name. Show
+   a thread whole or not at all, so that a reply keeps what it answers, and
+   say above the feed that it is filtered.
+13. Keep a chosen image in the page until the post is sent. `publish` commits
    everything in `me/`, so an image saved there and then dropped could be
    published.
 

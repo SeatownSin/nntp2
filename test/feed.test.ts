@@ -26,6 +26,29 @@ test("posts come out newest first", async () => {
   );
 });
 
+test("a reply at any depth, a reaction or an edit brings a thread to the top", async () => {
+  const [me, brian] = await Promise.all([newIdentity(), newIdentity()]);
+  const older = await item(me, { created: "2026-01-01T00:00:00Z", body: text("older") });
+  const newer = await item(me, { created: "2026-02-01T00:00:00Z", body: text("newer") });
+  const order = (...more: Item[]) => posts(buildFeed([older, newer, ...more], me.publicKey, new Map())).map((p) => p.text);
+  assert.deepEqual(order(), ["newer", "older"]);
+
+  const first = await reply(brian, older, "first", "2026-01-02T00:00:00Z");
+  assert.deepEqual(order(first), ["newer", "older"], "a reply older than the other post changes nothing");
+  assert.deepEqual(order(first, await reply(me, first, "deeper", "2026-03-01T00:00:00Z")), ["older", "newer"]);
+
+  const like = { type: REACTION_TYPE, body: text("👍"), created: "2026-03-01T00:00:00Z" };
+  assert.deepEqual(order(await item(brian, { ...like, refs: [{ author: me.publicKey, id: older.key.id }] })), ["older", "newer"]);
+  assert.deepEqual(
+    order(first, await item(brian, { ...like, refs: [{ author: brian.publicKey, id: first.key.id }] })),
+    ["older", "newer"],
+    "a reaction to a reply counts for the thread",
+  );
+
+  const edit = await item(me, { id: older.key.id, version: 2, created: "2026-03-01T00:00:00Z", body: text("older, fixed") });
+  assert.deepEqual(order(edit), ["older, fixed", "newer"]);
+});
+
 test("of two versions only the higher shows, marked edited, with the first version's time", async () => {
   const me = await newIdentity();
   const v1 = await item(me, { created: "2026-01-01T00:00:00Z", title: "Hi", body: text("first") });
@@ -55,7 +78,7 @@ test("names are your handle, an alias, else the handle in your connection line, 
   const [me, alice, bob, stranger] = await Promise.all([newIdentity(), newIdentity(), newIdentity(), newIdentity()]);
   const own: Profile = {
     publicKey: me.publicKey,
-    handle: "facetcounter",
+    handle: "facetcounter-test",
     updated: "2026-12-01T00:00:00Z",
     bio: "",
     others: [],
@@ -67,7 +90,7 @@ test("names are your handle, an alias, else the handle in your connection line, 
   const items = await Promise.all([me, alice, bob, stranger].map((who) => item(who, { body: text("hi") })));
   const feed = buildFeed(items, me.publicKey, feedNames(own));
   const name = (who: Identity) => posts(feed).find((p) => p.author === who.publicKey)!;
-  assert.equal(name(me).name, "facetcounter");
+  assert.equal(name(me).name, "facetcounter-test");
   assert.equal(name(alice).name, "Al");
   assert.equal(name(bob).name, "bob");
   assert.equal(name(stranger).name, undefined);
@@ -127,7 +150,7 @@ test("a reply and a reaction to content that is not here show under a placeholde
 
   const without = buildFeed([post], me.publicKey, names);
   const feed = buildFeed([post, answer, like], me.publicKey, names);
-  assert.deepEqual(shape(feed.threads), [["missing", [["answer"]]], ["post"]], "ordered by its earliest response");
+  assert.deepEqual(shape(feed.threads), [["missing", [["answer"]]], ["post"]], "ordered by its latest response");
   const placeholder = feed.threads[0]!;
   assert.deepEqual(placeholder.missing, { ref: `${gone.publicKey}/${missing.key.id}`, author: gone.publicKey, name: "gone" });
   assert.deepEqual(
@@ -197,8 +220,14 @@ test("reactions count each person once per emoji, mark yours, and name only thos
   ]);
   const [thread] = buildFeed([post, ...reactions], me.publicKey, names).threads;
   assert.deepEqual(thread!.reactions, [
-    { emoji: "👍", count: 3, mine: true, names: ["alice", "me"] },
-    { emoji: "🎉", count: 1, mine: false, names: ["bob"] },
+    {
+      emoji: "👍",
+      count: 3,
+      mine: true,
+      names: ["alice", "me"],
+      people: [me.publicKey, alice.publicKey, stranger.publicKey].sort(),
+    },
+    { emoji: "🎉", count: 1, mine: false, names: ["bob"], people: [bob.publicKey] },
   ]);
 });
 

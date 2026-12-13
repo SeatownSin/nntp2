@@ -30,8 +30,8 @@ how to serve and build it.
 5. Describe a plan that is not in `done/` as planned, in the future tense,
    and say that it can change. The groups page says in its first paragraph
    that none of it is built.
-6. Use `facetcounter`, `brianKantor` and `philLapsley` wherever a page needs
-   people.
+6. Use `facetcounter-test`, `brianKantor` and `philLapsley` wherever a page
+   needs people.
 
 ## When something else changes
 

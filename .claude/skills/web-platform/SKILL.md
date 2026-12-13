@@ -52,9 +52,12 @@ MDN teams. How the front end's own code is built is in the
    hand usually misses one of them.
 2. Ask in a `dialog` opened with `showModal()` when the user must answer
    before going on, such as before a removal. It holds the focus, closes
-   with Escape, and makes the rest of the page inert.
-3. Show a menu or a picker that floats over the page, such as the emoji
-   picker, with `popover`. It closes when the user clicks elsewhere or
+   with Escape, and makes the rest of the page inert. `Dialog` in
+   `app/web/common.tsx` does this. Put "Cancel" first when the other button
+   cannot be undone: the first button has the focus, so a second Enter then
+   does nothing.
+3. Show a menu or a picker that floats over the page, such as the list of
+   unpublished changes in `app/web/Publish.tsx`, with `popover`. It closes when the user clicks elsewhere or
    presses Escape.
 4. Let the browser check a form: `required`, `type`, `pattern`,
    `maxlength`. Style a field that fails with `:user-invalid`, which waits
@@ -67,9 +70,9 @@ MDN teams. How the front end's own code is built is in the
 
 1. Wrap every animation and transition so that it does not run under
    `prefers-reduced-motion: reduce`. Motion makes some people ill.
-2. Keep the page working in light and in dark. Declare both with
-   `color-scheme`, so that the browser's own controls and scrollbars
-   follow.
+2. Declare the look with `color-scheme`, in `app/web/index.html` and on
+   `:root`, so that the browser's own controls and scrollbars follow. The
+   app has one look, and it is dark.
 3. Size text and spacing so that the page still works when the user has
    made the system's text larger. Do not fix a height on anything that
    holds text.
@@ -94,11 +97,8 @@ first: a guide that says to sanitize HTML does not make it safe to accept.
 
 1. No browser target is written in any setting. `app/web/tsconfig.json`
    has `esnext`.
-2. A removal is confirmed in a panel in the page, and the emoji picker is
-   a row of buttons. Neither is a `dialog` or a `popover`.
-3. `app/web/style.css` has the dark colours in a media query and no
-   `color-scheme`. It has no animation yet.
-4. Images in a post have no size, so the feed jumps as they arrive.
+2. Removing a post or a reply is confirmed in a panel in the page, and the
+   emoji picker is a row of buttons. Neither is a `dialog` or a `popover`.
+3. Images in a post have no size, so the feed jumps as they arrive.
 
-The work for 2 to 4 is in [accessibility](../../../plans/todo/accessibility.md)
-and [themes](../../../plans/todo/themes.md).
+The work for 2 and 3 is in [accessibility](../../../plans/todo/accessibility.md).
