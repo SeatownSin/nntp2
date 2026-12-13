@@ -6,8 +6,8 @@ description: Read this when you change anything in `site/`, `scripts/site.ts` or
 # The site
 
 The site is five pages on GitHub Pages for someone who has installed
-nothing. The overview shows repositories being woven into a feed, then what
-a key pair does. The others are the verbs, the cryptography, groups, and
+nothing. The overview shows that posts are files their author owns, then that
+a key pair is an identity no server has to vouch for. The others are the verbs, the cryptography, groups, and
 the roadmap. "Development" in the [README](../../../README.md#the-site) says
 how to serve and build it.
 
@@ -71,11 +71,17 @@ how to serve and build it.
 6. Write every address in a page as a relative one, starting `./`. The site
    is served under `/nntp2/`, and `base` in `scripts/site.ts` is `./` for
    the same reason.
-7. The overview's first screen is the picture in `site/Mix.tsx` and
-   nothing else: a heading, two sentences and the picture, fitting a screen
-   1280 by 800. It makes one point, that everyone hosts their own files and
-   a reader interleaves them. Put anything more below it or on another
-   page.
+7. The overview makes two points and stops. Put anything more on another
+   page, because a visitor who meets a third idea here loses the first two.
+   1. The first screen, `site/Mix.tsx`, is about ownership: taking part is
+      a folder of files you own, and a reader combines the folders. Most
+      visitors have only ever had an account, so every folder names its
+      owner, every entry of the feed names the folder it is from, and only
+      the visitor's own files have a button. It fits a screen 1280 by 800.
+   2. The second, `site/Keys.tsx`, is about identity: you make two keys,
+      you sign, anyone checks, and no server is asked. Connections and what
+      a signature cannot show are on the cryptography page.
+   Say "folder" and "file" on the overview, not "repository" and "item".
 8. The site has one look, dark, in the colours of Catppuccin Mocha. Take
    every colour from a custom property on `:root` in `site/style.css`. The
    secret is always `--secret` and a public key always `--public`, each

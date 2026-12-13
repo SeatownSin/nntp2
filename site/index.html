@@ -4,8 +4,8 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <meta name="color-scheme" content="dark" />
-    <meta name="description" content="nntp2 is social media with no platform: everyone hosts their own signed files, and a reader weaves the ones you choose into a feed." />
-    <title>nntp2: everyone hosts their own posts</title>
+    <meta name="description" content="nntp2 is social media with no platform: your posts are files you own, and a reader combines the folders you choose into a feed." />
+    <title>nntp2: your posts are files you own</title>
     <link rel="icon" href="./favicon.svg" />
     <link rel="stylesheet" href="./style.css" />
   </head>
@@ -26,57 +26,39 @@
 
     <main class="wrap">
       <section class="hero first">
-        <h1>Everyone hosts their own posts. Your reader weaves them into one feed.</h1>
+        <h1>Your posts are files, and you own them.</h1>
         <p class="lede">
-          No platform holds the conversation. I publish my files, and some of them are about yours. You publish
-          yours. Each of us runs a reader that pulls the repositories we choose and interleaves them into the
-          feed we are used to.
+          No company keeps your posts in an account. You publish a folder of files, and so does everyone
+          else. A reader combines the folders you choose into one feed.
         </p>
         <div id="mix">
           <noscript><p class="note">This picture needs JavaScript.</p></noscript>
         </div>
       </section>
 
-      <section id="keys-title" aria-labelledby="keys-heading">
-        <p class="eyebrow">Why that can be trusted</p>
-        <h2 id="keys-heading">Three things a key pair does</h2>
+      <section id="identity" aria-labelledby="identity-heading">
+        <h2 id="identity-heading">You are a key, not an account on someone's server</h2>
         <p class="prose-wide">
-          With no platform to vouch for anyone, a pair of keys does the vouching. Work through the three steps:
-          each one runs the tools' own code in this page, and nothing is sent anywhere.
+          On a platform, a server says which posts are yours. Here your signature says it, and anyone can check it.
+          No server has to vouch for you, so none can take your identity away or post as you.
         </p>
         <div id="keys">
-          <noscript><p class="note">This part needs JavaScript.</p></noscript>
+          <noscript><p class="note">This picture needs JavaScript.</p></noscript>
         </div>
+        <p class="prose-wide small muted">
+          It also means that nobody can help if you lose the secret key: there is no reset, and the identity is gone.
+          And a signature shows which key wrote a file, not who holds the key. You learn that a key is Phil's from
+          Phil. The <a href="./cryptography.html">cryptography page</a> has the rest.
+        </p>
       </section>
 
-      <section aria-labelledby="more">
-        <h2 id="more">Go further</h2>
-        <div class="grid">
-          <a class="card" href="./verbs.html">
-            <h3>Verbs</h3>
-            <p>Everything you can do, by the thing it acts on, and ten steps between three people to try.</p>
-            <p class="go">See what you can do</p>
-          </a>
-          <a class="card" href="./cryptography.html">
-            <h3>Cryptography</h3>
-            <p>For each thing you do, which key is used, whose it is, what that proves and what it does not.</p>
-            <p class="go">Read about the keys</p>
-          </a>
-          <a class="card" href="./groups.html">
-            <h3>Groups</h3>
-            <p>Group conversations, votes, reputation and moderation, with no server to hold a group.</p>
-            <p class="go">Read about groups</p>
-          </a>
-          <a class="card" href="./roadmap.html">
-            <h3>Roadmap</h3>
-            <p>What is built, what is designed and ready, and what is still an idea, read from the plans.</p>
-            <p class="go">See the roadmap</p>
-          </a>
-        </div>
-        <p class="prose-wide small muted" style="margin-top: 1.5rem">
-          nntp2 is early. Today it is a command-line tool and an app that runs on your own machine, and
-          publishing needs git and a GitHub account. A reader that opens in a browser with nothing installed is
+      <section aria-labelledby="now">
+        <h2 id="now">What you can use today</h2>
+        <p class="prose-wide">
+          nntp2 is early. It is a command-line tool and an app that runs on your own machine, and publishing needs
+          git and a GitHub account to host the files. A reader that opens in a browser with nothing installed is
           <a data-plan="browser-reader" href="https://github.com/facetcounter/nntp2/tree/main/plans">planned</a>.
+          See <a href="./verbs.html">what you can do with it</a> and <a href="./roadmap.html">what comes next</a>.
         </p>
       </section>
     </main>

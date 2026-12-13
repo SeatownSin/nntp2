@@ -4,15 +4,13 @@ import path from "node:path";
 import { test } from "node:test";
 import { PAGES, readPlans } from "../scripts/site.ts";
 import { CONTEXTS } from "../site/contexts.ts";
-import { filesOf, newMix, write } from "../site/mix.ts";
+import { erase, filesOf, newMix, write } from "../site/mix.ts";
 import { parsePlan, plain, planUrl, THEME_ORDER, THEMES } from "../site/roadmap.ts";
+import { check, sign } from "../site/signing.ts";
 import * as sim from "../site/sim.ts";
 import { HANDLES, play, STEPS } from "../site/steps.ts";
-import { judge } from "../site/trust.ts";
 import { VERBS } from "../site/verbs.ts";
-import { writeItem } from "../src/item.ts";
 import { newIdentity } from "../src/keys.ts";
-import { readProfile, writeProfile } from "../src/profile.ts";
 import type { ThreadView } from "../src/views.ts";
 
 const [ME, BRIAN, PHIL] = HANDLES;
@@ -108,63 +106,57 @@ test("every step explains itself with a context that the cryptography page has",
   }
 });
 
-test("the entry page's reader interleaves the repositories it pulls, and only those", async () => {
+const fileLines = async (world: sim.World, handle: string) =>
+  (await filesOf(world, handle)).map((f) => (f.replyTo === undefined ? f.text : `${f.text} -> ${f.replyTo}`));
+
+test("the entry page's reader combines the folders it pulls, and only those", async () => {
   const world = await newMix(await sim.newIdentities(HANDLES), START);
   const feed = async (pulling: string[]) => outline((await sim.feedFrom(world, ME, pulling)).threads);
 
   assert.deepEqual(await feed([BRIAN, PHIL]), [
-    "facetcounter: This file is in my own repository.",
-    "  philLapsley: And this reply is in mine.",
-    "brianKantor: Every post here is a file its author hosts.",
-    "philLapsley: Is anyone out there? 👍1",
+    "facetcounter: Hello from my own folder.",
+    "  philLapsley: Hello back, from mine.",
+    "brianKantor: Lunch on Friday?",
+    "  facetcounter: I'll be there.",
+    "philLapsley: Is anyone out there?",
     "  brianKantor: I am. Welcome!",
   ]);
-  assert.deepEqual(await feed([BRIAN]), [
-    "facetcounter: This file is in my own repository.",
-    "brianKantor: Every post here is a file its author hosts.",
-    "?: (not here) 👍1",
-    "  brianKantor: I am. Welcome!",
-  ]);
-  assert.deepEqual(await feed([]), ["facetcounter: This file is in my own repository."]);
+  assert.ok(!(await feed([BRIAN])).some((line) => line.includes("philLapsley")));
 
-  assert.deepEqual(
-    (await filesOf(world, BRIAN)).map((f) => `${f.kind} ${f.label} ${f.about?.handle ?? ""}`.trim()),
-    ["reply I am. Welcome! philLapsley", "reaction 👍 philLapsley", "post No server"],
-  );
+  assert.deepEqual(await fileLines(world, ME), ["Hello from my own folder.", "I'll be there. -> brianKantor"]);
+  assert.deepEqual(await fileLines(world, BRIAN), ["Lunch on Friday?", "I am. Welcome! -> philLapsley"]);
+  assert.deepEqual(await fileLines(world, PHIL), ["Is anyone out there?", "Hello back, from mine. -> facetcounter"]);
 });
 
-test("a reply written on the entry page is a file in the writer's repository alone", async () => {
+test("adding and deleting a file on the entry page changes the owner's folder alone", async () => {
   const world = await newMix(await sim.newIdentities(HANDLES), START);
-  const before = (await filesOf(world, BRIAN)).length;
-  const brians = (await filesOf(world, BRIAN)).find((f) => f.kind === "post")!;
-  await write(world, ME, "Agreed.", brians.content);
-  await write(world, ME, "A post with no title.");
+  const others = async () => [await fileLines(world, BRIAN), await fileLines(world, PHIL)];
+  const before = await others();
+  const first = (await filesOf(world, ME))[0]!;
 
-  assert.equal((await filesOf(world, BRIAN)).length, before);
-  const mine = await filesOf(world, ME);
-  assert.deepEqual(mine.slice(1).map((f) => `${f.kind} ${f.label} ${f.about?.handle ?? ""}`.trim()), [
-    "reply Agreed. brianKantor",
-    "post A post with no title.",
-  ]);
-  const feed = outline((await sim.feedFrom(world, ME, [BRIAN])).threads);
-  assert.deepEqual(feed.slice(0, 2), ["facetcounter: A post with no title.", "facetcounter: This file is in my own repository."]);
-  assert.ok(feed.includes("  facetcounter: Agreed."));
+  await write(world, ME, "A new file.");
+  erase(world, ME, first.id);
+
+  assert.deepEqual(await others(), before);
+  assert.deepEqual(await fileLines(world, ME), ["I'll be there. -> brianKantor", "A new file."]);
+  const feed = outline((await sim.feedFrom(world, ME, [BRIAN, PHIL])).threads);
+  assert.ok(feed.includes("facetcounter: A new file."));
+  const gone = feed.indexOf("facetcounter: (not here)");
+  assert.notEqual(gone, -1, "a placeholder stands for the deleted post");
+  assert.equal(feed[gone + 1], "  philLapsley: Hello back, from mine.", "Phil's reply is Phil's file, and stays");
 });
 
-test("a reader names a key only when it is a connection, whatever handle the key claims", async () => {
-  const [me, phil, other] = await Promise.all([newIdentity(), newIdentity(), newIdentity()]);
-  const body = new TextEncoder().encode("Hello");
-  const real = (await writeItem(phil, { body })).raw;
-  const fake = (await writeItem(other, { body })).raw;
-  const line = { publicKey: phil.publicKey, type: "pull", location: sim.locationOf("philLapsley"), handle: "philLapsley", others: [] };
-  const alone = await readProfile(await writeProfile(me, { handle: "me" }), me.publicKey);
-  const connected = await readProfile(await writeProfile(me, { handle: "me", connections: [line] }), me.publicKey);
-
-  assert.deepEqual(await judge(real, alone), { verified: true, author: phil.publicKey });
-  assert.deepEqual(await judge(real, connected), { verified: true, author: phil.publicKey, name: "philLapsley" });
-  assert.deepEqual(await judge(fake, connected), { verified: true, author: other.publicKey });
-  const changed = new TextEncoder().encode(new TextDecoder().decode(real).replace("Hello", "Jello"));
-  assert.deepEqual(await judge(changed, connected), { verified: false });
+test("a copy of a signed file checks with the signed words and with no others", async () => {
+  const [me, other] = await Promise.all([newIdentity(), newIdentity()]);
+  for (const words of ["Lunch on Friday?", "", "Two\n\nparagraphs"]) {
+    const signed = await sign(me, words);
+    assert.equal(await check(signed, words), true, words);
+    assert.equal(await check(signed, `${words}!`), false, words);
+  }
+  const signed = await sign(me, "Lunch on Friday?");
+  const forged = { ...signed, head: signed.head.replace(me.publicKey, other.publicKey) };
+  assert.notEqual(forged.head, signed.head);
+  assert.equal(await check(forged, "Lunch on Friday?"), false, "another key cannot claim it");
 });
 
 test("the verbs page names the verbs of the verbs plan, with the commands they have now", () => {
