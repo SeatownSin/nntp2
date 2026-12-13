@@ -89,9 +89,14 @@ does is in "The local app" in the [README](../../../README.md).
    the line is the only state, and the boxes read and write its fields
    through `src/connectionline.ts`. A second copy of a field could disagree
    with the line.
-10. Show other people's text only as text, in a React text node. Never put
-   it in HTML with `dangerouslySetInnerHTML`, and never render Markdown
-   from it without a plan that says how it is made safe.
+10. Show other people's text in a React text node, or as Markdown through
+   `app/web/Markdown.ts`. Never put it in HTML with
+   `dangerouslySetInnerHTML`, and never add a plugin that lets HTML in
+   Markdown through, such as `rehype-raw`. A script in a post could use the
+   API to publish as the reader.
+11. Never load anything from another site when showing a post, such as an
+   image. It tells that site who is reading. `safeUrl` decides what can be
+   a link.
 
 ## Tests
 

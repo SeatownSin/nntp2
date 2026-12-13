@@ -44,5 +44,5 @@ connections skills.
 
 ## Result
 
-Built as planned. The walkthrough was run against local bare repositories.
-It has not been run against GitHub: no user had published yet.
+Built as planned. `npm run walkthrough` passed against GitHub as
+facetcounter, brianKantor and philLapsley, and left no branch behind.

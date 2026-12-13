@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import type { Feed as FeedData, ItemView, MissingView, ReactionView, ThreadView } from "../types.ts";
 import { api } from "./api.ts";
 import { PublicKey, when } from "./common.tsx";
+import { Markdown } from "./Markdown.ts";
 import { useAction } from "./useAction.ts";
 
 /** The emoji offered to add. Any other emoji someone used shows too. */
@@ -103,7 +104,7 @@ function Compose(props: { busy: boolean; onPost: (r: { title?: string; text: str
       }}
     >
       <input value={title} onChange={(e) => setTitle(e.target.value)} placeholder="Title (optional)" />
-      <textarea value={text} onChange={(e) => setText(e.target.value)} rows={3} placeholder="Write a post" required />
+      <textarea value={text} onChange={(e) => setText(e.target.value)} rows={3} placeholder="Write a post. Markdown works." required />
       <div className="row">
         <button type="submit" disabled={props.busy || text.trim() === ""}>
           Post
@@ -150,7 +151,7 @@ function Thread(props: { thread: ThreadView; depth: number; actions: Actions; pa
   );
 }
 
-/** One item. Other people's text is shown only as text, never as HTML. */
+/** One item. Other people's text is shown as text or as Markdown, never as HTML. */
 function Item(props: { item: ItemView; toVersion: number | undefined; parentVersion: number | undefined }) {
   const { item, toVersion, parentVersion } = props;
   const toEarlier = toVersion !== undefined && parentVersion !== undefined && toVersion < parentVersion;
@@ -166,7 +167,11 @@ function Item(props: { item: ItemView; toVersion: number | undefined; parentVers
       </div>
       {item.title !== undefined && <h3>{item.title}</h3>}
       {item.text !== undefined ? (
-        <p className="text">{item.text}</p>
+        item.type.split(";")[0]!.trim().toLowerCase() === "text/markdown" ? (
+          <Markdown text={item.text} />
+        ) : (
+          <p className="text">{item.text}</p>
+        )
       ) : (
         <p className="muted small">This item is {item.type}, which the app cannot show.</p>
       )}

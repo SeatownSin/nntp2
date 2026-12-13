@@ -169,7 +169,7 @@ function view(item: Item, created: string, me: string, names: ReadonlyMap<string
   };
 }
 
-/** The types shown as text. Markdown is shown as it is written, not rendered. */
+/** The types whose body the reader can show. The front end renders Markdown. */
 const TEXT_TYPES = new Set(["text/markdown", "text/plain"]);
 
 /** The body as text, if the type is a text type and the body is valid UTF-8. */

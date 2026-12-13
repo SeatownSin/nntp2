@@ -321,7 +321,9 @@ The feed:
    `nntp2 remove`. A removed post's replies stay, under a placeholder.
 6. Each item shows the author's name by the rules under "Trust", or the
    start of their public key when you have no name for them. Markdown is
-   shown as plain text, with its line breaks.
+   rendered, with its line breaks kept. HTML in it is shown as text. An image
+   is a link and is not loaded, because loading it would tell the site it is
+   on who is reading. Only web and mail addresses become links.
 7. The server reads the trees from disk for every request, with no cache.
    The feed reads them again after "Fetch all".
 

@@ -203,14 +203,14 @@ async function scenarios(facet: Page, brian: Page, phil: Page): Promise<void> {
   check("1 everyone starts published, with no posts and no connections", true);
 
   await phil.type(`document.querySelector(".compose input")`, "First post");
-  await phil.type(`document.querySelector(".compose textarea")`, "original text");
+  await phil.type(`document.querySelector(".compose textarea")`, "original text with **bold words**");
   await phil.press("Post");
   await phil.sees('your post "First post"');
   await phil.publish();
   const philLine = await phil.share();
   await brian.add(philLine);
   await brian.feedHas("original text");
-  check("2 Brian sees Phil's post", true);
+  check("2 Brian sees Phil's post, with its Markdown shown", await brian.eval<boolean>(`${TOP}.querySelector(".markdown strong")?.innerText === "bold words"`));
 
   await brian.press("Reply", item("original text"));
   await brian.type(`document.querySelector(".posts form textarea")`, "reply from brian");
@@ -299,7 +299,7 @@ async function scenarios(facet: Page, brian: Page, phil: Page): Promise<void> {
   }
 
   const before = await facet.feed();
-  const row = `[...document.querySelectorAll(".connections li")].find((l) => l.innerText.includes("facetcounter"))`;
+  const row = `[...document.querySelectorAll(".connections li")].find((l) => l.querySelector("strong").innerText === "facetcounter")`;
   await brian.press("Disconnect", row);
   await brian.press("Disconnect", `${row}.querySelector(".panel")`);
   await brian.sees("Removed facetcounter");
