@@ -1,0 +1,250 @@
+import type { UseMutationResult } from "@tanstack/react-query";
+import { act, waitFor } from "@testing-library/react";
+import { beforeEach, describe, expect, test, vi } from "vitest";
+import { api } from "./api.ts";
+import {
+  useConnect,
+  useConnections,
+  useConnectionsBusy,
+  useDisconnect,
+  useEdit,
+  useFeed,
+  useFeedBusy,
+  useFetchAll,
+  useInit,
+  useKeygen,
+  usePost,
+  usePublish,
+  usePublishState,
+  useReact,
+  useRemove,
+  useReply,
+  useSetProfile,
+  useStatus,
+  useUnreact,
+} from "./queries.ts";
+import {
+  BRIAN,
+  connection,
+  connections,
+  type Disk,
+  feed,
+  item,
+  ME,
+  MONDAY,
+  PHIL,
+  run,
+  serve,
+  status,
+  thread,
+  TUESDAY,
+  unpublished,
+} from "./testing.tsx";
+
+vi.mock("./api.ts");
+
+const before: Disk = {
+  status: status({ branch: "before" }),
+  connections: connections([connection(BRIAN, "brian")]),
+  feed: feed(thread(item(BRIAN, "before"))),
+  publish: unpublished({ unpushed: 1 }),
+};
+const after: Disk = {
+  status: status({ branch: "after" }),
+  connections: connections([connection(BRIAN, "brian"), connection(PHIL, "phil")]),
+  feed: feed(thread(item(ME, "after"))),
+  publish: unpublished({ unpushed: 2 }),
+};
+
+/** Everything the cache holds, as the hooks give it. */
+function useDisk() {
+  return {
+    status: useStatus().data,
+    connections: useConnections().data,
+    feed: useFeed().data,
+    publish: usePublishState().data,
+  };
+}
+
+/** How often each `GET` was sent. */
+const reads = () => ({
+  status: vi.mocked(api.status).mock.calls.length,
+  connections: vi.mocked(api.connections).mock.calls.length,
+  feed: vi.mocked(api.feed).mock.calls.length,
+  publish: vi.mocked(api.publishState).mock.calls.length,
+});
+const once = { status: 1, connections: 1, feed: 1, publish: 1 };
+
+beforeEach(() => serve(before));
+
+describe("reading", () => {
+  test("each hook returns what the API gave, read once", async () => {
+    const { result } = run(useDisk);
+    expect(result.current).toEqual({ status: undefined, connections: undefined, feed: undefined, publish: undefined });
+    await waitFor(() => expect(result.current).toEqual(before));
+    expect(reads()).toEqual(once);
+  });
+
+  test.each([
+    { name: "useStatus", useIt: useStatus, call: vi.mocked(api.status) },
+    { name: "useConnections", useIt: useConnections, call: vi.mocked(api.connections) },
+    { name: "useFeed", useIt: useFeed, call: vi.mocked(api.feed) },
+    { name: "usePublishState", useIt: usePublishState, call: vi.mocked(api.publishState) },
+  ])("$name gives the error of a refused read at once", async ({ useIt, call }) => {
+    call.mockRejectedValue(new Error("the disk is gone"));
+    const { result } = run<{ data: unknown; error: Error | null }>(useIt);
+    await waitFor(() => expect(result.current.error).toEqual(new Error("the disk is gone")));
+    expect(result.current.data).toBeUndefined();
+    expect(call).toHaveBeenCalledTimes(1);
+  });
+});
+
+/**
+ * One kind of change: the hook that makes it, the call it makes with `input`,
+ * and the part of the disk whose new state that call returns.
+ */
+function change<Input, Sent, Key extends keyof Disk>(
+  name: string,
+  useIt: () => UseMutationResult<Disk[Key], Error, Input>,
+  call: (sent: Sent) => Promise<Disk[Key]>,
+  input: Input,
+  own: Key,
+) {
+  const mock = vi.mocked(call);
+  return {
+    name,
+    own,
+    input,
+    call: mock,
+    works: () => mock.mockResolvedValue(after[own] as Awaited<Disk[Key]>),
+    fails: () => mock.mockRejectedValue(new Error("refused")),
+    useChange: () => {
+      const { mutate, isPending, error } = useIt();
+      const busy = { feed: useFeedBusy(), connections: useConnectionsBusy() };
+      return { start: () => mutate(input), isPending, error, busy, disk: useDisk() };
+    },
+  };
+}
+
+const CHANGES = [
+  change("useInit", useInit, api.init, "git@example.com:me.git", "status"),
+  change("useKeygen", useKeygen, api.keygen, undefined, "status"),
+  change("useSetProfile", useSetProfile, api.profile, { handle: "facetcounter-test", bio: "" }, "status"),
+  change("useConnect", useConnect, api.connect, { location: "https://example.com/phil.git" }, "connections"),
+  change("useDisconnect", useDisconnect, api.disconnect, BRIAN, "connections"),
+  change("useFetchAll", useFetchAll, api.refresh, undefined, "connections"),
+  change("usePost", usePost, api.post, { title: "Hello", text: "All", images: [] }, "feed"),
+  change("useReply", useReply, api.reply, { ref: `${BRIAN}/1/1`, text: "Yes" }, "feed"),
+  change("useReact", useReact, api.react, { ref: `${BRIAN}/1/1`, emoji: "👍" }, "feed"),
+  change("useUnreact", useUnreact, api.unreact, { ref: `${BRIAN}/1/1`, emoji: "👍" }, "feed"),
+  change("useEdit", useEdit, api.edit, { ref: `${ME}/1/1`, text: "Better" }, "feed"),
+  change("useRemove", useRemove, api.remove, `${ME}/1/1`, "feed"),
+  change("usePublish", usePublish, api.publish, undefined, "publish"),
+];
+
+describe("changing", () => {
+  test.each(CHANGES)("$name keeps what its route returned, and reads the rest again", async (c) => {
+    const { result } = run(c.useChange);
+    await waitFor(() => expect(result.current.disk).toEqual(before));
+
+    c.works();
+    // What the change returned is the only place that has the new state of its own part.
+    serve({ ...after, [c.own]: before[c.own] });
+    act(() => result.current.start());
+    await waitFor(() => expect(result.current.disk).toEqual(after));
+    expect(c.call).toHaveBeenCalledExactlyOnceWith(c.input);
+    expect(reads()).toEqual({ status: 2, connections: 2, feed: 2, publish: 2, [c.own]: 1 });
+    expect(result.current.error).toBeNull();
+  });
+
+  test.each(CHANGES)("$name leaves the cache as it was when it is refused, and gives the error", async (c) => {
+    const { result } = run(c.useChange);
+    await waitFor(() => expect(result.current.disk).toEqual(before));
+
+    c.fails();
+    serve(after);
+    act(() => result.current.start());
+    await waitFor(() => expect(result.current.error).toEqual(new Error("refused")));
+    expect(result.current.disk).toEqual(before);
+    expect(reads()).toEqual(once);
+    expect(c.call).toHaveBeenCalledTimes(1);
+  });
+
+  test.each(CHANGES)("$name is busy while it runs, and only for its own part", async (c) => {
+    const { result } = run(c.useChange);
+    await waitFor(() => expect(result.current.disk).toEqual(before));
+    const idle = { feed: false, connections: false };
+    expect(result.current.busy).toEqual(idle);
+
+    const answer = Promise.withResolvers<never>();
+    c.call.mockReturnValue(answer.promise);
+    act(() => result.current.start());
+    await waitFor(() => expect(result.current.isPending).toBe(true));
+    expect(result.current.busy).toEqual({ feed: c.own === "feed", connections: c.own === "connections" });
+
+    answer.reject(new Error("refused"));
+    await waitFor(() => expect(result.current.isPending).toBe(false));
+    expect(result.current.busy).toEqual(idle);
+  });
+
+  test("a read that started before a change does not put the old state back", async () => {
+    const slow = Promise.withResolvers<typeof before.feed>();
+    vi.mocked(api.feed).mockReturnValue(slow.promise);
+    const reply = CHANGES.find((c) => c.name === "useReply")!;
+    const { result } = run(reply.useChange);
+    await waitFor(() => expect(result.current.disk.status).toEqual(before.status));
+
+    reply.works();
+    act(() => result.current.start());
+    await waitFor(() => expect(result.current.disk.feed).toEqual(after.feed));
+    await act(async () => {
+      slow.resolve(before.feed);
+      // Long enough for the answer to reach the hook, if anything still waits for it.
+      await new Promise((resolve) => setTimeout(resolve, 20));
+    });
+    expect(result.current.disk.feed).toEqual(after.feed);
+  });
+});
+
+test("a post's images are sent in base64, each with its description", async () => {
+  vi.mocked(api.post).mockResolvedValue(after.feed);
+  const { result } = run(usePost);
+  const images = [
+    { id: 1, file: new Blob(["one"]), alt: "The first" },
+    { id: 2, file: new Blob(["two"]), alt: "" },
+  ];
+  act(() => result.current.mutate({ text: "Look", images }));
+  await waitFor(() => expect(result.current.isSuccess).toBe(true));
+  expect(api.post).toHaveBeenCalledWith({
+    text: "Look",
+    images: [
+      { data: btoa("one"), alt: "The first" },
+      { data: btoa("two"), alt: "" },
+    ],
+  });
+});
+
+function useFetching() {
+  return { list: useConnections().data, fetchAll: useFetchAll(), disconnect: useDisconnect() };
+}
+
+test("what a fetch warned about stays through later reads, until that person is fetched", async () => {
+  const warnings = (list: typeof before.connections | undefined) => list?.connections.map((c) => c.warnings);
+  const { result } = run(useFetching);
+  await waitFor(() => expect(warnings(result.current.list)).toEqual([[]]));
+
+  const missed = connection(BRIAN, "brian", { warnings: ["could not reach them"], unreachable: true });
+  vi.mocked(api.refresh).mockResolvedValue(connections([missed]));
+  act(() => result.current.fetchAll.mutate());
+  await waitFor(() => expect(warnings(result.current.list)).toEqual([["could not reach them"]]));
+
+  // Another change returns the connections as they are on disk, which does not say who was reached.
+  vi.mocked(api.disconnect).mockResolvedValue(connections([connection(BRIAN, "brian", { fetchedAt: MONDAY })]));
+  act(() => result.current.disconnect.mutate(PHIL));
+  await waitFor(() => expect(result.current.disconnect.isSuccess).toBe(true));
+  expect(warnings(result.current.list)).toEqual([["could not reach them"]]);
+
+  vi.mocked(api.refresh).mockResolvedValue(connections([connection(BRIAN, "brian", { fetchedAt: TUESDAY })]));
+  act(() => result.current.fetchAll.mutate());
+  await waitFor(() => expect(warnings(result.current.list)).toEqual([[]]));
+});

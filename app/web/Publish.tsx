@@ -172,7 +172,8 @@ function Unpublished({ state }: { state: PublishState }) {
   );
 }
 
-function summary(state: PublishState): string {
+/** What is not published, in a few words. */
+export function summary(state: PublishState): string {
   const n = state.changes.length;
   if (n > 0) return `${n} change${n === 1 ? "" : "s"} not published`;
   if (state.unpushed > 0) return `${state.unpushed} commit${state.unpushed === 1 ? "" : "s"} not pushed`;

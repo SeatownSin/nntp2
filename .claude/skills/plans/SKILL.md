@@ -40,8 +40,8 @@ plans/
    order would make this plan wrong or impossible. Do not name a plan this
    one only mentions, or one that is merely better done first.
 4. Say why in the plan's own text, as
-   [front-end-tests](../../../plans/ready/front-end-tests.md) does. The
-   line says what, and the reader still needs the reason.
+   [themes](../../../plans/todo/themes.md) does. The line says what, and the
+   reader still needs the reason.
 5. Leave the line out when a plan waits on nothing. A stub and a ready plan
    both take the line, and either can name a plan in either folder.
 6. Do not start building a plan while its `After:` line names anything.

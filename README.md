@@ -466,7 +466,10 @@ npm run lint         # lint alone; add -- --fix to fix what it can
 ```
 
 Node runs the TypeScript directly, so there is no build step. `tsc` only
-checks types. Tests use Node's built-in test runner.
+checks types. `npm test` runs the tests in `test/` with Node's built-in test
+runner, then the tests beside the front end's code in `app/web/` with
+[Vitest](https://vitest.dev/), which can run React components. To run the
+front end's alone, and again after each change, use `npx vitest`.
 
 Prettier formats everything but Markdown, which is wrapped by hand. ESLint's
 rules are in `eslint.config.js`. `package.json` has two versions of

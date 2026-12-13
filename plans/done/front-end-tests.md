@@ -75,3 +75,29 @@ show has one.
 
 `npm test` runs both runners, every hook and plain function in `app/web/`
 has a test, and `npm run check` passes.
+
+## Result
+
+Built as planned: `vitest.config.ts`, the helper `app/web/testing.tsx`, and
+thirteen test files in `app/web/` with 138 tests. These parts differ from the
+plan or add to it.
+
+1. `npm test` names the tests Node runs, `test/**/*.test.ts`. With no names,
+   `node --test` finds every `.test.ts` file, and would run those in
+   `app/web/` too.
+2. The `QueryClient` is made in `app/web/client.ts` and not in `main.tsx`, so
+   the tests use the app's own settings. An error shows at once only because
+   of them.
+3. `choose` in `Images.tsx`, `parent` and `base` in `Profile.tsx` and
+   `summary` in `Publish.tsx` are exported, for their tests.
+4. Vitest's types bring no Node types with them, so `app/web/tsconfig.json`
+   covers the tests and still refuses Node code in the app.
+5. jsdom has no modal dialogs, and Vitest's `URL.createObjectURL` fails with
+   this version of jsdom. `testing.tsx` stands in for both. What only a browser
+   shows, such as where the focus goes, is not tested here.
+6. No fault was found in the app.
+
+The tests were checked by breaking the app in 35 ways, one at a time, such as
+publishing only after a fetch, or sending a reply to no version. The tests
+caught 34. The test of a read that started before a change looked too early
+to see anything, and was fixed, so all 35 are caught.

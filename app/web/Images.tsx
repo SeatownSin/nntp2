@@ -13,7 +13,8 @@ export interface ChosenImage {
 
 let lastId = 0;
 
-async function choose(file: Blob): Promise<ChosenImage> {
+/** The file as an image to post, with what is wrong with it. Its first bytes say what it is, whatever it is called. */
+export async function choose(file: Blob): Promise<ChosenImage> {
   const kind = imageKind(new Uint8Array(await file.slice(0, 16).arrayBuffer()));
   const problem = kind === undefined ? "not an image" : file.size > MAX_IMAGE_BYTES ? "too large" : undefined;
   return { id: ++lastId, file, alt: "", ...(problem === undefined ? {} : { problem }) };
