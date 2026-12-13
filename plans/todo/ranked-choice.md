@@ -1,5 +1,7 @@
 # Ranked choice
 
+After: group-votes
+
 Priority: low.
 
 In a [group vote](group-votes.md), a member can rank the options instead of

@@ -1,5 +1,7 @@
 # Themes
 
+After: dark-mode-toggle
+
 Let the app be shown in more than one look. Every colour but one already
 comes from a custom property on `:root` in `app/web/style.css`, with a
 second set for dark, chosen by the system.

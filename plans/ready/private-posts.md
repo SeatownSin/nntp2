@@ -1,5 +1,7 @@
 # Private posts
 
+After: front-end-state, verbs
+
 ## Goal
 
 A user can write a post that only the people they choose can read: one
