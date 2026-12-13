@@ -278,9 +278,9 @@ everything it does have, including responses to a missing item.
 
 1. **Anonymous content.** All content is signed, so all of it has an author.
    Publishing without one is not supported.
-2. **Private content.** Content readable by chosen connections only. Each
-   profile would publish a separate encryption key. The planned approach and
-   its limits are in the [keys-and-encryption skill](../.claude/skills/keys-and-encryption/SKILL.md).
+2. **Private content.** Content readable by chosen connections only. The
+   [private posts plan](../plans/ready/private-posts.md) has the design. It
+   is not part of the format yet.
 3. **Pinning exact content.** A version number does not prove the content is
    unchanged. A reference could also carry a hash of the version it was
    written against, so a reader can tell when the original was rewritten.
@@ -292,5 +292,6 @@ everything it does have, including responses to a missing item.
 6. **Connection types.** Only `pull` exists. Types for a connection both
    sides have made, or for the quality of a relationship, are not defined
    yet. They can be added as new `type` values or new fields.
-7. **Binary content.** Images and other files could sit in the user's tree
-   and be linked from a body, without being items themselves.
+7. **Binary content.** Images in the user's tree, named by a header of the
+   item that shows them. The [media plan](../plans/ready/media.md) has the
+   design. It is not part of the format yet.

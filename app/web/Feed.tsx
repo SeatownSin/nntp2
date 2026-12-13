@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import type { Feed as FeedData, ItemView, MissingView, ReactionView, ThreadView } from "../types.ts";
 import { api } from "./api.ts";
 import { PublicKey, when } from "./common.tsx";
+import { Markdown } from "./Markdown.ts";
 import { useAction } from "./useAction.ts";
 
 /** The emoji offered to add. Any other emoji someone used shows too. */
@@ -9,6 +10,9 @@ const OFFERED = ["👍", "❤️", "😂", "🎉", "😮", "😢"];
 
 /** Shown after a reaction is taken back. See "Published is permanent" in the content skill. */
 const REMOVED = "Removed from your repository. If you had published it, copies may remain.";
+
+/** Shown before an edit is saved. Matches `edited` in src/store.ts. */
+const EDIT_NOTE = "Earlier versions stay in your repository, and anyone who fetched them may keep them.";
 
 /** Replies indent under their parent up to this depth, and no further. */
 const MAX_INDENT = 4;
@@ -18,6 +22,8 @@ interface Actions {
   readonly busy: boolean;
   readonly reply: (ref: string, text: string) => Promise<boolean>;
   readonly react: (ref: string, emoji: string, remove: boolean) => Promise<boolean>;
+  readonly edit: (ref: string, change: { title?: string; text: string }) => Promise<boolean>;
+  readonly remove: (ref: string) => Promise<boolean>;
 }
 
 /**
@@ -49,6 +55,8 @@ export function Feed({ revision, onSaved }: { revision: string; onSaved: () => v
     reply: (ref, text) => save(() => api.reply({ ref, text })),
     react: (ref, emoji, remove) =>
       remove ? save(() => api.unreact({ ref, emoji }), REMOVED) : save(() => api.react({ ref, emoji })),
+    edit: (ref, change) => save(() => api.edit({ ref, ...change })),
+    remove: (ref) => save(() => api.remove(ref), REMOVED),
   };
 
   return (
@@ -74,6 +82,11 @@ function threadKey(t: ThreadView): string {
   return t.item?.key ?? t.missing!.ref;
 }
 
+/** The version in an item's key, `<public key>/<contentid>/<version>`. */
+function versionOf(item: ItemView): number {
+  return Number(item.key.slice(item.key.lastIndexOf("/") + 1));
+}
+
 function Compose(props: { busy: boolean; onPost: (r: { title?: string; text: string }) => Promise<boolean> }) {
   const [title, setTitle] = useState("");
   const [text, setText] = useState("");
@@ -91,7 +104,7 @@ function Compose(props: { busy: boolean; onPost: (r: { title?: string; text: str
       }}
     >
       <input value={title} onChange={(e) => setTitle(e.target.value)} placeholder="Title (optional)" />
-      <textarea value={text} onChange={(e) => setText(e.target.value)} rows={3} placeholder="Write a post" required />
+      <textarea value={text} onChange={(e) => setText(e.target.value)} rows={3} placeholder="Write a post. Markdown works." required />
       <div className="row">
         <button type="submit" disabled={props.busy || text.trim() === ""}>
           Post
@@ -102,14 +115,21 @@ function Compose(props: { busy: boolean; onPost: (r: { title?: string; text: str
   );
 }
 
-/** One item or placeholder, what it can do, and its replies under it. */
-function Thread({ thread, depth, actions }: { thread: ThreadView; depth: number; actions: Actions }) {
+/**
+ * One item or placeholder, what it can do, and its replies under it.
+ * `parentVersion` is the version shown of the item this replies to.
+ */
+function Thread(props: { thread: ThreadView; depth: number; actions: Actions; parentVersion?: number }) {
+  const { thread, depth, actions, parentVersion } = props;
   // Respond to the version shown. A placeholder has no version to give.
   const ref = thread.item?.key ?? thread.missing!.ref;
+  const shown = thread.item === undefined ? undefined : versionOf(thread.item);
   return (
     <li>
       {thread.item !== undefined ? (
-        <Item item={thread.item} toVersion={thread.toVersion} />
+        <Own item={thread.item} isPost={depth === 0} actions={actions}>
+          <Item item={thread.item} toVersion={thread.toVersion} parentVersion={parentVersion} />
+        </Own>
       ) : (
         <Missing missing={thread.missing!} />
       )}
@@ -117,7 +137,13 @@ function Thread({ thread, depth, actions }: { thread: ThreadView; depth: number;
       {thread.replies.length > 0 && (
         <ul className={depth < MAX_INDENT ? "replies" : "replies flat"}>
           {thread.replies.map((r) => (
-            <Thread key={threadKey(r)} thread={r} depth={depth + 1} actions={actions} />
+            <Thread
+              key={threadKey(r)}
+              thread={r}
+              depth={depth + 1}
+              actions={actions}
+              {...(shown === undefined ? {} : { parentVersion: shown })}
+            />
           ))}
         </ul>
       )}
@@ -125,9 +151,10 @@ function Thread({ thread, depth, actions }: { thread: ThreadView; depth: number;
   );
 }
 
-/** One item. Other people's text is shown only as text, never as HTML. */
-function Item({ item, toVersion }: { item: ItemView; toVersion: number | undefined }) {
-  const shown = Number(item.key.slice(item.key.lastIndexOf("/") + 1));
+/** One item. Other people's text is shown as text or as Markdown, never as HTML. */
+function Item(props: { item: ItemView; toVersion: number | undefined; parentVersion: number | undefined }) {
+  const { item, toVersion, parentVersion } = props;
+  const toEarlier = toVersion !== undefined && parentVersion !== undefined && toVersion < parentVersion;
   return (
     <>
       <div className="small">
@@ -135,14 +162,91 @@ function Item({ item, toVersion }: { item: ItemView; toVersion: number | undefin
         <span className="muted">
           · {when(item.created)}
           {item.edited && " · edited"}
-          {toVersion !== undefined && (toVersion < shown ? " · to an earlier version" : ` · to version ${toVersion}`)}
+          {toVersion !== undefined && (toEarlier ? " · to an earlier version" : ` · to version ${toVersion}`)}
         </span>
       </div>
       {item.title !== undefined && <h3>{item.title}</h3>}
       {item.text !== undefined ? (
-        <p className="text">{item.text}</p>
+        item.type.split(";")[0]!.trim().toLowerCase() === "text/markdown" ? (
+          <Markdown text={item.text} />
+        ) : (
+          <p className="text">{item.text}</p>
+        )
       ) : (
         <p className="muted small">This item is {item.type}, which the app cannot show.</p>
+      )}
+    </>
+  );
+}
+
+/**
+ * An item, and for your own, "Edit" and "Remove". Editing replaces the item
+ * with a box holding its text, and for a post its title, until it is saved.
+ */
+function Own(props: { item: ItemView; isPost: boolean; actions: Actions; children: React.ReactNode }) {
+  const { item, isPost, actions } = props;
+  const [mode, setMode] = useState<"view" | "edit" | "remove">("view");
+  const [title, setTitle] = useState("");
+  const [text, setText] = useState("");
+  if (!item.mine) return <>{props.children}</>;
+  if (mode === "edit") {
+    return (
+      <form
+        className="compose"
+        onSubmit={(e) => {
+          e.preventDefault();
+          void actions
+            .edit(item.key, { ...(isPost ? { title } : {}), text })
+            .then((ok) => ok && setMode("view"));
+        }}
+      >
+        {isPost && <input value={title} onChange={(e) => setTitle(e.target.value)} placeholder="Title (optional)" />}
+        <textarea value={text} onChange={(e) => setText(e.target.value)} rows={3} required />
+        <div className="row">
+          <button type="submit" disabled={actions.busy || text.trim() === ""}>
+            Save
+          </button>
+          <button type="button" className="secondary" onClick={() => setMode("view")}>
+            Cancel
+          </button>
+          <span className="muted small">{EDIT_NOTE}</span>
+        </div>
+      </form>
+    );
+  }
+  return (
+    <>
+      {props.children}
+      {mode === "remove" ? (
+        <div className="panel small">
+          <p>Remove this from your repository, every version of it? If you had published it, copies may remain.</p>
+          <div className="row">
+            <button disabled={actions.busy} onClick={() => void actions.remove(item.key)}>
+              Remove
+            </button>
+            <button className="secondary" onClick={() => setMode("view")}>
+              Cancel
+            </button>
+          </div>
+        </div>
+      ) : (
+        <div className="row own">
+          {item.text !== undefined && (
+            <button
+              className="link small"
+              onClick={() => {
+                setTitle(item.title ?? "");
+                setText(item.text ?? "");
+                setMode("edit");
+              }}
+            >
+              Edit
+            </button>
+          )}
+          <button className="link small" onClick={() => setMode("remove")}>
+            Remove
+          </button>
+        </div>
       )}
     </>
   );

@@ -28,11 +28,29 @@ export interface Config {
   readonly connectionsDir: string;
   /** Your private signing key. Kept in `meDir`, and ignored by git there. */
   readonly keyFile: string;
+  /**
+   * The branch of every content repository to publish to and read from.
+   * Absent: each repository's own default branch.
+   */
+  readonly branch?: string;
+}
+
+/** A branch name that is also safe as a directory name and in a URL. */
+const BRANCH = /^[a-z0-9][a-z0-9-]{0,63}$/;
+
+/** Checks a branch name from the configuration or a script. Empty means none. */
+export function branchName(text: string): string | undefined {
+  if (text === "") return undefined;
+  if (!BRANCH.test(text)) throw new Error(`bad branch ${JSON.stringify(text)}: use lowercase letters, digits and hyphens`);
+  return text;
 }
 
 const meDir = resolvePath(root, raw.get<string>("me.dir"));
 
+const branch = branchName(raw.get<string>("branch"));
+
 export const config: Config = {
+  ...(branch === undefined ? {} : { branch }),
   meDir,
   connectionsDir: resolvePath(root, raw.get<string>("connections.dir")),
   // The key is part of your identity, so it stays with your content

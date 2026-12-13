@@ -15,10 +15,18 @@ if (!Number.isInteger(port) || port <= 0 || port > 65535) throw new Error(`bad P
 const server = http.createServer();
 const vite = await createVite({
   root: path.join(root, "app/web"),
+  // A cache for each port: servers for several users started at once would
+  // otherwise rebuild one shared cache at the same moment and break it.
+  cacheDir: path.join(root, "node_modules", ".vite", `port-${port}`),
   configFile: false,
   plugins: [react()],
   appType: "spa",
-  server: { middlewareMode: true, hmr: { server } },
+  server: {
+    middlewareMode: true,
+    hmr: { server },
+    // Without this, Vite serves every file under the repository, and me/ is there.
+    fs: { allow: ["app/web", "src", "node_modules"].map((d) => path.join(root, d)) },
+  },
   logLevel: "warn",
 });
 
@@ -37,6 +45,6 @@ server.on("request", (req, res) => {
 });
 
 server.listen(port, "127.0.0.1", () => {
-  console.log(`nntp2 app for ${config.meDir}`);
+  console.log(`nntp2 app for ${config.meDir}${config.branch === undefined ? "" : ` on branch ${config.branch}`}`);
   console.log(`open http://localhost:${port}`);
 });

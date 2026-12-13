@@ -3,12 +3,20 @@
  * run it against a temp content repository without touching configuration.
  */
 import type { IncomingMessage, ServerResponse } from "node:http";
-import { connect, ConnectError, listConnections, refreshConnections } from "../src/connections.ts";
+import {
+  connect,
+  ConnectError,
+  disconnect,
+  DisconnectError,
+  listConnections,
+  refreshConnections,
+} from "../src/connections.ts";
 import { buildFeed, type Feed, feedNames } from "../src/feed.ts";
 import { isEmoji } from "../src/item.ts";
 import { parseRef, type Ref } from "../src/ref.ts";
 import {
   createKeyFile,
+  editOwnItem,
   initRepository,
   loadKeyFile,
   ownStatus,
@@ -16,16 +24,20 @@ import {
   PublishError,
   publishState,
   react,
+  removeOwnItem,
   unreact,
   updateOwnProfile,
   writeOwnItem,
 } from "../src/store.ts";
 import { readTrees } from "../src/tree.ts";
+import type { Status } from "./types.ts";
 
 export interface Paths {
   readonly meDir: string;
   readonly keyFile: string;
   readonly connectionsDir: string;
+  /** The branch to publish to and read from. Absent: the default branch. */
+  readonly branch?: string;
 }
 
 /** An error the user caused, answered with status 400. */
@@ -54,7 +66,7 @@ export async function handleApi(req: IncomingMessage, res: ServerResponse, paths
   const route = `${req.method ?? "GET"} ${url.pathname}`;
   try {
     const body = await route_(route, req, paths);
-    send(res, 200, body);
+    send(res, 200, STATUS_ROUTES.has(route) && paths.branch !== undefined ? { ...(body as Status), branch: paths.branch } : body);
   } catch (e) {
     if (e instanceof NotFound) send(res, 404, { error: `no route ${route}` });
     else if (e instanceof BadRequest) send(res, 400, { error: e.message });
@@ -65,8 +77,11 @@ export async function handleApi(req: IncomingMessage, res: ServerResponse, paths
 
 class NotFound extends Error {}
 
+/** The routes that return a `Status`. */
+const STATUS_ROUTES = new Set(["GET /api/status", "POST /api/init", "POST /api/keygen", "POST /api/profile"]);
+
 async function route_(route: string, req: IncomingMessage, paths: Paths): Promise<unknown> {
-  const { meDir, keyFile, connectionsDir } = paths;
+  const { meDir, keyFile, connectionsDir, branch } = paths;
   switch (route) {
     case "GET /api/status":
       return ownStatus(meDir, keyFile);
@@ -77,7 +92,7 @@ async function route_(route: string, req: IncomingMessage, paths: Paths): Promis
       const status = await ownStatus(meDir, keyFile);
       if (status.stage !== "no-repo") throw new BadRequest(`cannot clone at stage ${status.stage}`);
       try {
-        return await initRepository(meDir, keyFile, location);
+        return await initRepository(meDir, keyFile, location, branch);
       } catch (e) {
         throw new BadRequest(e instanceof Error ? e.message : String(e));
       }
@@ -122,7 +137,7 @@ async function route_(route: string, req: IncomingMessage, paths: Paths): Promis
           location,
           ...(alias === undefined ? {} : { alias }),
           ...(key === undefined ? {} : { key }),
-        });
+        }, branch);
       } catch (e) {
         if (e instanceof ConnectError) throw new BadRequest(e.message);
         throw e;
@@ -130,8 +145,21 @@ async function route_(route: string, req: IncomingMessage, paths: Paths): Promis
       return listConnections(connectionsDir, await connectionLines(paths));
     }
 
+    case "POST /api/connections/remove": {
+      const key = field(await readJson(req), "key")?.trim();
+      if (!key) throw new BadRequest("give the public key of the connection to remove");
+      await readyStatus(paths);
+      try {
+        await disconnect(meDir, await loadKeyFile(keyFile), connectionsDir, key);
+      } catch (e) {
+        if (e instanceof DisconnectError) throw new BadRequest(e.message);
+        throw e;
+      }
+      return listConnections(connectionsDir, await connectionLines(paths));
+    }
+
     case "POST /api/connections/refresh":
-      return refreshConnections(connectionsDir, await connectionLines(paths));
+      return refreshConnections(connectionsDir, await connectionLines(paths), branch);
 
     case "GET /api/feed":
       return feed(paths);
@@ -173,9 +201,33 @@ async function route_(route: string, req: IncomingMessage, paths: Paths): Promis
       return feed(paths);
     }
 
+    case "POST /api/items/edit": {
+      const body = await readJson(req);
+      const ref = await ownRef(body, paths);
+      const title = field(body, "title")?.trim();
+      const text = field(body, "text");
+      if (text === undefined || text.trim() === "") throw new BadRequest("write something");
+      if (title !== undefined && /[\r\n]/.test(title)) throw new BadRequest("a title is one line");
+      try {
+        await editOwnItem(meDir, await loadKeyFile(keyFile), ref.id, {
+          ...(title === undefined ? {} : { title: title === "" ? null : title }),
+          body: new TextEncoder().encode(text),
+        });
+      } catch (e) {
+        throw new BadRequest(e instanceof Error ? e.message : String(e));
+      }
+      return feed(paths);
+    }
+
+    case "POST /api/items/remove": {
+      const ref = await ownRef(await readJson(req), paths);
+      if (!(await removeOwnItem(meDir, ref.author, ref.id))) throw new BadRequest("there is nothing there to remove");
+      return feed(paths);
+    }
+
     case "GET /api/publish":
       await readyStatus(paths);
-      return publishState(meDir, keyFile);
+      return publishState(meDir, keyFile, branch);
 
     case "POST /api/publish": {
       const body = await readJson(req);
@@ -184,7 +236,7 @@ async function route_(route: string, req: IncomingMessage, paths: Paths): Promis
       }
       await readyStatus(paths);
       try {
-        return (await publish(meDir, keyFile)).state;
+        return (await publish(meDir, keyFile, branch)).state;
       } catch (e) {
         if (e instanceof PublishError) throw new BadRequest(e.message);
         throw e;
@@ -235,6 +287,14 @@ async function readJson(req: IncomingMessage): Promise<unknown> {
   } catch {
     throw new BadRequest("request body is not JSON");
   }
+}
+
+/** The `ref` field, which must name the user's own content. Anything else is a 400. */
+async function ownRef(body: unknown, paths: Paths): Promise<Ref> {
+  const ref = refField(body);
+  const { profile } = await readyStatus(paths);
+  if (ref.author !== profile!.publicKey) throw new BadRequest("you can change only your own content");
+  return ref;
 }
 
 /** The `ref` field of a JSON object, parsed. A missing or bad one is a 400. */

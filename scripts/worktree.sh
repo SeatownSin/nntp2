@@ -25,8 +25,13 @@ dir="$(dirname "$main")/nntp2-worktrees/${branch//\//-}"
 git -C "$main" fetch --quiet origin main
 git -C "$main" worktree add --quiet -b "$branch" "$dir" origin/main
 
-printf '{\n  "me": { "dir": "%s/me" },\n  "connections": { "dir": "%s/connections" }\n}\n' \
-  "$user" "$user" > "$dir/config/local.json"
+if [ -f "$user/local.json" ]; then
+  # A user in an experiment: their settings also name the branch and the key file.
+  cp "$user/local.json" "$dir/config/local.json"
+else
+  printf '{\n  "me": { "dir": "%s/me" },\n  "connections": { "dir": "%s/connections" }\n}\n' \
+    "$user" "$user" > "$dir/config/local.json"
+fi
 
 mise=$(command -v mise || echo "$HOME/.local/bin/mise")
 "$mise" trust --quiet "$dir/mise.toml"

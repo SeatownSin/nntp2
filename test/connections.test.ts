@@ -2,7 +2,8 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";
 import { test } from "node:test";
-import { connect, dirName, listConnections, refreshConnections } from "../src/connections.ts";
+import { connect, dirName, disconnect, DisconnectError, listConnections, refreshConnections, verifyConnections } from "../src/connections.ts";
+import { writeItem } from "../src/item.ts";
 import { newIdentity } from "../src/keys.ts";
 import { type Connection, writeProfile } from "../src/profile.ts";
 import { profilePath, readOwnProfile, writeOwnProfile } from "../src/store.ts";
@@ -50,6 +51,39 @@ test("fetching picks up a connection's new content", async () => {
   assert.equal(view?.profile?.bio, "Now with a bio.");
 });
 
+/** Writes a signed item into the user's working copy and commits it. Returns its path in the tree. */
+async function commitItem(user: RemoteUser, text: string): Promise<string> {
+  const { raw, key } = await writeItem(user.identity, { body: new TextEncoder().encode(text) });
+  const rel = path.join(key.author, key.id, "1.txt");
+  fs.mkdirSync(path.join(user.work, key.author, key.id), { recursive: true });
+  fs.writeFileSync(path.join(user.work, rel), raw);
+  git(user.work, "add", "-A");
+  git(user.work, "commit", "-qm", text);
+  return rel;
+}
+
+test("fetching resets a copy to theirs when they rewrote their history", async () => {
+  const phil = await publishedUser("philLapsley");
+  const dropped = await commitItem(phil, "regretted");
+  git(phil.work, "push", "-q", "origin", "main");
+  const dir = tempDir("connections");
+  const connections = [pull(phil, { handle: "philLapsley" })];
+  await refreshConnections(dir, connections);
+  assert.ok(fs.existsSync(path.join(dir, "philLapsley", dropped)));
+
+  // phil drops the commit and force pushes a different one in its place.
+  git(phil.work, "reset", "-q", "--hard", "HEAD~1");
+  const kept = await commitItem(phil, "instead");
+  git(phil.work, "push", "-q", "--force", "origin", "main");
+  fs.writeFileSync(path.join(dir, "philLapsley", "notes.txt"), "mine");
+
+  const { connections: [view] } = await refreshConnections(dir, connections);
+  assert.deepEqual(view?.warnings, []);
+  assert.equal(fs.existsSync(path.join(dir, "philLapsley", dropped)), false, "the dropped post is gone");
+  assert.ok(fs.existsSync(path.join(dir, "philLapsley", kept)));
+  assert.equal(fs.readFileSync(path.join(dir, "philLapsley", "notes.txt"), "utf8"), "mine", "untracked files stay");
+});
+
 test("a connection that cannot be reached is reported, and the others still load", async () => {
   const phil = await publishedUser("philLapsley");
   const dir = tempDir("connections");
@@ -90,7 +124,7 @@ test("a tampered profile is treated as missing", async () => {
   assert.match(view?.warnings.join(" ") ?? "", /no valid profile/);
 });
 
-test("anything in the folder that no connection accounts for is a stray, and nothing is read from it", async () => {
+test("anything in the folder that no connection accounts for is a stray, is not read, and is deleted by a fetch", async () => {
   const brian = await publishedUser("brianKantor");
   const dir = tempDir("connections");
   git(dir, "clone", "-q", brian.url, "brian");
@@ -101,8 +135,31 @@ test("anything in the folder that no connection accounts for is a stray, and not
   assert.deepEqual(list.connections, []);
   assert.deepEqual(list.strays, ["brian", "notes.txt"]);
 
-  await refreshConnections(dir, []);
-  assert.deepEqual((await listConnections(dir, [])).strays, ["brian", "notes.txt"], "fetching leaves strays alone");
+  assert.deepEqual((await refreshConnections(dir, [])).strays, []);
+  assert.deepEqual(fs.readdirSync(dir), [".gitkeep"], "dot names are kept");
+});
+
+test("a fetch replaces something that is not a clone, and keeps a copy whose name differs only in case", async () => {
+  const phil = await publishedUser("philLapsley");
+  const dir = tempDir("connections");
+  const connection = { publicKey: phil.identity.publicKey, type: "pull", location: phil.url, handle: "philLapsley", others: [] };
+  fs.mkdirSync(path.join(dir, "philLapsley"));
+  const first = await refreshConnections(dir, [connection]);
+  assert.equal(first.connections[0]?.profile?.handle, "philLapsley");
+  fs.writeFileSync(path.join(dir, "philLapsley", "mark"), "");
+  await refreshConnections(dir, [{ ...connection, alias: "PHILLAPSLEY" }]);
+  assert.ok(fs.existsSync(path.join(dir, "philLapsley", "mark")), "the copy was not deleted");
+});
+
+test("connect replaces a stray that has the name it needs", async () => {
+  const me = await newUser("brianKantor");
+  const phil = await publishedUser("philLapsley");
+  const dir = tempDir("connections");
+  fs.mkdirSync(path.join(dir, "philLapsley"));
+  fs.writeFileSync(path.join(dir, "philLapsley", "old"), "");
+  const view = await connectTo(me, dir, phil.url);
+  assert.equal(view.profile?.handle, "philLapsley");
+  assert.equal(fs.existsSync(path.join(dir, "philLapsley", "old")), false);
 });
 
 test("two connections that would share a folder get a warning, and only the first is read", async () => {
@@ -211,8 +268,6 @@ test("connect refuses, and changes nothing, in every case it must", async (t) =>
   const otherSam = await publishedUser("sam");
   const dir = tempDir("connections");
   await connectTo(me, dir, sam.url);
-  fs.mkdirSync(path.join(dir, "stray"));
-  const strayUser = await publishedUser("stray");
   const ownUrl = tempDir("own-remote");
   git(ownUrl, "init", "-q", "--bare", "-b", "main");
   git(me.me, "add", "-A");
@@ -226,7 +281,6 @@ test("connect refuses, and changes nothing, in every case it must", async (t) =>
     ["the user's own repository", ownUrl, {}, /your own repository/],
     ["a key already connected", sam.url, { alias: "sam2" }, /already have a connection .* called sam/],
     ["a name taken by a connection", otherSam.url, {}, /another connection is already called sam.*alias/],
-    ["a name taken by a stray", strayUser.url, {}, /connections folder is already called stray.*alias/],
     ["a bad alias", phil.url, { alias: ".hidden" }, /an alias is/],
     ["a bad key", phil.url, { key: "nope" }, /a public key is/],
     ["a location that cannot be reached", path.join(tempDir("nothing"), "missing.git"), {}, /could not copy/],
@@ -250,4 +304,72 @@ test("connect needs a profile", async () => {
   const dir = tempDir("connections");
   await assert.rejects(connectTo(me, dir, phil.url), /nntp2 profile --handle/);
   assert.deepEqual(fs.readdirSync(dir), []);
+});
+
+test("disconnect by name or public key removes only that line, keeps the rest, and deletes the copy", async () => {
+  const me = await newUser("brianKantor");
+  const sam = await publishedUser("sam");
+  const phil = await publishedUser("philLapsley");
+  const dir = tempDir("connections");
+  await connectTo(me, dir, sam.url);
+  await connectTo(me, dir, phil.url);
+  const before = (await readOwnProfile(me.me, me.identity.publicKey))!;
+  await writeOwnProfile(me.me, me.identity, {
+    handle: "brianKantor",
+    connections: before.connections,
+    bio: "Hello.",
+    others: [{ key: "from-the-future", value: "x" }],
+  });
+
+  await assert.rejects(disconnect(me.me, me.identity, dir, "nobody"), DisconnectError);
+  assert.equal((await readOwnProfile(me.me, me.identity.publicKey))!.connections.length, 2, "a miss changes nothing");
+
+  const done = await disconnect(me.me, me.identity, dir, "PHILLAPSLEY");
+  assert.equal(done.connection.publicKey, phil.identity.publicKey);
+  assert.equal(done.copyRemoved, true);
+  assert.deepEqual(fs.readdirSync(dir), ["sam"]);
+  const after = (await readOwnProfile(me.me, me.identity.publicKey))!;
+  assert.deepEqual(after.connections.map((c) => c.handle), ["sam"]);
+  assert.equal(after.bio, "Hello.");
+  assert.deepEqual(after.others, [{ key: "from-the-future", value: "x" }]);
+
+  await disconnect(me.me, me.identity, dir, sam.identity.publicKey);
+  assert.deepEqual(fs.readdirSync(dir), []);
+});
+
+test("disconnect leaves a copy that a remaining connection still uses", async () => {
+  const me = await newUser("brianKantor");
+  const phil = await publishedUser("philLapsley");
+  const other = await publishedUser("philLapsley");
+  const dir = tempDir("connections");
+  await connectTo(me, dir, phil.url);
+  // A second connection whose folder would have the same name, written by hand.
+  const own = (await readOwnProfile(me.me, me.identity.publicKey))!;
+  await writeOwnProfile(me.me, me.identity, {
+    handle: "brianKantor",
+    connections: [...own.connections, pull(other, { handle: "philLapsley" })],
+  });
+  await assert.rejects(disconnect(me.me, me.identity, dir, "philLapsley"), /Give the public key/);
+  const done = await disconnect(me.me, me.identity, dir, other.identity.publicKey);
+  assert.equal(done.copyRemoved, false);
+  assert.deepEqual(fs.readdirSync(dir), ["philLapsley"]);
+});
+
+test("verify counts the items that verify and names a tampered one, and the list warns", async () => {
+  const phil = await publishedUser("philLapsley");
+  const good = await commitItem(phil, "good");
+  const bad = await commitItem(phil, "bad");
+  git(phil.work, "push", "-q", "origin", "main");
+  const dir = tempDir("connections");
+  const connections = [pull(phil, { handle: "philLapsley" })];
+  await refreshConnections(dir, connections);
+  const file = path.join(dir, "philLapsley", bad);
+  fs.writeFileSync(file, fs.readFileSync(file, "utf8").replace("bad", "mad"));
+
+  const { connections: [checked] } = await verifyConnections(dir, connections);
+  assert.equal(checked?.items, 1);
+  assert.deepEqual(checked?.problems.map((p) => p.path), [`philLapsley/${bad.split(path.sep).join("/")}`]);
+  assert.ok(good);
+  const { connections: [view] } = await listConnections(dir, connections);
+  assert.ok(view?.warnings.some((w) => /1 file in their tree fails verification/.test(w)), view?.warnings.join("; "));
 });

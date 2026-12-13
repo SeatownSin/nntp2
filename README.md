@@ -13,6 +13,7 @@ written yet.
 | Document                                 | What it covers                              |
 |------------------------------------------|---------------------------------------------|
 | This README                              | What nntp2 is, how it is arranged, how to work on it |
+| [docs/walkthrough.md](docs/walkthrough.md) | What people can do in the app, as scenarios between several users |
 | [docs/format.md](docs/format.md)         | The file format: what is in a content repository |
 | [.claude/skills/](.claude/skills/README.md) | Guidelines for changing the code, for coding agents and for people |
 | [plans/](plans/)                         | Work not done yet: stubs in `todo/`, plans in `ready/`, finished work in `done/` |
@@ -83,7 +84,10 @@ nntp2/                      this repository: code only
    nothing else. It is derived from your profile, and can be deleted and
    pulled again. Each copy is in a directory named by the connection's
    alias, else its handle, else the start of its public key. Anything else
-   in `connections/` is stray, and the tools read nothing from it.
+   in `connections/` is stray: the tools read nothing from it, `connect`
+   replaces it when it needs the name, and `pull` deletes it. Keep nothing
+   of your own there, and point `connections.dir` only at a directory
+   that holds nothing else.
 4. `me/identity.key` is your private key. It stays with your content
    repository because it is part of your identity, but it must never be
    committed: the repository is public. Its `.gitignore` lists the key file,
@@ -141,28 +145,32 @@ src/keys.ts      identities, signing and verifying (WebCrypto)
 src/signed.ts    the signed file layout shared by items and profiles
 src/item.ts      items
 src/profile.ts   profiles and connections
+src/connectionline.ts a connection line as text to copy, paste and edit
 src/ref.ts       references
 src/config.ts    configuration (command-line tool only)
 src/git.ts       git: is the key file ignored, commit, push, clone, fetch (Node only)
-src/store.ts     cloning me/, the key file, your status, your profile, new items, reactions, publishing (Node only; index.json not written)
+src/store.ts     cloning me/, the key file, your status, your profile, new items, edits, removals, reactions, publishing (Node only; index.json not written)
 src/tree.ts      reads and verifies one user's tree, or yours and your connections' (Node only)
 src/feed.ts      builds the feed from verified items: threads, placeholders, reactions, names
-src/connections.ts copies of your connections: connect, list, clone, fetch, verify (Node only)
+src/connections.ts copies of your connections: connect, disconnect, list, clone, fetch, verify (Node only)
 src/views.ts     shapes of what the tool reports, shared with app/web
-src/cli.ts       the nntp2 command                    (init, keygen, profile, connect, post, reply, react and publish only)
+src/cli.ts       the nntp2 command
 app/server.ts    the local app's server: API and front end on one port
 app/api.ts       the local app's JSON API
 app/web/         the local app's React front end
 web/             static reader: verifies items, shows threads     (not written)
 scripts/worktree.sh  makes a worktree for a branch, set up to act as a user
+scripts/sim.sh       runs the app for several users
+scripts/experiment.ts starts and resets a branch of everyone's content repository
+scripts/walkthrough.ts runs docs/walkthrough.md in Chrome, on a branch
 test/
 ```
 
-The format code (`keys`, `signed`, `item`, `profile`, `ref`) and `feed`
+The format code (`keys`, `signed`, `item`, `profile`, `connectionline`, `ref`) and `feed`
 run in Node and in a browser.
 
-Commands. Run them with `node src/cli.ts <command>`. Only `init`, `keygen`,
-`profile`, `connect`, `post`, `reply`, `react` and `publish` are written.
+Commands. Run them with `node src/cli.ts <command>`. All of them are
+written.
 
 ```
 nntp2 keygen                                  create an identity
@@ -171,13 +179,13 @@ nntp2 init <git-url>                          clone your content repository into
 nntp2 connect <location> [--alias <a>] [--key <public key>]
                                               add a pull connection and copy their repository
 nntp2 disconnect <name>                       remove a connection and its copy
-nntp2 pull                                    fetch new content from every connection
+nntp2 pull                                    fetch every connection, resetting each copy to theirs
 nntp2 post [--title <t>] [-m <text>]          prints <public key>/<contentid>/1
-nntp2 edit <contentid> -m "Fixed post"        publishes the next version
-nntp2 remove <contentid>[/<version>]          deletes content, or one version
+nntp2 edit <content> [--title <t>] [-m <text>]  signs the next version
+nntp2 remove <content>[/<version>]            deletes content, or one version
 nntp2 reply <ref> [-m <text>]                 respond to an item
 nntp2 react [--remove] <ref> <emoji>          add a reaction, or take yours back
-nntp2 verify                                  check every file in every tree
+nntp2 verify                                  check every file in your tree and every copy
 nntp2 publish [--yes]                         verify, commit and push me/
 ```
 
@@ -201,7 +209,8 @@ nntp2 publish [--yes]                         verify, commit and push me/
    problem. It commits `<public key>/` and `.gitignore`, and nothing else in
    `me/`, then pushes to `origin`. The commit is by your handle, with the
    address `<public key>@nntp2.invalid`, so your own git name and email are
-   never published. It shows the files and a warning that publishing is
+   never published. It shows each file, what it is and whether it is new,
+   changed or removed, and a warning that publishing is
    permanent, and asks before it does anything; `--yes` skips the question.
    A push that fails leaves the commit, and the next `publish` pushes it. It
    never pulls, merges or forces. It does not write `index.json` yet.
@@ -211,7 +220,7 @@ nntp2 publish [--yes]                         verify, commit and push me/
    you gave one. It refuses a repository with no profile or with more than
    one, your own repository, a public key you already have a connection
    to, a `--key` that does not match, and a name that another connection
-   or a stray already uses: pass `--alias` then. It prints the public key
+   already uses: pass `--alias` then. It prints the public key
    for you to check against the one they gave you. It does not publish.
 6. `post` signs a new `text/markdown` item with the text after `-m`, or
    with standard input when there is no `-m`, and an optional title. It
@@ -227,6 +236,26 @@ nntp2 publish [--yes]                         verify, commit and push me/
    `react --remove` deletes every reaction of yours with that emoji on that
    content, from your own tree, and says that copies may remain. Neither
    publishes.
+9. `edit` signs the next version of your own content. `<content>` is a
+   content id, or a reference with your public key. It keeps the earlier
+   versions, the `type` and every `ref`, and the title unless you give
+   `--title`; `--title ""` removes it. The text comes from `-m` or standard
+   input. A reaction cannot be edited. It says that anyone who fetched an
+   earlier version may keep it.
+10. `remove` deletes every version of your own content, or only the one
+    version given, from your tree, and says that copies may remain.
+11. `disconnect` takes a connection's line out of your profile and deletes
+    its copy. `<name>` is its public key or the name of its copy. It says
+    that the line was public while it was there.
+12. `pull` does what "Fetch all" does: it copies each connection that has
+    no copy and fetches the rest, then lists them with their warnings. Each
+    copy is reset to what the connection publishes now, so a connection
+    who rewrote their history is shown as they are now. It deletes anything
+    in `connections/` that is not a copy of a connection. A connection it cannot reach is a warning,
+    and `pull` still succeeds.
+13. `verify` checks every file in your tree and in each connection's copy,
+    without fetching, and lists each one that fails and why. It exits 1 if
+    any file fails or anything would stop a publish.
 
 ### The local app
 
@@ -260,8 +289,12 @@ is not done yet:
 3. **No profile.** The app shows your public key and asks for a handle and an
    optional bio, then signs and writes the profile.
 4. **Ready.** The app shows your profile, the feed and your connections,
-   and a bar that says whether everything is published. "Publish" shows
-   the files and the warning, and publishes only when you confirm.
+   and a bar that lists what is not published: each file, what it is, and
+   whether it is new, changed or removed. Under your name is
+   the `connection` line for you, exactly as it will stand in the profile of
+   someone who adds you, and a button that copies it. They paste it into
+   "Add connection". It works once your profile is published. "Publish" shows
+   the warning, and publishes only when you confirm.
 
 The feed:
 
@@ -282,28 +315,38 @@ The feed:
    same code as `nntp2 reply` and `nntp2 react`, and the publish bar then
    shows there is something to publish. Taking a reaction back says that
    copies may remain.
-5. Each item shows the author's name by the rules under "Trust", or the
+5. Your own posts and replies have "Edit", which opens the text, and for a
+   post the title, in place, and "Remove", which asks first and removes
+   every version. They run the same code as `nntp2 edit` and
+   `nntp2 remove`. A removed post's replies stay, under a placeholder.
+6. Each item shows the author's name by the rules under "Trust", or the
    start of their public key when you have no name for them. Markdown is
-   shown as plain text, with its line breaks.
-6. The server reads the trees from disk for every request, with no cache.
+   rendered, with its line breaks kept. HTML in it is shown as text. An image
+   is a link and is not loaded, because loading it would tell the site it is
+   on who is reading. Only web and mail addresses become links.
+7. The server reads the trees from disk for every request, with no cache.
    The feed reads them again after "Fetch all".
 
 Pulling from your connections:
 
-1. "Add connection" takes a location, and optionally an alias and their
-   public key, and runs the same code as `nntp2 connect`. It then shows
+1. "Add connection" takes the `connection` line they sent you. It also has
+   boxes for the location, the alias and their public key. Changing the
+   line changes the boxes, and changing a box changes the line. The alias
+   and the key are optional. It runs the same code as `nntp2 connect`. It then shows
    the new connection's public key in full, to check against the one they
    gave you, and says the connection is public once published.
 2. For each connection in your profile, "Fetch all" copies their
-   repository into `connections/` if there is no copy, and fetches it if
-   there is.
+   repository into `connections/` if there is no copy, and fetches it and
+   resets it to theirs if there is, as `nntp2 pull` does.
 3. For each connection the app shows their verified profile, when the copy
    was last fetched, and a warning if the profile is missing, fails
    verification, or is signed by a different public key than your
-   connection names.
-4. Anything else in `connections/` is listed by name under "Not in your
-   profile". The app reads nothing from it.
-5. A connection whose repository cannot be reached keeps showing the last
+   connection names, or if any file in their tree fails verification.
+4. "Disconnect" asks first, then runs the same code as `nntp2 disconnect`.
+   It says the line was public while it was there.
+5. Anything else in `connections/` is listed by name under "Not in your
+   profile". The app reads nothing from it, and "Fetch all" deletes it.
+6. A connection whose repository cannot be reached keeps showing the last
    copy, with the time it was fetched. See "The reader".
 
 Rules for the app:
@@ -385,11 +428,66 @@ NNTP2_CONNECTIONS_DIR=../nntp2-sim/brianKantor/connections \
   node src/cli.ts profile
 ```
 
+`npm run sim` runs the local app for you and for every simulated user at
+once, each on its own port, with each line of output marked with whose
+server it came from. It opens each page in your browser once its server
+answers; `--no-open` skips that. Ctrl-C stops them all.
+
+```
+npm run sim                          you on 4000, then each user in nntp2-sim/ in name order
+npm run sim -- philLapsley me        only those named; "me" is you
+PORT=4100 npm run sim                start at 4100, such as in a worktree
+npm run sim -- --no-open             start the servers without opening pages
+```
+
+A simulated user's port is set by their place in `nntp2-sim/`, so it is the
+same whether or not the others are running. Started with no names, it skips
+a simulated user whose public key it is already running, such as a copy of
+your own identity; name the user to run them anyway. It refuses to start if
+any of its ports is in use. The script finds `nntp2-sim/`
+beside the main checkout, so it works the same from a worktree.
+
 1. Each simulated user is a separate identity with a separate content
    repository, so the tool cannot tell them from real users.
 2. When you connect to a simulated user, your own `connections/` holds a
    read-only copy of them, as for any connection. Do not write in it. Act
    as a simulated user only through their own `me/`.
+
+### Experiments on a branch
+
+To try something with everyone's real identity and real GitHub repository,
+and then throw it away, work on a branch of the content repositories:
+
+```
+npm run sim -- --branch try-1            everyone's app, on the branch try-1
+npm run experiment -- reset try-1        delete the branch and the checkouts
+npm run experiment -- list               the experiments on this machine
+npm run walkthrough                      run docs/walkthrough.md in Chrome on a branch, then reset
+```
+
+1. Each person gets a checkout of their own in
+   `../nntp2-experiments/<branch>/<user>/`, starting from what they have
+   published. `me/`, `nntp2-sim/` and the default branch are not touched.
+   The key file is used where it is and never copied.
+2. "Publish" pushes to that branch. A connection is read from that branch if
+   their repository has it, and from the default branch if not. The app shows
+   the branch beside your public key.
+3. Running `sim` again with the same branch carries on where it was.
+   `reset` deletes the branch from each GitHub repository and the checkouts,
+   with anything in them that is not published. Stop the app first.
+4. Everyone must have published once without a branch. The first branch pushed
+   to an empty GitHub repository becomes its default branch, so an experiment
+   refuses to start there.
+5. An experiment is public while it is there, and publishing is still
+   permanent: after a reset, GitHub and anyone who fetched may keep copies.
+   Use content you do not mind being seen.
+6. To try code from another branch on an experiment, pass a user of the
+   experiment to the worktree script, as in
+   `scripts/worktree.sh connect ../nntp2-experiments/try-1/philLapsley`.
+7. `walkthrough` needs everyone to start with no posts and no connections. A
+   run that fails keeps the branch to look at, as `--keep` does.
+
+`npm test` uses temporary repositories and never the network.
 
 ### Configuration
 
@@ -404,6 +502,7 @@ repository. A leading `~` means your home directory.
 | `me.dir`           | `me`           | `NNTP2_ME_DIR`       |
 | `connections.dir`  | `connections`  | `NNTP2_CONNECTIONS_DIR` |
 | `identity.keyFile` | `identity.key` | `NNTP2_KEY_FILE`     |
+| `branch`           | none: each repository's default branch | `NNTP2_BRANCH` |
 
 To change a setting on your machine, create `config/local.json` with just the
 values that differ. Git ignores it.

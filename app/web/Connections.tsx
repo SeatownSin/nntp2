@@ -1,18 +1,24 @@
 import { useEffect, useState } from "react";
+import { lineField, lineProblem, setLineField } from "../../src/connectionline.ts";
 import type { Connections, ConnectionView } from "../types.ts";
 import { api } from "./api.ts";
 import { PublicKey, when } from "./common.tsx";
 import { useAction } from "./useAction.ts";
 
+/** Shown after a disconnect. Matches `DISCONNECTED` in src/connections.ts. */
+const DISCONNECTED =
+  "Your profile listed this connection publicly while the line was there, and copies of that profile may remain.";
+
 /**
  * Your connections, the form that adds one, and the strays. `onProfileChange`
- * is called after a connection is added, since that signs a new profile.
+ * is called after a connection is added or removed, since that signs a new profile.
  * `onFetched` is called after "Fetch all", since the copies have changed.
  */
 export function ConnectionsList(props: { onProfileChange: () => void; onFetched: () => void }) {
   const { onProfileChange, onFetched } = props;
   const [list, setList] = useState<Connections>();
   const [added, setAdded] = useState<ConnectionView>();
+  const [notice, setNotice] = useState<string>();
   const { busy, error, run } = useAction();
   useEffect(() => {
     void run(api.connections).then((c) => c && setList(c));
@@ -21,6 +27,14 @@ export function ConnectionsList(props: { onProfileChange: () => void; onFetched:
     run(api.refresh).then((c) => {
       if (!c) return;
       setList(c);
+      onFetched();
+    });
+  const remove = (view: ConnectionView) =>
+    run(() => api.disconnect(view.connection.publicKey)).then((c) => {
+      if (!c) return;
+      setList(c);
+      setNotice(`Removed ${view.dir} from your profile. ${DISCONNECTED} Nothing is published until you press "Publish".`);
+      onProfileChange();
       onFetched();
     });
 
@@ -33,6 +47,7 @@ export function ConnectionsList(props: { onProfileChange: () => void; onFetched:
         </button>
       </div>
       {error && <p className="error">{error}</p>}
+      {notice && <p className="notice small">{notice}</p>}
       <AddConnection
         busy={busy}
         onAdd={(request) =>
@@ -51,7 +66,7 @@ export function ConnectionsList(props: { onProfileChange: () => void; onFetched:
       ) : (
         <ul className="connections">
           {list.connections.map((c) => (
-            <ConnectionRow key={c.connection.publicKey} c={c} />
+            <ConnectionRow key={c.connection.publicKey} c={c} busy={busy} onRemove={() => void remove(c)} />
           ))}
         </ul>
       )}
@@ -60,7 +75,7 @@ export function ConnectionsList(props: { onProfileChange: () => void; onFetched:
           <h3>Not in your profile</h3>
           <p className="muted small">
             These are in your connections folder, but no connection in your profile accounts for them. Nothing is read
-            from them.
+            from them, and "Fetch all" deletes them.
           </p>
           <ul className="strays">
             {list.strays.map((s) => (
@@ -81,52 +96,60 @@ interface Request {
   key?: string;
 }
 
+/**
+ * The form that adds a connection. The connection line is the only state:
+ * the other boxes show its fields and write back into it, so the line and
+ * the boxes always agree.
+ */
 function AddConnection(props: { busy: boolean; onAdd: (r: Request) => Promise<boolean> }) {
-  const [location, setLocation] = useState("");
-  const [alias, setAlias] = useState("");
-  const [key, setKey] = useState("");
+  const [line, setLine] = useState("");
+  const problem = lineProblem(line);
+  const field = (name: string) => ({
+    value: lineField(line, name),
+    onChange: (e: React.ChangeEvent<HTMLInputElement>) => setLine(setLineField(line, name, e.target.value)),
+  });
   return (
     <form
       className="add-connection"
       onSubmit={(e) => {
         e.preventDefault();
+        const alias = lineField(line, "alias");
+        const key = lineField(line, "key");
         void props
-          .onAdd({
-            location: location.trim(),
-            ...(alias.trim() ? { alias: alias.trim() } : {}),
-            ...(key.trim() ? { key: key.trim() } : {}),
-          })
-          .then((ok) => {
-            if (ok) {
-              setLocation("");
-              setAlias("");
-              setKey("");
-            }
-          });
+          .onAdd({ location: lineField(line, "location"), ...(alias ? { alias } : {}), ...(key ? { key } : {}) })
+          .then((ok) => ok && setLine(""));
       }}
     >
       <h3>Add connection</h3>
       <label>
-        Location
-        <input
-          value={location}
-          onChange={(e) => setLocation(e.target.value)}
-          placeholder="https://github.com/<them>/<handle>-nntp2.git"
-          required
+        Connection
+        <textarea
+          className="line"
+          value={line}
+          onChange={(e) => setLine(e.target.value)}
+          rows={3}
+          spellCheck={false}
+          placeholder="connection: key=<public key> type=pull location=<git URL>"
         />
+      </label>
+      <p className="muted small">Paste the line they sent you, or fill in the boxes below. Each changes the other.</p>
+      {problem && <p className="warning small">{problem}</p>}
+      <label>
+        Location
+        <input {...field("location")} placeholder="https://github.com/<them>/<handle>-nntp2.git" required />
       </label>
       <div className="choices">
         <label>
           Alias <span className="muted small">(optional)</span>
-          <input value={alias} onChange={(e) => setAlias(e.target.value)} placeholder="what you call them" />
+          <input {...field("alias")} placeholder="what you call them" />
         </label>
         <label>
           Their public key <span className="muted small">(optional)</span>
-          <input value={key} onChange={(e) => setKey(e.target.value)} placeholder="checked against their profile" />
+          <input {...field("key")} placeholder="checked against their profile" />
         </label>
       </div>
       <div className="row">
-        <button type="submit" disabled={props.busy}>
+        <button type="submit" disabled={props.busy || problem !== undefined}>
           {props.busy ? "Working…" : "Add connection"}
         </button>
       </div>
@@ -155,8 +178,9 @@ function Added({ view, onClose }: { view: ConnectionView; onClose: () => void })
   );
 }
 
-function ConnectionRow({ c }: { c: ConnectionView }) {
+function ConnectionRow({ c, busy, onRemove }: { c: ConnectionView; busy: boolean; onRemove: () => void }) {
   const { connection, profile } = c;
+  const [asking, setAsking] = useState(false);
   const handle = profile?.handle ?? connection.handle;
   return (
     <li>
@@ -179,6 +203,25 @@ function ConnectionRow({ c }: { c: ConnectionView }) {
           {w}
         </p>
       ))}
+      {asking ? (
+        <div className="panel small">
+          <p>
+            Remove this connection from your profile and delete its copy? {DISCONNECTED}
+          </p>
+          <div className="row">
+            <button disabled={busy} onClick={onRemove}>
+              Disconnect
+            </button>
+            <button className="secondary" onClick={() => setAsking(false)}>
+              Cancel
+            </button>
+          </div>
+        </div>
+      ) : (
+        <button className="link small" onClick={() => setAsking(true)}>
+          Disconnect
+        </button>
+      )}
     </li>
   );
 }

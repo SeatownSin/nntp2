@@ -7,9 +7,12 @@ import fs from "node:fs/promises";
 import path from "node:path";
 import {
   changes,
+  checkoutBranch,
   clone,
   commit,
   committedTopLevel,
+  currentBranch,
+  hasCommits,
   isIgnored,
   isRepository,
   isTracked,
@@ -23,7 +26,7 @@ import { type Connection, HANDLE, type NewProfile, type Profile, readProfile, wr
 import { ID, type Ref } from "./ref.ts";
 import { now } from "./signed.ts";
 import { readTree } from "./tree.ts";
-import type { PublishState, Status } from "./views.ts";
+import type { Change, PublishState, Status } from "./views.ts";
 
 export type { PublishState, Stage, Status } from "./views.ts";
 
@@ -77,14 +80,25 @@ export async function ignoreKeyFile(meDir: string, keyFile: string): Promise<voi
  * or overwrites it. Refuses a repository that is not a content repository,
  * such as this code repository pasted by mistake. A failed clone leaves
  * nothing behind that it made.
+ *
+ * With `branch`, a new clone is put on that branch, made from the default
+ * branch if `url` does not have it. Refuses a repository with nothing
+ * published: the first branch pushed to an empty GitHub repository becomes
+ * its default branch, which everyone reads and GitHub will not delete.
  */
-export async function initRepository(meDir: string, keyFile: string, url: string): Promise<Status> {
+export async function initRepository(meDir: string, keyFile: string, url: string, branch?: string): Promise<Status> {
   const made = await claimDir(meDir, url);
   if (made === "cloned already") {
     checkContentRepository(meDir, url);
   } else {
     try {
       await clone(url, meDir);
+      if (branch !== undefined) {
+        if (!hasCommits(meDir)) {
+          throw new Error(`${url} has nothing published yet. Publish it without a branch first, then start ${branch}.`);
+        }
+        await checkoutBranch(meDir, branch);
+      }
       checkContentRepository(meDir, url);
     } catch (e) {
       if (made === "created") await fs.rm(meDir, { recursive: true, force: true });
@@ -207,8 +221,9 @@ export async function writeOwnProfile(meDir: string, identity: Identity, profile
  * person to look at it, not a fresh start.
  */
 export async function ownStatus(meDir: string, keyFile: string): Promise<Status> {
-  const base = { meDir, keyFile };
-  if (!(await exists(meDir)) || !isRepository(meDir)) return { stage: "no-repo", ...base };
+  if (!(await exists(meDir)) || !isRepository(meDir)) return { stage: "no-repo", meDir, keyFile };
+  const location = remoteUrl(meDir);
+  const base = { meDir, keyFile, ...(location === undefined ? {} : { location }) };
   if (!(await exists(keyFile))) return { stage: "no-key", ...base };
   const { publicKey } = await loadKeyFile(keyFile);
   const profile = await readOwnProfile(meDir, publicKey);
@@ -260,6 +275,26 @@ export async function addOwnConnection(meDir: string, identity: Identity, connec
 }
 
 /**
+ * Takes the `connection` line for `publicKey` out of the user's profile,
+ * keeping everything else in it, and signs it with a new `updated` time.
+ * Throws if there is no profile or no such line. Returns the new profile.
+ */
+export async function removeOwnConnection(meDir: string, identity: Identity, publicKey: string): Promise<Profile> {
+  const current = await readOwnProfile(meDir, identity.publicKey);
+  if (current === undefined) throw new Error(`you have no profile yet. Run "nntp2 profile --handle <h>" first.`);
+  if (!current.connections.some((c) => c.publicKey === publicKey)) {
+    throw new Error(`you have no connection to ${publicKey}`);
+  }
+  await writeOwnProfile(meDir, identity, {
+    ...(current.handle === undefined ? {} : { handle: current.handle }),
+    connections: current.connections.filter((c) => c.publicKey !== publicKey),
+    bio: current.bio,
+    others: current.others,
+  });
+  return (await readOwnProfile(meDir, identity.publicKey))!;
+}
+
+/**
  * Signs a new item and writes it into the user's tree, at its key with
  * `.txt` added. Never writes over a file that is already there. Throws if
  * the user has no profile, so that readers have a name to show.
@@ -280,10 +315,63 @@ export async function writeOwnItem(meDir: string, identity: Identity, item: NewI
  * Deletes one piece of content, every version of it, from the user's own
  * tree. Deletes nothing outside `<meDir>/<public key>/<id>/`. Copies other
  * people fetched, and the repository's git history, are not touched.
+ * Returns whether there was anything to delete.
  */
-export async function removeOwnItem(meDir: string, publicKey: string, id: string): Promise<void> {
+export async function removeOwnItem(meDir: string, publicKey: string, id: string): Promise<boolean> {
   if (!ID.test(id)) throw new Error(`bad content id ${JSON.stringify(id)}`);
-  await fs.rm(path.join(meDir, publicKey, id), { recursive: true, force: true });
+  const dir = path.join(meDir, publicKey, id);
+  if (!(await exists(dir))) return false;
+  await fs.rm(dir, { recursive: true, force: true });
+  return true;
+}
+
+/**
+ * Deletes one version of one piece of content from the user's own tree, and
+ * the content id's directory when no file is left in it. Returns whether the
+ * version was there.
+ */
+export async function removeOwnVersion(meDir: string, publicKey: string, id: string, version: number): Promise<boolean> {
+  if (!ID.test(id)) throw new Error(`bad content id ${JSON.stringify(id)}`);
+  if (!Number.isSafeInteger(version) || version < 1) throw new Error(`bad version ${version}`);
+  const dir = path.join(meDir, publicKey, id);
+  const file = path.join(dir, `${version}.txt`);
+  if (!(await exists(file))) return false;
+  await fs.rm(file);
+  if ((await fs.readdir(dir)).length === 0) await fs.rmdir(dir);
+  return true;
+}
+
+export interface ItemChange {
+  /** The new title. Omit to keep the title; `null` removes it. */
+  readonly title?: string | null;
+  readonly body: Uint8Array<ArrayBuffer>;
+}
+
+/**
+ * Signs the next version of one piece of the user's own content, keeping its
+ * `type` and every `ref`, and keeping earlier versions. Throws if the user
+ * has no content with that id, or if it is a reaction.
+ */
+export async function editOwnItem(meDir: string, identity: Identity, id: string, change: ItemChange): Promise<ItemKey> {
+  if (!ID.test(id)) throw new Error(`bad content id ${JSON.stringify(id)}`);
+  const versions = (await readTree(meDir, identity.publicKey)).items.filter((item) => item.key.id === id);
+  if (versions.length === 0) throw new Error(`you have no content ${id}`);
+  const latest = versions.reduce((a, b) => (b.key.version > a.key.version ? b : a));
+  if (isReaction(latest)) throw new Error("a reaction cannot be edited. Remove it and react again.");
+  const title = change.title === undefined ? latest.title : (change.title ?? undefined);
+  return writeOwnItem(meDir, identity, {
+    id,
+    version: latest.key.version + 1,
+    type: latest.type,
+    refs: latest.refs,
+    ...(title === undefined ? {} : { title }),
+    body: change.body,
+  });
+}
+
+/** What to say after an edit. See "Published is permanent" in the content skill. */
+export function edited(version: number): string {
+  return `Signed and saved as version ${version}. Earlier versions stay in your repository, and anyone who fetched them may keep them.`;
 }
 
 /** The user's reactions with `emoji` to the content `ref` names, whichever version. */
@@ -338,7 +426,7 @@ function publishPaths(publicKey: string): string[] {
  * only from disk: the count of unpushed commits is as of the last push or
  * fetch.
  */
-export async function publishState(meDir: string, keyFile: string): Promise<PublishState> {
+export async function publishState(meDir: string, keyFile: string, branch?: string): Promise<PublishState> {
   const { publicKey } = await loadKeyFile(keyFile);
   const problems: string[] = [];
   try {
@@ -346,12 +434,35 @@ export async function publishState(meDir: string, keyFile: string): Promise<Publ
   } catch (e) {
     problems.push(e instanceof Error ? e.message : String(e));
   }
+  const on = currentBranch(meDir);
+  if (branch !== undefined && on !== branch) {
+    problems.push(`${meDir} is on ${on ?? "no branch"}, but the branch setting is ${branch}. Use a checkout made for that branch.`);
+  }
   const tree = await readTree(meDir, publicKey);
   for (const p of tree.problems) problems.push(`${p.path}: ${p.reason}`);
   if (tree.profile === undefined && !tree.problems.some((p) => p.path === `${publicKey}/profile.txt`)) {
     problems.push(`you have no profile yet. Make one with "nntp2 profile --handle <h>".`);
   }
-  return { changes: changes(meDir, publishPaths(publicKey)), unpushed: unpushed(meDir), problems };
+  const items = new Map(tree.items.map((i) => [`${i.key.author}/${i.key.id}/${i.key.version}.txt`, i]));
+  return {
+    changes: changes(meDir, publishPaths(publicKey)).map((c): Change => ({ ...c, what: describe(c.path, items) })),
+    unpushed: unpushed(meDir),
+    problems,
+  };
+}
+
+/** What a file in the user's content repository is, in a few words. */
+function describe(file: string, items: ReadonlyMap<string, Item>): string {
+  if (file === ".gitignore") return "keeps your private key out of git";
+  if (file.endsWith("/profile.txt")) return "your profile";
+  const item = items.get(file);
+  // Removed, or it fails verification and is listed as a problem.
+  if (item === undefined) return "a post, reply or reaction";
+  if (isReaction(item)) return `your reaction ${reactionEmoji(item)}`;
+  const text = (item.title ?? new TextDecoder().decode(item.body)).trim().replace(/\s+/g, " ");
+  const start = [...text];
+  const what = `your ${item.refs.length > 0 ? "reply" : "post"} "${start.length > 60 ? start.slice(0, 60).join("") + "…" : text}"`;
+  return item.key.version > 1 ? `an edit of ${what}` : what;
 }
 
 /** A publish that was refused or failed part way. The message says what to do. */
@@ -371,15 +482,15 @@ export interface Published {
  * failed push leaves the commit, and the next publish pushes it. Never
  * pulls, merges or forces.
  */
-export async function publish(meDir: string, keyFile: string): Promise<Published> {
-  const before = await publishState(meDir, keyFile);
+export async function publish(meDir: string, keyFile: string, branch?: string): Promise<Published> {
+  const before = await publishState(meDir, keyFile, branch);
   if (before.problems.length > 0) {
     throw new PublishError(`nothing was published:\n  ${before.problems.join("\n  ")}`);
   }
   const { publicKey } = await loadKeyFile(keyFile);
   if (before.changes.length > 0) {
     const profile = await readOwnProfile(meDir, publicKey);
-    commit(meDir, before.changes, `Publish ${now()}`, {
+    commit(meDir, before.changes.map((c) => c.path), `Publish ${now()}`, {
       name: profile?.handle ?? publicKey.slice(0, 16),
       email: `${publicKey}@nntp2.invalid`,
     });
@@ -396,7 +507,7 @@ export async function publish(meDir: string, keyFile: string): Promise<Published
     }
     pushed = true;
   }
-  return { committed: before.changes, pushed, state: await publishState(meDir, keyFile) };
+  return { committed: before.changes.map((c) => c.path), pushed, state: await publishState(meDir, keyFile, branch) };
 }
 
 async function exists(file: string): Promise<boolean> {

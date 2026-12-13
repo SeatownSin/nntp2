@@ -8,11 +8,15 @@ import type { Connection, Profile } from "./profile.ts";
 export type Stage = "no-repo" | "no-key" | "no-profile" | "ready";
 
 export interface Status {
+  /** The branch published to and read from, when the configuration names one. */
+  readonly branch?: string;
   readonly stage: Stage;
   readonly meDir: string;
   readonly keyFile: string;
   readonly publicKey?: string;
   readonly profile?: Profile;
+  /** Where the content repository publishes: its `origin` URL, if it has one. */
+  readonly location?: string;
 }
 
 export interface ConnectionView {
@@ -33,15 +37,24 @@ export interface Connections {
   readonly connections: readonly ConnectionView[];
   /**
    * Names in the connections directory that no connection in your profile
-   * accounts for. Nothing is read from them.
+   * accounts for. Nothing is read from them, and the next fetch deletes them.
    */
   readonly strays: readonly string[];
 }
 
+/** One file that differs from what is committed. */
+export interface Change {
+  /** Relative to the content repository. */
+  readonly path: string;
+  readonly kind: "new" | "changed" | "removed";
+  /** What the file is, in words, such as `your profile`. */
+  readonly what: string;
+}
+
 /** What is saved in your content repository and not published yet. */
 export interface PublishState {
-  /** Paths, relative to the content repository, changed and not committed. */
-  readonly changes: readonly string[];
+  /** Files that differ from what is committed. */
+  readonly changes: readonly Change[];
   /** Commits not pushed yet. */
   readonly unpushed: number;
   /** What would stop a publish. A publish needs this to be empty. */

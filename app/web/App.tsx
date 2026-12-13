@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
+import { formatConnectionLine } from "../../src/connectionline.ts";
 import type { Status } from "../types.ts";
 import { api } from "./api.ts";
 import { PublicKey, when } from "./common.tsx";
@@ -18,6 +19,11 @@ export function App() {
       <header>
         <h1>nntp2</h1>
         {status?.publicKey && <PublicKey id={status.publicKey} />}
+        {status?.branch && (
+          <span className="branch small" title="Publishes to this branch, and reads it from everyone who has it">
+            branch {status.branch}
+          </span>
+        )}
       </header>
       {error && <p className="error">{error}</p>}
       {status === undefined ? (
@@ -209,6 +215,7 @@ function Ready({ status, onChange }: { status: Status; onChange: (s: Status) => 
             Edit
           </button>
         </div>
+        <AddMe location={status.location} publicKey={profile.publicKey} handle={profile.handle} />
         {profile.bio && <p>{profile.bio}</p>}
         <p className="muted small">
           Profile signed {when(profile.updated)} · {status.meDir}
@@ -220,6 +227,52 @@ function Ready({ status, onChange }: { status: Status; onChange: (s: Status) => 
         onFetched={() => setFetched((n) => n + 1)}
       />
     </>
+  );
+}
+
+/**
+ * The `connection` line for you, as it will stand in the profile of someone
+ * who adds you, with a button that copies it.
+ */
+function AddMe(props: { location: string | undefined; publicKey: string; handle: string | undefined }) {
+  const { location, publicKey, handle } = props;
+  const [copied, setCopied] = useState(false);
+  if (location === undefined) {
+    return (
+      <p className="muted small">
+        Your content repository has no <code>origin</code>, so no one can add you as a connection yet.
+      </p>
+    );
+  }
+  const line = formatConnectionLine({
+    publicKey,
+    type: "pull",
+    location,
+    ...(handle === undefined ? {} : { handle }),
+    others: [],
+  });
+  return (
+    <div className="add-me small">
+      <div className="row">
+        <span>Add me as a connection:</span>
+        <button
+          className="secondary small"
+          onClick={() =>
+            void navigator.clipboard.writeText(line).then(() => {
+              setCopied(true);
+              setTimeout(() => setCopied(false), 2000);
+            })
+          }
+        >
+          {copied ? "Copied" : "Copy"}
+        </button>
+      </div>
+      <pre>{line}</pre>
+      <p className="muted">
+        Send this to someone who wants to read you. They paste it into "Add connection" in their app. It works once your
+        profile is published.
+      </p>
+    </div>
   );
 }
 

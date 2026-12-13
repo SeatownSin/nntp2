@@ -1,7 +1,8 @@
 /**
  * Your connections, as local copies of their repositories in the connections
- * directory. This reads the copies and fetches them, and never writes in
- * them any other way. Every problem with one connection becomes a warning on
+ * directory. The directory is a cache of your profile's connections: anything
+ * else in it is deleted. This reads the copies and fetches them, and never
+ * writes in them any other way. Every problem with one connection becomes a warning on
  * that connection, so one bad repository never stops the rest from showing.
  */
 import fs from "node:fs/promises";
@@ -9,7 +10,8 @@ import path from "node:path";
 import { clone, isRepository, remoteUrl, update } from "./git.ts";
 import { type Identity, PUBLIC_KEY } from "./keys.ts";
 import { type Connection, dirName, HANDLE, type Profile, readProfile } from "./profile.ts";
-import { addOwnConnection, profilePath, readOwnProfile } from "./store.ts";
+import { addOwnConnection, profilePath, readOwnProfile, removeOwnConnection } from "./store.ts";
+import { type Problem, readTree } from "./tree.ts";
 import type { ConnectionView, Connections } from "./views.ts";
 
 export type { ConnectionView, Connections };
@@ -41,10 +43,21 @@ export async function listConnections(dir: string, connections: readonly Connect
 /**
  * Copies each connection that has no copy yet and fetches every other one,
  * then lists them. A connection that cannot be reached keeps its last copy
- * and gets a warning. Strays are left alone.
+ * and gets a warning. Deletes every stray. With `branch`, reads that branch
+ * of each repository that has it.
  */
-export async function refreshConnections(dir: string, connections: readonly Connection[]): Promise<Connections> {
+export async function refreshConnections(
+  dir: string,
+  connections: readonly Connection[],
+  branch?: string,
+): Promise<Connections> {
   await fs.mkdir(dir, { recursive: true });
+  // Without case, because on some disks `Phil` and `phil` are one folder.
+  const names = new Set(connections.map((c) => dirName(c).toLowerCase()));
+  for (const stray of (await entries(dir)).filter((e) => !names.has(e.toLowerCase()))) {
+    // One that cannot be deleted is still listed as a stray.
+    await fs.rm(path.join(dir, stray), { recursive: true, force: true }).catch(() => undefined);
+  }
   const problems = new Map<string, string>();
   const seen = new Set<string>();
   await Promise.all(
@@ -54,8 +67,11 @@ export async function refreshConnections(dir: string, connections: readonly Conn
       seen.add(name);
       const copy = path.join(dir, name);
       try {
-        if (await exists(copy)) await update(copy);
-        else await clone(c.location, copy);
+        if (isRepository(copy)) await update(copy, branch);
+        else {
+          await fs.rm(copy, { recursive: true, force: true });
+          await clone(c.location, copy, branch);
+        }
       } catch (e) {
         problems.set(c.publicKey, `could not fetch: ${e instanceof Error ? e.message : String(e)}`);
       }
@@ -88,13 +104,14 @@ export interface ConnectRequest {
  * profile in it, adds a `connection` line for that public key to the user's
  * profile, and gives the copy its name. The copy is made under a dot name,
  * which is never listed as a stray, and renamed only after the profile is
- * written. On any failure the copy is deleted and the profile is unchanged.
+ * written, replacing any stray of that name. On any failure the copy is deleted and the profile is unchanged.
  */
 export async function connect(
   meDir: string,
   identity: Identity,
   dir: string,
   request: ConnectRequest,
+  branch?: string,
 ): Promise<ConnectionView> {
   const { location, alias, key } = request;
   if (location === "" || /\s/.test(location)) throw new ConnectError("a location is a git URL with no spaces");
@@ -109,7 +126,7 @@ export async function connect(
   const incoming = await fs.mkdtemp(path.join(dir, ".incoming-"));
   try {
     try {
-      await clone(location, incoming);
+      await clone(location, incoming, branch);
     } catch (e) {
       throw new ConnectError(`could not copy ${location}: ${e instanceof Error ? e.message : String(e)}`);
     }
@@ -143,15 +160,13 @@ export async function connect(
     };
     const name = dirName(connection);
     const taken = own.connections.some((c) => dirName(c).toLowerCase() === name.toLowerCase());
-    if (taken || (await exists(path.join(dir, name)))) {
-      throw new ConnectError(
-        `${taken ? "another connection" : "something in your connections folder"} is already called ${name}. ` +
-          "Pass an alias to call this one something else.",
-      );
+    if (taken) {
+      throw new ConnectError(`another connection is already called ${name}. Give this one an alias to call it something else.`);
     }
 
     const updated = await addOwnConnection(meDir, identity, connection);
     try {
+      await fs.rm(path.join(dir, name), { recursive: true, force: true });
       await fs.rename(incoming, path.join(dir, name));
     } catch {
       // The connection is in the profile; it shows as not fetched, and "Fetch all" copies it.
@@ -160,6 +175,91 @@ export async function connect(
     return listed.connections.find((v) => v.connection.publicKey === publicKey)!;
   } finally {
     await fs.rm(incoming, { recursive: true, force: true });
+  }
+}
+
+/** A disconnect that was refused. The message says why, and what to do. */
+export class DisconnectError extends Error {}
+
+/** What to say after a disconnect. See "Published is permanent" in the content skill. */
+export const DISCONNECTED =
+  "Your profile listed this connection publicly while the line was there, and copies of that profile may remain.";
+
+export interface Disconnected {
+  readonly connection: Connection;
+  /** Whether its copy was deleted. False when there was none, or another connection uses its folder. */
+  readonly copyRemoved: boolean;
+  /** Set when deleting the copy failed. The copy is then a stray. */
+  readonly copyProblem?: string;
+}
+
+/**
+ * Removes a connection: takes its line out of the user's profile, then
+ * deletes its copy, unless a connection still in the profile uses the same
+ * folder. `name` is the connection's public key, or its folder's name,
+ * compared without case.
+ */
+export async function disconnect(meDir: string, identity: Identity, dir: string, name: string): Promise<Disconnected> {
+  const own = await readOwnProfile(meDir, identity.publicKey);
+  if (own === undefined) throw new DisconnectError(`you have no profile yet. Run "nntp2 profile --handle <h>" first.`);
+  const byKey = own.connections.filter((c) => c.publicKey === name);
+  const matches = byKey.length > 0 ? byKey : own.connections.filter((c) => dirName(c).toLowerCase() === name.toLowerCase());
+  if (matches.length === 0) throw new DisconnectError(`you have no connection called ${name}`);
+  if (matches.length > 1) {
+    throw new DisconnectError(`${matches.length} connections are called ${name}. Give the public key of the one to remove.`);
+  }
+  const connection = matches[0]!;
+  const updated = await removeOwnConnection(meDir, identity, connection.publicKey);
+  const folder = dirName(connection);
+  const shared = updated.connections.some((c) => dirName(c).toLowerCase() === folder.toLowerCase());
+  const copy = path.join(dir, folder);
+  if (shared || !(await exists(copy))) return { connection, copyRemoved: false };
+  try {
+    await fs.rm(copy, { recursive: true, force: true });
+    return { connection, copyRemoved: true };
+  } catch (e) {
+    return { connection, copyRemoved: false, copyProblem: e instanceof Error ? e.message : String(e) };
+  }
+}
+
+export interface VerifiedConnection {
+  readonly view: ConnectionView;
+  /** Items in their tree that verify. */
+  readonly items: number;
+  /** Files in their tree that fail, with paths relative to the connections directory. */
+  readonly problems: readonly Problem[];
+}
+
+/**
+ * Verifies every file in each connection's tree in its copy. Reads only from
+ * disk. Never throws for one connection's problem.
+ */
+export async function verifyConnections(
+  dir: string,
+  connections: readonly Connection[],
+): Promise<{ connections: VerifiedConnection[]; strays: readonly string[] }> {
+  const listed = await listConnections(dir, connections);
+  const verified = await Promise.all(
+    listed.connections.map(async (view): Promise<VerifiedConnection> => {
+      if (!view.cloned) return { view, items: 0, problems: [] };
+      const tree = await readTreeSafely(path.join(dir, view.dir), view.connection.publicKey);
+      return {
+        view,
+        items: tree.items,
+        problems: tree.problems.map((p) => ({ path: `${view.dir}/${p.path}`, reason: p.reason })),
+      };
+    }),
+  );
+  return { connections: verified, strays: listed.strays };
+}
+
+/** The number of items that verify in one tree, and its problems. Never throws. */
+async function readTreeSafely(repo: string, publicKey: string): Promise<{ items: number; problems: Problem[] }> {
+  try {
+    const tree = await readTree(repo, publicKey);
+    return { items: tree.items.length, problems: tree.problems };
+  } catch (e) {
+    return { items: 0, problems: [{ path: publicKey, reason: e instanceof Error ? e.message : String(e) }] };
   }
 }
 
@@ -193,6 +293,11 @@ async function view(copy: string, name: string, c: Connection): Promise<Connecti
     );
   } else if (others.length > 0) {
     warnings.push(`the repository also has profiles for ${others.join(", ")}`);
+  }
+  const { problems } = await readTreeSafely(copy, c.publicKey);
+  if (problems.length > 0) {
+    const n = problems.length;
+    warnings.push(`${n} file${n === 1 ? "" : "s"} in their tree fail${n === 1 ? "s" : ""} verification. Run "nntp2 verify" to see them.`);
   }
   const fetchedAt = await lastFetch(copy);
   return {
