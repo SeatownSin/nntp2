@@ -8,8 +8,9 @@ import { after, before, test } from "node:test";
 import { handleApi, isOwnOrigin, type Paths } from "../app/api.ts";
 import { root } from "../src/config.ts";
 import { writeItem } from "../src/item.ts";
-import { loadKeyFile, writeOwnProfile } from "../src/store.ts";
+import { loadKeyFile, publish, writeOwnPost, writeOwnProfile } from "../src/store.ts";
 import { emptyRepo, git, newUser, publishedUser, remoteFiles, tempDir } from "./helpers.ts";
+import { IMAGES, SVG, TAGGED } from "./images.ts";
 import type { Change } from "../src/views.ts";
 
 /** Runs the API, without the front end, for the content repository at `paths`. */
@@ -189,7 +190,7 @@ test("publish lists what is not published, needs confirm, then commits and pushe
 
     const done = await call(app.url, "POST", "/api/publish", { confirm: true });
     assert.equal(done.code, 200, done.text);
-    assert.deepEqual(done.json, { changes: [], unpushed: 0, problems: [] });
+    assert.deepEqual(done.json, { changes: [], unpushed: 0, problems: [], warnings: [] });
     assert.deepEqual(remoteFiles(user.url, user.me).sort(), [".gitignore", `${pk}/profile.txt`]);
   } finally {
     app.close();
@@ -374,6 +375,81 @@ test("disconnecting removes the connection and its posts from the feed", async (
     assert.deepEqual(done.json, { connections: [], strays: [] });
     assert.deepEqual(fs.readdirSync(connectionsDir), []);
     assert.equal(((await call(app.url, "GET", "/api/feed")).json as unknown as FeedJson).threads.length, 0);
+  } finally {
+    app.close();
+  }
+});
+
+test("a post's image is served from your tree and a connection's, and nothing else is", async () => {
+  const phil = await newUser("philLapsley");
+  const stranger = await newUser("stranger");
+  const image = { data: Buffer.from(TAGGED.webp.raw).toString("base64"), alt: "a cat" };
+  for (const user of [phil, stranger]) {
+    await writeOwnPost(user.me, user.identity, { text: "", images: [{ bytes: IMAGES.png, alt: "" }] });
+    await publish(user.me, user.keyFile);
+  }
+  const brian = await newUser("brianKantor");
+  const connectionsDir = tempDir("connections");
+  const app = await serve({ meDir: brian.me, keyFile: brian.keyFile, connectionsDir });
+  const nameIn = (feed: { json: Record<string, unknown> }, author: string) =>
+    (feed.json as unknown as { threads: { item: { author: string; files: string[]; text: string } }[] }).threads.find(
+      (t) => t.item.author === author,
+    )!.item;
+  const get = (author: string, name: string) => fetch(`${app.url}/api/files/${author}/${name}`);
+  try {
+    assert.equal((await call(app.url, "POST", "/api/connections", { location: phil.url })).code, 200);
+    // A stranger's copy, in the connections directory but not in the profile.
+    git(connectionsDir, "clone", "-q", stranger.url, "stranger");
+
+    const svg = { data: Buffer.from(SVG).toString("base64"), alt: "" };
+    assert.equal((await call(app.url, "POST", "/api/posts", { text: "x", images: [svg] })).code, 400);
+    assert.equal((await call(app.url, "POST", "/api/posts", { text: "x", images: Array(5).fill(image) })).code, 400);
+    assert.equal((await call(app.url, "POST", "/api/posts", { text: "x", images: "no" })).code, 400);
+    assert.equal((await call(app.url, "POST", "/api/posts", { text: "", images: [] })).code, 400);
+    assert.equal((await call(app.url, "POST", "/api/replies", { ref: "x", text: "x".repeat(70_000) })).code, 400, "only posts may be large");
+
+    const feed = await call(app.url, "POST", "/api/posts", { text: "", images: [image] });
+    assert.equal(feed.code, 200, feed.text);
+    const mine = nameIn(feed, brian.identity.publicKey);
+    const theirs = nameIn(feed, phil.identity.publicKey).files[0]!;
+    assert.equal(mine.text, `![a cat](files/${mine.files[0]})\n`);
+
+    const res = await get(brian.identity.publicKey, mine.files[0]!);
+    assert.equal(res.status, 200);
+    assert.deepEqual(Buffer.from(await res.arrayBuffer()), Buffer.from(TAGGED.webp.clean));
+    assert.equal(res.headers.get("content-type"), "image/webp");
+    assert.equal(res.headers.get("x-content-type-options"), "nosniff");
+    assert.equal(res.headers.get("content-security-policy"), "default-src 'none'; sandbox");
+    assert.equal(res.headers.get("cross-origin-resource-policy"), "same-origin");
+    assert.equal((await get(phil.identity.publicKey, theirs)).status, 200);
+
+    assert.equal((await get(stranger.identity.publicKey, theirs)).status, 404, "a stranger");
+    assert.equal((await get(brian.identity.publicKey, theirs)).status, 404, "not in this tree");
+    for (const name of ["profile.txt", "..%2f..%2fidentity.key", "%2e%2e/identity.key", `..%2f${theirs}`]) {
+      assert.equal((await get(brian.identity.publicKey, name)).status, 404, name);
+    }
+
+    // A changed byte: the image is gone and the post still shows.
+    const file = path.join(connectionsDir, "philLapsley", phil.identity.publicKey, "files", theirs);
+    const bytes = fs.readFileSync(file);
+    bytes[60]! ^= 1;
+    fs.writeFileSync(file, bytes);
+    assert.equal((await get(phil.identity.publicKey, theirs)).status, 404);
+    assert.deepEqual(nameIn(await call(app.url, "GET", "/api/feed"), phil.identity.publicKey).files, [theirs]);
+    const listed = (await call(app.url, "GET", "/api/connections")).json as { connections?: { warnings: string[] }[] };
+    assert.match(listed.connections![0]!.warnings.join(), /1 file in their tree fails/);
+  } finally {
+    app.close();
+  }
+});
+
+test("a post takes four images of the largest size", async () => {
+  const user = await newUser("philLapsley");
+  const app = await serve({ meDir: user.me, keyFile: user.keyFile, connectionsDir: tempDir("connections") });
+  try {
+    const images = Array(4).fill({ data: Buffer.alloc(5_000_000).toString("base64"), alt: "" });
+    const sent = await call(app.url, "POST", "/api/posts", { text: "x", images });
+    assert.match(sent.json["error"] as string, /image 1: that is not/, "read in full, then refused for what it holds");
   } finally {
     app.close();
   }

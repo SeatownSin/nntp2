@@ -11,6 +11,12 @@ async function call<T>(method: "GET" | "POST", path: string, body?: unknown): Pr
   return json as T;
 }
 
+/** An image to post: the bytes of its file in base64, and what it shows. */
+export interface PostImage {
+  readonly data: string;
+  readonly alt: string;
+}
+
 export const api = {
   status: () => call<Status>("GET", "status"),
   init: (location: string) => call<Status>("POST", "init", { location }),
@@ -22,7 +28,7 @@ export const api = {
   refresh: () => call<Connections>("POST", "connections/refresh"),
   disconnect: (key: string) => call<Connections>("POST", "connections/remove", { key }),
   feed: () => call<Feed>("GET", "feed"),
-  post: (request: { title?: string; text: string }) => call<Feed>("POST", "posts", request),
+  post: (request: { title?: string; text: string; images: readonly PostImage[] }) => call<Feed>("POST", "posts", request),
   reply: (request: { ref: string; text: string }) => call<Feed>("POST", "replies", request),
   react: (request: { ref: string; emoji: string }) => call<Feed>("POST", "reactions", request),
   unreact: (request: { ref: string; emoji: string }) => call<Feed>("POST", "reactions/remove", request),

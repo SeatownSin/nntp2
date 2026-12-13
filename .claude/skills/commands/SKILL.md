@@ -13,6 +13,7 @@ description: Read this when you change `src/cli.ts`, `src/store.ts`, `src/tree.t
 2. `src/store.ts` sets up and reads and writes the user's own content
    repository: cloning it with `initRepository`, the key file, `ownStatus`,
    the profile and its `connection` lines, new items with `writeOwnItem`,
+   posts with images with `writeOwnPost`,
    reactions with `react` and `unreact`, and `publish`. `src/tree.ts` reads and verifies every file in one user's
    tree with `readTree`, and with `readTrees` the items in your tree and in
    each connection's tree, for the reader. `src/connections.ts`
@@ -58,11 +59,27 @@ description: Read this when you change `src/cli.ts`, `src/store.ts`, `src/tree.t
    depends on what is there, as `react` does to skip an emoji the user
    already has on that content.
 
+## Images
+
+1. Write an image only through `writeOwnPost`, which cleans it with
+   `cleanImage` in `src/image.ts`. A photo can hold its owner's home address,
+   and publishing is permanent, so no way of posting may skip this.
+2. `cleanImage` lists what it keeps. Never change it to list what it drops: a
+   new kind of metadata would then be published.
+3. Treat the bytes as hostile. Check every length against the end of the
+   file, and throw only `ImageError`. `test/image.test.ts` cuts off and
+   damages an image of each kind at every byte.
+4. `readTree` checks what is inside images only with `checkFiles`, because
+   that reads all of each one. Use it to publish, to verify and to list
+   connections, and not to build the feed: the image is checked again when it
+   is served.
+
 ## Removing items
 
 1. `remove` and `react --remove` delete content. They go through
    `removeOwnItem` and `removeOwnVersion` in `src/store.ts`, which delete
-   inside the user's own tree and nothing outside it. Add any other removal
+   inside the user's own tree and nothing outside it, and then delete images
+   that no other version names. Add any other removal
    the same way, never with a path built in `src/cli.ts` or `app/`.
 2. After a removal, say: "Removed from your repository. If you had
    published it, copies may remain." That is `REMOVED` in `src/store.ts`.

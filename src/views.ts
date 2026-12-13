@@ -59,6 +59,8 @@ export interface PublishState {
   readonly unpushed: number;
   /** What would stop a publish. A publish needs this to be empty. */
   readonly problems: readonly string[];
+  /** What to know before publishing, that does not stop it. */
+  readonly warnings: readonly string[];
 }
 
 /** One item as the reader shows it. */
@@ -79,6 +81,8 @@ export interface ItemView {
   readonly title?: string;
   /** The body, when it can be shown as text. */
   readonly text?: string;
+  /** The files it may show, by name. They are in the author's `files/`. */
+  readonly files: readonly string[];
 }
 
 /** One emoji and who added it to one piece of content. */

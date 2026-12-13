@@ -5,10 +5,11 @@
  *
  * A plain `.ts` file with no JSX, so the tests can load it in Node.
  */
-import { Component, createElement as h, type ReactNode } from "react";
+import { Component, createElement as h, type ReactNode, useState } from "react";
 import ReactMarkdown, { type Components } from "react-markdown";
 import remarkBreaks from "remark-breaks";
 import remarkGfm from "remark-gfm";
+import { FILE_NAME } from "../../src/image.ts";
 
 /** Longer text is shown as it is written: parsing it could freeze the page. */
 const MAX_LENGTH = 50_000;
@@ -26,6 +27,29 @@ export function safeUrl(url: string): string {
   }
 }
 
+/** Where the server has the images in one person's `files/`. */
+const FILES = "/api/files/";
+
+/**
+ * Where to load an image from: this app's own server, and only when the item
+ * names the file in a header. Any other image is an address to link to, as
+ * `safeUrl` allows.
+ */
+function imageUrl(url: string, author: string | undefined, files: readonly string[]): string {
+  const name = url.startsWith("files/") ? url.slice("files/".length) : "";
+  if (author !== undefined && FILE_NAME.test(name) && files.includes(name)) return `${FILES}${author}/${name}`;
+  return safeUrl(url);
+}
+
+const described = (alt: string | undefined) => `[image: ${alt || "no description"}]`;
+
+/** An image from this app's server, or its description when it is missing or fails its check. */
+function Picture({ src, alt }: { src: string; alt: string | undefined }): ReactNode {
+  const [failed, setFailed] = useState(false);
+  if (failed) return h("span", null, described(alt));
+  return h("img", { src, alt: alt ?? "", title: alt, loading: "lazy", onError: () => setFailed(true) });
+}
+
 function link(url: string | undefined, children: ReactNode): ReactNode {
   if (!url) return h("span", null, children);
   // No opener and no referrer: the page it opens learns nothing about this one.
@@ -38,7 +62,11 @@ const heading = ({ children }: { children?: ReactNode }) => h("h4", null, childr
 const components: Components = {
   a: ({ href, children }) => link(href, children),
   // Loading an image tells the site it is on who is reading, and when.
-  img: ({ src, alt }) => link(typeof src === "string" ? src : undefined, `[image: ${alt || "no description"}]`),
+  // `imageUrl` gives an address on this server only for a file the item names.
+  img: ({ src, alt }) =>
+    typeof src === "string" && src.startsWith(FILES)
+      ? h(Picture, { key: src, src, alt })
+      : link(typeof src === "string" ? src : undefined, described(alt)),
   h1: heading,
   h2: heading,
   h3: heading,
@@ -60,9 +88,16 @@ class Fallback extends Component<{ text: string; children?: ReactNode }, { faile
   }
 }
 
-export function Markdown({ text }: { text: string }): ReactNode {
+/** `author` and `files` are the item's, for the images it may show. */
+export function Markdown(props: { text: string; author?: string; files?: readonly string[] }): ReactNode {
+  const { text, author, files = [] } = props;
   if (text.length > MAX_LENGTH) return plain(text);
-  const rendered = h(ReactMarkdown, { remarkPlugins: [remarkGfm, remarkBreaks], components, urlTransform: safeUrl, children: text });
+  const rendered = h(ReactMarkdown, {
+    remarkPlugins: [remarkGfm, remarkBreaks],
+    components,
+    urlTransform: (url, key) => (key === "src" ? imageUrl(url, author, files) : safeUrl(url)),
+    children: text,
+  });
   // The key gives an edited post a fresh start after a failure.
   return h(Fallback, { key: text, text }, h("div", { className: "markdown" }, rendered));
 }

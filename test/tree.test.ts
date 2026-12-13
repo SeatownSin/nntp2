@@ -2,11 +2,13 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";
 import { test } from "node:test";
+import { cleanImage } from "../src/image.ts";
 import { writeItem } from "../src/item.ts";
 import { newIdentity } from "../src/keys.ts";
 import { type Connection, writeProfile } from "../src/profile.ts";
 import { readTree, readTrees } from "../src/tree.ts";
 import { tempDir } from "./helpers.ts";
+import { IMAGES, SVG } from "./images.ts";
 
 const body = (s: string) => new TextEncoder().encode(s);
 
@@ -66,7 +68,7 @@ test("readTree lists each bad file as one problem and still returns the good ite
 
 test("readTree of a tree that does not exist is empty", async () => {
   const tree = await readTree(tempDir("tree"), "a".repeat(64));
-  assert.deepEqual(tree, { items: [], problems: [] });
+  assert.deepEqual(tree, { items: [], files: [], size: 0, problems: [] });
 });
 
 /** A connection line for `identity`, whose copy is named by `handle`. */
@@ -133,4 +135,21 @@ test("readTrees reads nothing from a stray, a connection with no copy, or a seco
     line(stray.publicKey, "neverFetched"),
   ]);
   assert.deepEqual(texts(items), ["brian"]);
+});
+
+test("readTree checks what is in files/ only when asked, and never follows a link", async () => {
+  const { identity, repo, tree, put } = await treeWith();
+  const pk = identity.publicKey;
+  const good = await cleanImage(IMAGES.png);
+  put(`files/${good.name}`, good.bytes);
+  assert.deepEqual((await readTree(repo, pk, { checkFiles: true })).problems, []);
+
+  const changed = `${"0".repeat(64)}.png`;
+  const link = `${"1".repeat(64)}.png`;
+  put(`files/${changed}`, IMAGES.png);
+  put("files/cat.svg", SVG);
+  fs.symlinkSync(path.join(tree, "files", good.name), path.join(tree, "files", link));
+  const names = async (checkFiles: boolean) => (await readTree(repo, pk, { checkFiles })).problems.map((p) => path.basename(p.path)).sort();
+  assert.deepEqual(await names(false), [link, "cat.svg"]);
+  assert.deepEqual(await names(true), [changed, link, "cat.svg"]);
 });

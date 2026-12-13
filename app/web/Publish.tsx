@@ -47,6 +47,11 @@ export function PublishBar({ revision }: { revision: string }) {
           </ul>
         </>
       )}
+      {state.warnings.map((w) => (
+        <p key={w} className="warning small">
+          {w}
+        </p>
+      ))}
       {state.changes.length > 0 && (
         <ul className="changes small">
           {state.changes.map((c) => (

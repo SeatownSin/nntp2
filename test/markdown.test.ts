@@ -3,8 +3,10 @@ import { test } from "node:test";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { Markdown, safeUrl } from "../app/web/Markdown.ts";
+import { imageMarkdown } from "../src/image.ts";
 
-const render = (text: string) => renderToStaticMarkup(createElement(Markdown, { text }));
+const render = (text: string, item: { author?: string; files?: string[] } = {}) =>
+  renderToStaticMarkup(createElement(Markdown, { text, ...item }));
 
 test("Markdown is rendered, and a single line break is kept", () => {
   assert.match(render("**bold** and *soft* and `code`"), /<strong>bold<\/strong> and <em>soft<\/em> and <code>code<\/code>/);
@@ -42,4 +44,28 @@ test("an image is a link to it, and is not loaded", () => {
 
 test("very long text is shown as it is written", () => {
   assert.equal(render("*a* ".repeat(20_000)).includes("<em>"), false);
+});
+
+test("an image is loaded only from this app, and only when the item names its file", () => {
+  const author = "a".repeat(64);
+  const name = `${"b".repeat(64)}.png`;
+  const other = `${"c".repeat(64)}.png`;
+  const item = { author, files: [name] };
+  assert.match(render(`![a cat](files/${name})`, item), new RegExp(`<img src="/api/files/${author}/${name}" alt="a cat"`));
+
+  for (const url of [`files/${other}`, `/api/files/${author}/${name}`, `files/../${name}`, `https://a.example/files/${name}`, `//a.example/${name}`, "data:image/png,x"]) {
+    const out = render(`![a cat](${url})`, item);
+    assert.doesNotMatch(out, /<img/, url);
+    assert.match(out, /\[image: a cat\]/, url);
+  }
+  assert.doesNotMatch(render(`![a cat](files/${name})`), /<img/, "an item that names no file");
+  assert.doesNotMatch(render(`[a cat](files/${name})`, item), /<img|<a\b/, "a link is not an image");
+});
+
+test("a description shows as it was typed", () => {
+  const name = `${"b".repeat(64)}.png`;
+  const alt = 'Phil\'s *big* [cat](https://a.example) <b> & `dog` \\ _x_ ~~y~~';
+  const out = render(imageMarkdown(name, alt));
+  const shown = out.replace(/<[^>]*>/g, "").replaceAll("&#x27;", "'").replaceAll("&lt;", "<").replaceAll("&gt;", ">").replaceAll("&amp;", "&");
+  assert.equal(shown.trim(), `[image: ${alt}]`);
 });

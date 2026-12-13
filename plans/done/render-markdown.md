@@ -19,7 +19,7 @@ tests in `test/markdown.test.ts`. The open questions were answered so:
 
 1. CommonMark and GitHub's additions: tables, task lists, strikethrough
    and bare links. A single line break is kept, as the feed did before. An
-   image is shown as a link and not loaded. [Media](../ready/media.md) is the
+   image is shown as a link and not loaded. [Media](media.md) is the
    plan for images.
 2. A dependency, `react-markdown`, with `remark-gfm` and `remark-breaks`. It
    outputs React elements and never HTML. A parser of our own would have

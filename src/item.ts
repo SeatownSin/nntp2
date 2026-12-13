@@ -1,4 +1,5 @@
 /** Items: one version of one piece of content, signed by its author. */
+import { FILE_NAME, MAX_IMAGES } from "./image.ts";
 import { type Bytes, type Identity, toHex } from "./keys.ts";
 import { formatRef, parseRef, type Ref } from "./ref.ts";
 import {
@@ -31,6 +32,8 @@ export interface Item {
   readonly title?: string;
   /** The items this one responds to. */
   readonly refs: readonly Ref[];
+  /** The names of the files it uses, in the author's `files/`. */
+  readonly files: readonly string[];
   readonly body: Bytes;
 }
 
@@ -45,6 +48,7 @@ export interface NewItem {
   readonly type?: string;
   readonly title?: string;
   readonly refs?: readonly Ref[];
+  readonly files?: readonly string[];
   readonly body: Bytes;
 }
 
@@ -113,6 +117,10 @@ export async function writeItem(identity: Identity, item: NewItem): Promise<{ ra
   if (parseRef(formatRef(key))?.version !== key.version) {
     throw new Error(`bad content id or version: ${key.id}/${key.version}`);
   }
+  const files = item.files ?? [];
+  if (files.length > MAX_IMAGES || files.some((name) => !FILE_NAME.test(name))) {
+    throw new Error(`an item names at most ${MAX_IMAGES} files, each as <sha256>.<ext>`);
+  }
   const headers: Header[] = [
     { key: "id", value: key.id },
     { key: "version", value: String(key.version) },
@@ -121,6 +129,7 @@ export async function writeItem(identity: Identity, item: NewItem): Promise<{ ra
   ];
   if (item.title !== undefined) headers.push({ key: "title", value: item.title });
   for (const ref of item.refs ?? []) headers.push({ key: "ref", value: formatRef(ref) });
+  for (const name of files) headers.push({ key: "file", value: name });
   return { raw: await writeSigned(identity, headers, item.body), key };
 }
 
@@ -154,6 +163,8 @@ export async function readItem(raw: Bytes, expected?: ItemKey): Promise<Item> {
     type,
     ...(title === undefined ? {} : { title }),
     refs,
+    // A name this reader does not know may be a kind of file added later.
+    files: values(file, "file").filter((name) => FILE_NAME.test(name)).slice(0, MAX_IMAGES),
     body: file.body,
   };
 }
