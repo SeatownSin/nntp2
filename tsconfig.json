@@ -15,6 +15,6 @@
     "exactOptionalPropertyTypes": true,
     "skipLibCheck": true
   },
-  "include": ["src", "test", "app", "scripts"],
+  "include": ["src", "test", "app", "scripts", "vitest.config.ts"],
   "exclude": ["app/web", "site"]
 }

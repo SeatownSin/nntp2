@@ -129,7 +129,10 @@ does is in "The local app" in the [README](../../../README.md).
 1. Test routes in `test/server.test.ts` through `handleApi` on a server
    with port `0`. The last test starts `app/server.ts` itself, as
    `npm start` does, to check that the API and the front end share a port.
-2. `npm run walkthrough` runs [docs/walkthrough.md](../../../docs/walkthrough.md)
+2. Tests of the front end sit beside its code in `app/web/`, as "Tests and
+   tools" in the [front-end skill](../front-end/SKILL.md) says. When you add
+   a rule under "The front end" that a page can show, add a test of it there.
+3. `npm run walkthrough` runs [docs/walkthrough.md](../../../docs/walkthrough.md)
    in Chrome. `npm run check` does not, because it publishes to a branch on
    GitHub. When you change what a scenario shows, change
    `scripts/walkthrough.ts` and the document with it.

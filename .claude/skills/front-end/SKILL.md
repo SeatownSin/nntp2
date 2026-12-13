@@ -113,26 +113,36 @@ There are three places for state. Choose by where the state comes from.
 
 1. Test every hook and every plain function in `app/web/`: each thing it
    returns, each error, and what it does while a request runs. A test file
-   sits beside the code as `<name>.test.ts`.
+   sits beside the code as `<name>.test.ts`, or `.test.tsx` when it draws
+   something, and Vitest runs it in a stand-in for a page. The tests of
+   `Markdown.ts`, `involves.ts`, `lastError.ts`, `fetches.ts` and
+   `operations.ts` are in `test/`: they need no page, and Node's own runner
+   is faster.
 2. Test a component for what its markup decides: what shows in each state,
    and that roles, labels and test ids are there. Leave the logic to the
    hook's tests.
-3. A test never reaches the real server. Stand in for `app/web/api.ts`.
-4. Code passes `npm run lint` and is formatted by `npm run format` before
+3. A test never reaches the real server. Write `vi.mock("./api.ts")` in each
+   test file. `app/web/testing.tsx` refuses to load without it.
+4. Take the page from `app/web/testing.tsx`: `show` draws a component and
+   `run` runs a hook, each with an empty cache, and `serve` says what each
+   `GET` returns. It also makes the people, posts and connections to show.
+   Every `QueryClient` reports to one list in `app/web/operations.ts`, which
+   is not emptied between tests, so test what that list says in one test.
+5. The stand-in page, jsdom, has no layout, focus in a `dialog`, `popover` or
+   canvas. `npm run walkthrough` and a look in a browser show those.
+6. After writing a test, break the code it is for and see it fail. A test that
+   looks before an answer arrives passes whatever the answer does.
+7. Code passes `npm run lint` and is formatted by `npm run format` before
    it is done. `eslint.config.js` holds the rules. Do not turn a lint rule
    off in a line without a comment that says why.
 
 ## Not built yet
 
-1. Only `Markdown.ts`, `involves.ts`, `lastError.ts`, `fetches.ts` and
-   `operations.ts` have tests, in `test/`. Nothing can run a test of a
-   `.tsx` file or of a hook:
-   [front-end-tests](../../../plans/ready/front-end-tests.md).
-2. Most logic is inside components:
+1. Most logic is inside components:
    [component-hooks](../../../plans/todo/component-hooks.md).
-3. There is no way to choose another look: [themes](../../../plans/todo/themes.md).
-4. All text is English, written in the markup:
+2. There is no way to choose another look: [themes](../../../plans/todo/themes.md).
+3. All text is English, written in the markup:
    [localization](../../../plans/todo/localization.md).
-5. The boxes for an edit, a reply and an image's description have no
+4. The boxes for an edit, a reply and an image's description have no
    label, and the button that adds a reaction has no `aria-label`:
    [accessibility](../../../plans/todo/accessibility.md).

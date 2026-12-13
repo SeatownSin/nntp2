@@ -1,0 +1,286 @@
+import { screen, waitFor, within } from "@testing-library/react";
+import { describe, expect, test, vi } from "vitest";
+import type { ConnectionView, ReactionView, ThreadView } from "../types.ts";
+import { api } from "./api.ts";
+import { Compose, Feed } from "./Feed.tsx";
+import { BRIAN, connection, feed, item, ME, PHIL, serve, show, thread } from "./testing.tsx";
+
+vi.mock("./api.ts");
+
+/** The feed of `threads`, or of those that `chosen` are part of. */
+async function draw(threads: readonly ThreadView[], chosen: readonly ConnectionView[] = []) {
+  serve({ feed: feed(...threads) });
+  const clear = vi.fn();
+  const shown = show(<Feed filter={{ chosen, toggle: vi.fn(), clear }} />);
+  await waitFor(() => expect(shown.container.querySelector(".card > ul, .card > p.muted")).not.toBeNull());
+  return { ...shown, clear };
+}
+
+/** The post, reply or placeholder that says `text`, with everything under it. */
+const entry = (text: string | RegExp) => within(screen.getByText(text).closest("li")!);
+const press = (name: string, within_ = within(document.body)) =>
+  within_.getAllByRole<HTMLButtonElement>("button", { name })[0]!;
+const reaction = (emoji: string, people: readonly string[], change: Partial<ReactionView> = {}): ReactionView => ({
+  emoji,
+  count: people.length,
+  mine: people.includes(ME),
+  names: [],
+  people,
+  ...change,
+});
+
+describe("what it shows", () => {
+  test("an author by what you call them, else by the start of their key", async () => {
+    await draw([thread(item(BRIAN, "one", { name: "brian" })), thread(item(PHIL, "two"))]);
+    expect(entry("The text of one").getByText("brian").tagName).toBe("STRONG");
+    expect(entry("The text of two").getByTitle(PHIL).textContent).toBe("cccccccc…cccc");
+  });
+
+  test("a placeholder where a post is missing, with the replies under it", async () => {
+    const missing = { ref: `${PHIL}/gone`, author: PHIL };
+    await draw([{ missing, replies: [thread(item(BRIAN, "reply"))], reactions: [reaction("🎉", [BRIAN])] }]);
+    const gone = entry(/that is not here/);
+    expect(gone.getByTitle(PHIL).textContent).toBe("cccccccc…cccc");
+    expect(gone.getByText("The text of reply")).toBeDefined();
+    expect(gone.getByRole("button", { name: "🎉 1" })).toBeDefined();
+    expect(screen.queryByRole("alert"), "a missing post is not an error").toBeNull();
+  });
+
+  test("a reply to a version other than the one shown says which", async () => {
+    const post = item(BRIAN, "post", { key: `${BRIAN}/post/2`, edited: true });
+    await draw([
+      thread(post, [
+        { ...thread(item(PHIL, "early")), toVersion: 1 },
+        { ...thread(item(PHIL, "late")), toVersion: 3 },
+      ]),
+    ]);
+    expect(entry("The text of early").getByText(/to an earlier version/)).toBeDefined();
+    expect(entry("The text of late").getByText(/to version 3/)).toBeDefined();
+  });
+
+  test("other people's text as text or Markdown, never as HTML, and no image from another site", async () => {
+    const html = '<img src="https://evil.example/a.png" onerror="alert(1)">';
+    const { container } = await draw([
+      thread(item(BRIAN, "markdown", { title: html, text: `**bold** ${html} ![cat](https://evil.example/b.png)` })),
+      thread(item(BRIAN, "plain", { type: "text/plain", text: `**not bold** ${html}` })),
+      thread({ ...item(BRIAN, "film"), type: "video/mp4", text: undefined } as ThreadView["item"] & object),
+    ]);
+    expect(screen.getByText("bold").tagName).toBe("STRONG");
+    expect(screen.getByText(/\*\*not bold\*\*/)).toBeDefined();
+    expect(screen.getByRole("heading", { level: 3 }).textContent).toBe(html);
+    expect(screen.getByText("This item is video/mp4, which the app cannot show.")).toBeDefined();
+    expect(container.querySelector("img")).toBeNull();
+  });
+
+  test("that there is nothing, or why it could not be read", async () => {
+    await draw([]);
+    expect(screen.getByText("No posts yet.")).toBeDefined();
+  });
+
+  test("the error of a feed that cannot be read", async () => {
+    serve();
+    vi.mocked(api.feed).mockRejectedValue(new Error("the disk is gone"));
+    show(<Feed filter={{ chosen: [], toggle: vi.fn(), clear: vi.fn() }} />);
+    expect((await screen.findByRole("alert")).textContent).toBe("the disk is gone");
+  });
+});
+
+describe("the filter", () => {
+  const threads = [
+    thread(item(ME, "mine"), [thread(item(BRIAN, "answer")), thread(item(ME, "thanks"))]),
+    thread(item(PHIL, "other", { name: "brian" })),
+  ];
+
+  test("shows whole threads that those chosen are part of, by key, and says so", async () => {
+    const { user, clear } = await draw(threads, [connection(BRIAN, "brian")]);
+    for (const text of ["mine", "answer", "thanks"]) expect(screen.getByText(`The text of ${text}`)).toBeDefined();
+    expect(screen.queryByText("The text of other"), "someone else with the same name").toBeNull();
+    expect(screen.getByRole("status").textContent).toContain("Only threads that brian posted or took part in.");
+    await user.click(press("Show all"));
+    expect(clear).toHaveBeenCalledTimes(1);
+  });
+
+  test("with nobody chosen shows everything and says nothing", async () => {
+    await draw(threads);
+    expect(screen.getByText("The text of mine")).toBeDefined();
+    expect(screen.getByText("The text of other")).toBeDefined();
+    expect(screen.getByRole("status").textContent).toBe("");
+  });
+
+  test("says when those chosen are part of nothing", async () => {
+    await draw([thread(item(ME, "mine"))], [connection(BRIAN, "brian"), connection(PHIL, "phil")]);
+    expect(screen.getByRole("status").textContent).toContain("brian or phil");
+    expect(screen.getByText("Nothing from them yet.")).toBeDefined();
+  });
+});
+
+describe("responding", () => {
+  test("a reply goes to the version shown, and the box closes once it is saved", async () => {
+    const { user } = await draw([thread(item(BRIAN, "post", { key: `${BRIAN}/post/2` }))]);
+    vi.mocked(api.reply).mockRejectedValueOnce(new Error("the disk is full"));
+    await user.click(press("Reply"));
+    const box = screen.getByPlaceholderText<HTMLTextAreaElement>("Write a reply");
+    const send = within(box.closest("form")!).getByRole<HTMLButtonElement>("button", { name: "Reply" });
+    expect(send.disabled, "there is nothing to send").toBe(true);
+    await user.type(box, "Yes");
+    await user.click(send);
+    expect((await screen.findByRole("alert")).textContent).toBe("the disk is full");
+    expect(box.value, "a refused reply is kept").toBe("Yes");
+
+    vi.mocked(api.reply).mockResolvedValue(feed(thread(item(BRIAN, "post"), [thread(item(ME, "yes"))])));
+    await user.click(send);
+    expect(await screen.findByText("The text of yes")).toBeDefined();
+    expect(api.reply).toHaveBeenLastCalledWith({ ref: `${BRIAN}/post/2`, text: "Yes" });
+    await waitFor(() => expect(screen.queryByPlaceholderText("Write a reply")).toBeNull());
+    expect(screen.queryByRole("alert"), "an old error goes once something works").toBeNull();
+  });
+
+  test("a response to something missing names it without a version", async () => {
+    const { user } = await draw([{ missing: { ref: `${PHIL}/gone`, author: PHIL }, replies: [], reactions: [] }]);
+    vi.mocked(api.react).mockResolvedValue(feed());
+    await user.click(press("+"));
+    await user.click(press("👍"));
+    expect(api.react).toHaveBeenCalledExactlyOnceWith({ ref: `${PHIL}/gone`, emoji: "👍" });
+  });
+
+  test("pressing a reaction adds yours, or takes it back and says what may remain", async () => {
+    const { user } = await draw([
+      thread(item(BRIAN, "post"), [], [reaction("🎉", [PHIL], { names: ["phil"] }), reaction("👍", [ME, PHIL])]),
+    ]);
+    vi.mocked(api.react).mockResolvedValue(feed(thread(item(BRIAN, "post"), [], [reaction("👍", [ME])])));
+    vi.mocked(api.unreact).mockResolvedValue(feed(thread(item(BRIAN, "post"))));
+    expect(press("🎉 1").title).toBe("phil");
+    await user.click(press("🎉 1"));
+    expect(api.react).toHaveBeenCalledExactlyOnceWith({ ref: `${BRIAN}/post/1`, emoji: "🎉" });
+    expect(api.unreact).not.toHaveBeenCalled();
+    await user.click(await screen.findByRole("button", { name: "👍 1" }));
+    expect(api.unreact).toHaveBeenCalledExactlyOnceWith({ ref: `${BRIAN}/post/1`, emoji: "👍" });
+    expect(await screen.findByText(/copies may remain/)).toBeDefined();
+  });
+
+  test("an emoji that is already there is not offered again", async () => {
+    const { user } = await draw([thread(item(BRIAN, "post"), [], [reaction("👍", [PHIL])])]);
+    await user.click(press("+"));
+    expect(screen.queryByRole("button", { name: "👍" })).toBeNull();
+    expect(screen.getByRole("button", { name: "🎉" })).toBeDefined();
+  });
+});
+
+describe("your own", () => {
+  test("only what you wrote can be edited or removed", async () => {
+    await draw([thread(item(BRIAN, "theirs")), thread(item(ME, "mine"))]);
+    expect(entry("The text of theirs").queryByRole("button", { name: /Edit|Remove/ })).toBeNull();
+    expect(entry("The text of mine").getByRole("button", { name: "Edit" })).toBeDefined();
+    expect(entry("The text of mine").getByRole("button", { name: "Remove" })).toBeDefined();
+  });
+
+  test("an edit starts from the text and title, and says that earlier versions stay", async () => {
+    const { user } = await draw([thread(item(ME, "mine", { title: "Hello", text: "All" }))]);
+    vi.mocked(api.edit).mockResolvedValue(feed(thread(item(ME, "mine", { title: "Hello!", text: "All of you" }))));
+    await user.click(press("Edit"));
+    expect(screen.getByText(/^Earlier versions stay/)).toBeDefined();
+    await user.type(screen.getByDisplayValue("Hello"), "!");
+    await user.type(screen.getByDisplayValue("All"), " of you");
+    await user.click(press("Save"));
+    expect(api.edit).toHaveBeenCalledExactlyOnceWith({ ref: `${ME}/mine/1`, title: "Hello!", text: "All of you" });
+    expect(await screen.findByText("All of you")).toBeDefined();
+    expect(screen.queryByRole("button", { name: "Save" })).toBeNull();
+  });
+
+  test("a reply has no title to edit", async () => {
+    const { user } = await draw([thread(item(BRIAN, "post"), [thread(item(ME, "mine"))])]);
+    vi.mocked(api.edit).mockResolvedValue(feed());
+    await user.click(press("Edit"));
+    expect(screen.queryByPlaceholderText("Title (optional)")).toBeNull();
+    await user.click(press("Save"));
+    expect(api.edit).toHaveBeenCalledExactlyOnceWith({ ref: `${ME}/mine/1`, text: "The text of mine" });
+  });
+
+  test("a removal asks first, and says that copies may remain", async () => {
+    const { user } = await draw([thread(item(ME, "mine"))]);
+    vi.mocked(api.remove).mockResolvedValue(feed());
+    await user.click(press("Remove"));
+    expect(api.remove).not.toHaveBeenCalled();
+    expect(screen.getByText(/^Remove this from your repository/)).toBeDefined();
+    await user.click(press("Cancel"));
+    expect(screen.queryByText(/^Remove this from your repository/)).toBeNull();
+
+    await user.click(press("Remove"));
+    await user.click(press("Remove"));
+    expect(api.remove).toHaveBeenCalledExactlyOnceWith(`${ME}/mine/1`);
+    expect((await screen.findByText(/copies may remain/)).textContent).toMatch(/^Removed from your repository\./);
+    expect(screen.getByText("No posts yet.")).toBeDefined();
+  });
+});
+
+describe("writing a post", () => {
+  const draft = () => {
+    const onPosted = vi.fn();
+    const shown = show(<Compose onPosted={onPosted} />);
+    const file = (bytes: number[], name: string) => new File([new Uint8Array(bytes)], name, { type: "image/jpeg" });
+    return {
+      ...shown,
+      onPosted,
+      text: screen.getByRole<HTMLTextAreaElement>("textbox", { name: "Post" }),
+      title: screen.getByRole<HTMLInputElement>("textbox", { name: "Title" }),
+      post: press("Post"),
+      input: shown.container.querySelector<HTMLInputElement>("input[type=file]")!,
+      good: file([0xff, 0xd8, 0xff], "cat.jpg"),
+      bad: file([1, 2, 3], "notes.jpg"),
+    };
+  };
+
+  test("it is sent as written, without an empty title, and the boxes empty once it is saved", async () => {
+    vi.mocked(api.post).mockRejectedValueOnce(new Error("the disk is full"));
+    const { user, text, post, onPosted } = draft();
+    expect(post.disabled).toBe(true);
+    await user.type(text, "Hello");
+    await user.click(post);
+    expect((await screen.findByRole("alert")).textContent).toBe("the disk is full");
+    expect(text.value, "a refused post is kept").toBe("Hello");
+    expect(onPosted).not.toHaveBeenCalled();
+
+    vi.mocked(api.post).mockResolvedValue(feed());
+    await user.click(post);
+    await waitFor(() => expect(onPosted).toHaveBeenCalledTimes(1));
+    expect(api.post).toHaveBeenLastCalledWith({ text: "Hello", images: [] });
+    expect(text.value).toBe("");
+  });
+
+  test("an image stays in the page until the post is sent, and one that is dropped is never sent", async () => {
+    vi.mocked(api.post).mockResolvedValue(feed());
+    const { user, title, input, good, post, container } = draft();
+    await user.type(title, "Cats");
+    await user.upload(input, good);
+    await user.type(await screen.findByPlaceholderText(/^Describe the image/), "Dropped");
+    await user.click(press("Remove image"));
+    await user.upload(input, good);
+    await user.type(await screen.findByPlaceholderText(/^Describe the image/), "A cat");
+    expect(api.post, "nothing is saved yet").not.toHaveBeenCalled();
+    await user.click(post);
+    const data = btoa("\xff\xd8\xff");
+    await waitFor(() =>
+      expect(api.post).toHaveBeenCalledExactlyOnceWith({ title: "Cats", text: "", images: [{ data, alt: "A cat" }] }),
+    );
+    await waitFor(() => expect(container.querySelector(".chosen")).toBeNull());
+  });
+
+  test("a file that is not an image stops the post until it is removed", async () => {
+    const { user, text, input, bad, post } = draft();
+    await user.type(text, "Look");
+    await user.upload(input, bad);
+    expect(await screen.findByText(/^That is not a JPEG/)).toBeDefined();
+    expect(post.disabled).toBe(true);
+    await user.click(press("Remove image"));
+    expect(post.disabled).toBe(false);
+  });
+
+  test("a fifth image cannot be added", async () => {
+    const { user, input, good, container } = draft();
+    for (const n of [1, 2, 3, 4]) {
+      await user.upload(input, good);
+      await waitFor(() => expect(container.querySelectorAll(".chosen")).toHaveLength(n));
+    }
+    expect(screen.queryByRole("button", { name: "Add image" })).toBeNull();
+  });
+});

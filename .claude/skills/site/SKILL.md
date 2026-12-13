@@ -59,7 +59,7 @@ how to serve and build it.
 2. A part that the visitor works is a React component, drawn into an
    element of the page by `mount`. Its logic is in a `.ts` file beside it
    with no React and no DOM, such as `site/sim.ts`, because `npm test` can
-   run that and cannot run a `.tsx` file.
+   run that. It runs a test of a `.tsx` file only in `app/web/`.
 3. Use the format code in `src/` for anything a page signs, verifies or
    shows as a feed. The guide and the key lab then do what the tools do,
    and a change to the format shows up in them or breaks their test.

@@ -39,8 +39,9 @@ own.
 
 ## Tests
 
-By hand, with `npm start`, until
-[front-end-tests](front-end-tests.md) is built:
+Beside the code in `app/web/`, as "Tests and tools" in the
+[front-end skill](../../.claude/skills/front-end/SKILL.md) says. The test of
+the checkbox moves from `Profile.test.tsx` to `Preferences.test.tsx`.
 
 1. Turn the question off in the publish dialog. The page shows it off, and
    turning it on there makes "Publish" ask again.

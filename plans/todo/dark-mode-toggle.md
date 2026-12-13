@@ -110,8 +110,8 @@ light, dark.
    tab follows; the browser's own controls and scrollbar change with the
    page; with the choice removed, changing the system's setting changes
    the page.
-3. When [front-end-tests](../ready/front-end-tests.md) is built, add a test of
-   `useColorScheme` with a stand-in for `localStorage` and `matchMedia`.
+3. `app/web/useColorScheme.test.ts`, with Vitest, tests `useColorScheme` with a
+   stand-in for `matchMedia`.
 
 ## Docs and skills
 

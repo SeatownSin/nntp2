@@ -258,10 +258,12 @@ function ProfileForm(props: { handle?: string | undefined; bio?: string; onClose
   );
 }
 
-function parent(p: string): string {
+/** The directory a path is in. */
+export function parent(p: string): string {
   return p.slice(0, p.lastIndexOf("/")) || "/";
 }
 
-function base(p: string): string {
+/** The last name in a path. */
+export function base(p: string): string {
   return p.slice(p.lastIndexOf("/") + 1);
 }

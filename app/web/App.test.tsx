@@ -1,0 +1,102 @@
+import { screen, waitFor, within } from "@testing-library/react";
+import { describe, expect, test, vi } from "vitest";
+import { api } from "./api.ts";
+import { App } from "./App.tsx";
+import {
+  BRIAN,
+  connection,
+  connections,
+  feed,
+  item,
+  ME,
+  PHIL,
+  serve,
+  show,
+  status,
+  thread,
+  unready,
+} from "./testing.tsx";
+
+vi.mock("./api.ts");
+
+describe("before you are set up", () => {
+  test.each([
+    ["no-repo", "Clone your content repository"],
+    ["no-key", "Set up your key"],
+    ["no-profile", "Make your profile"],
+  ] as const)("at %s every page is the profile page, with the first step that is not done", async (stage, step) => {
+    serve({ status: unready(stage) });
+    show(<App />);
+    expect((await screen.findByRole("heading", { level: 2 })).textContent).toBe(step);
+    await waitFor(() => expect(location.hash).toBe("#/profile"));
+    expect(screen.queryByRole("textbox", { name: "Post" })).toBeNull();
+    expect(api.feed, "nothing else is read").not.toHaveBeenCalled();
+
+    // The link to the feed leads back here.
+    location.hash = "#/";
+    await waitFor(() => expect(location.hash).toBe("#/profile"));
+  });
+
+  test("a status that cannot be read is an error and no step", async () => {
+    serve();
+    vi.mocked(api.status).mockRejectedValue(new Error("the key file is bad"));
+    show(<App />);
+    expect(screen.getByText("Working out who you are…")).toBeDefined();
+    expect((await screen.findByRole("alert")).textContent).toBe("the key file is bad");
+    expect(screen.queryByRole("heading", { level: 2 })).toBeNull();
+    expect(screen.queryByText("Working out who you are…")).toBeNull();
+  });
+});
+
+describe("once you are", () => {
+  async function open(change: Parameters<typeof serve>[0] = {}) {
+    serve(change);
+    const { user } = show(<App />);
+    const me = await screen.findByRole("link", { name: /^facetcounter-test/ });
+    return { user, me, post: screen.getByRole<HTMLTextAreaElement>("textbox", { name: "Post" }) };
+  }
+
+  test("the feed is the first page, and a post being written outlives a look at the profile", async () => {
+    const { user, me, post } = await open();
+    expect(me.getAttribute("aria-current")).toBeNull();
+    await user.type(post, "Half a thou");
+    await user.click(me);
+    expect(await screen.findByText(ME)).toBeDefined();
+    expect(me.getAttribute("aria-current")).toBe("page");
+    expect(screen.queryByRole("textbox", { name: "Post" }), "the feed is hidden").toBeNull();
+
+    await user.click(screen.getByRole("link", { name: "Back to the feed" }));
+    await waitFor(() => expect(screen.queryByText(ME)).toBeNull());
+    expect(screen.getByRole<HTMLTextAreaElement>("textbox", { name: "Post" }).value).toBe("Half a thou");
+  });
+
+  test("choosing a connection shows the feed with their threads, and a new post shows them all", async () => {
+    const all = [thread(item(BRIAN, "theirs")), thread(item(PHIL, "other"))];
+    const { user, me, post } = await open({
+      connections: connections([connection(BRIAN, "brian"), connection(PHIL, "phil")]),
+      feed: feed(...all),
+    });
+    await user.click(me);
+    await screen.findByText(ME);
+    await user.click(await screen.findByRole("button", { name: "brian" }));
+    await waitFor(() => expect(location.hash).toBe("#/"));
+    expect(await screen.findByText("The text of theirs")).toBeDefined();
+    expect(screen.queryByText("The text of other")).toBeNull();
+
+    vi.mocked(api.post).mockResolvedValue(feed(thread(item(ME, "new")), ...all));
+    await user.type(post, "Hi");
+    await user.click(within(screen.getByTestId("compose")).getByRole("button", { name: "Post" }));
+    expect(await screen.findByText("The text of new")).toBeDefined();
+    expect(screen.getByText("The text of other")).toBeDefined();
+  });
+
+  test("the branch is named when it is not the default one", async () => {
+    await open({ status: status({ branch: "try-1" }) });
+    expect(screen.getByText("branch try-1")).toBeDefined();
+  });
+
+  test("the default branch is not worth a word", async () => {
+    await open();
+    expect(screen.queryByText(/^branch/)).toBeNull();
+  });
+});
