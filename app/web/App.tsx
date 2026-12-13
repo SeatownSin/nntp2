@@ -70,6 +70,10 @@ function NoRepo(props: { status: Status; onCheck: () => void; onClone: (location
         Your content lives in a git repository of your own, separate from this code. Create an empty public
         repository on GitHub named <code>&lt;handle&gt;-nntp2</code>, then paste its git URL here:
       </p>
+      <p className="muted small">
+        Publishing needs git on this computer to be signed in to GitHub: with SSH, with <code>gh auth login</code>, or
+        with a token in <code>.env</code>. <code>.env.example</code> says how to make one.
+      </p>
       <form
         onSubmit={(e) => {
           e.preventDefault();

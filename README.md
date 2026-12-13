@@ -51,6 +51,9 @@ You need a Mac or Linux, and a GitHub account to publish with.
 6. Write a post and press "Publish". Publishing is permanent: you can remove
    your own copy later, but not the copies other people made.
 
+The tools reach GitHub through git, so anything that signs git in works:
+`gh auth login` as above, an SSH key, or [a token](#a-github-token).
+
 To follow someone, paste the `connection` line they send you into "Add
 connection". Yours, to send to them, is under your name.
 
@@ -184,7 +187,7 @@ src/profile.ts   profiles and connections
 src/connectionline.ts a connection line as text to copy, paste and edit
 src/image.ts     images: their names and limits, and removing what a camera wrote in them
 src/ref.ts       references
-src/config.ts    configuration (command-line tool only)
+src/config.ts    configuration, and the secrets in .env (command-line tool only)
 src/git.ts       git: is the key file ignored, commit, push, clone, fetch (Node only)
 src/store.ts     cloning me/, the key file, your status, your profile, new items, images, edits, removals, reactions, publishing (Node only; index.json not written)
 src/tree.ts      reads and verifies one user's tree, or yours and your connections' (Node only)
@@ -577,6 +580,30 @@ repository. A leading `~` means your home directory.
 
 To change a setting on your machine, create `config/local.json` with just the
 values that differ. Git ignores it.
+
+#### A GitHub token
+
+On a machine where git is not signed in to GitHub, put a personal access
+token in `.env`, at the root of this repository:
+
+```
+cp .env.example .env
+```
+
+1. [.env.example](.env.example) says how to make the token and what it may
+   do. Git ignores `.env`. Keep the token out of `config/`.
+2. Restart the app after changing `.env`. `NNTP2_GITHUB_TOKEN` in the
+   environment wins over the file.
+3. With a token, the tools reach github.com over HTTPS and use the token
+   instead of your SSH key or `gh`. `git@github.com:` addresses still work,
+   and nothing in your repository or your profile changes. Other hosts are
+   never given the token.
+4. Only the tools use it. A `git` command you run yourself does not.
+5. Every user run from this checkout uses the same token, so for simulated
+   users it must cover each of their repositories. A worktree needs a
+   `.env` of its own.
+
+#### What reads the configuration
 
 Only the command-line tool reads configuration, through `src/config.ts`. The
 rest of the code takes paths as arguments, so it can also run in a browser.

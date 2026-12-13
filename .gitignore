@@ -11,5 +11,10 @@ node_modules/
 # This machine's configuration overrides.
 /config/local*
 
+# This machine's secrets, such as a GitHub token. Never commit one.
+.env
+.env.*
+!.env.example
+
 # The built site. scripts/site.ts writes it, and GitHub Pages serves it.
 /site/dist/

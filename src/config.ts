@@ -3,9 +3,11 @@
  * this repository. Only the command-line tool imports this. Everything else
  * takes paths as arguments, so it can also run in a browser.
  */
+import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { parseEnv } from "node:util";
 
 /** The root of the code repository. Relative paths in config start here. */
 export const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
@@ -14,6 +16,25 @@ export const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "
 // otherwise, which would tie the tool to being run from the repository root.
 process.env["NODE_CONFIG_DIR"] ??= path.join(root, "config");
 const { default: raw } = await import("config");
+
+/** What `.env` may hold. Settings that are not secrets go in `config/`. */
+const SECRETS = ["NNTP2_GITHUB_TOKEN"] as const;
+
+/**
+ * Puts the secrets in `file` into `env`, if the file is there. One that is
+ * already in `env` wins, even when empty. They are kept out of `Config`,
+ * which gets printed and passed around.
+ */
+export function loadSecrets(file: string, env: NodeJS.ProcessEnv = process.env): void {
+  if (!fs.existsSync(file)) return;
+  const values = parseEnv(fs.readFileSync(file, "utf8"));
+  for (const name of SECRETS) {
+    const value = values[name];
+    if (value !== undefined) env[name] ??= value;
+  }
+}
+
+loadSecrets(path.join(root, ".env"));
 
 /** Expands a leading `~` and makes a path absolute, relative to `base`. */
 export function resolvePath(base: string, p: string): string {
