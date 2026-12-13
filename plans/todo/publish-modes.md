@@ -17,12 +17,12 @@ it is out, and you see what others wrote since.
 
 1. A toggle shows which mode is on, continuous or on demand, and switches
    it.
-2. A refresh button pulls from the user's connections, in either mode. It
-   does what "Fetch all" in the connections card does, and "Fetch all"
-   stays there for now, so the pull can be started from two places.
+2. A refresh button pulls from the user's connections, in either mode. "Fetch"
+   in the bar above the feed does this already.
 3. Beside the button, the time of the last refresh: when a pull last ran,
-   from the button, from "Fetch all" or from an action in continuous mode,
-   whether or not every connection answered.
+   from the button or from an action in continuous mode, whether or not
+   every connection answered. The bar shows when anything was last fetched,
+   so a pull that nobody answered does not change it.
 
 ## Rules it changes
 

@@ -1,0 +1,70 @@
+/**
+ * What the app is doing and what came of it: the last few changes the user
+ * asked for. The mutation cache reports each one here.
+ */
+import { MutationCache } from "@tanstack/react-query";
+import { useSyncExternalStore } from "react";
+
+/** What to say about one kind of change while it runs and after. */
+export interface Words<Result> {
+  readonly doing: string;
+  readonly failed: string;
+  readonly done: string | ((result: Result) => string);
+  /** Whether it worked only in part, which shows as a warning. */
+  readonly partly?: (result: Result) => boolean;
+}
+
+export interface Operation {
+  readonly id: number;
+  readonly state: "running" | "done" | "partly" | "failed";
+  readonly text: string;
+  /** Why it failed. */
+  readonly detail?: string;
+  /** When it started, and once it is over, when it ended. */
+  readonly at: number;
+}
+
+const KEPT = 3;
+
+/** The list with `next` in it: what is running first, then the latest result. Only results are dropped. */
+export function withOperation(list: readonly Operation[], next: Operation): readonly Operation[] {
+  const all = [next, ...list.filter((o) => o.id !== next.id)];
+  const running = all.filter((o) => o.state === "running");
+  const over = all.filter((o) => o.state !== "running");
+  return [...running, ...over.slice(0, Math.max(0, KEPT - running.length))];
+}
+
+let operations: readonly Operation[] = [];
+const listeners = new Set<() => void>();
+function report(next: Operation): void {
+  operations = withOperation(operations, next);
+  for (const changed of listeners) changed();
+}
+
+const wordsOf = (mutation: { meta: Record<string, unknown> | undefined }) => mutation.meta as unknown as Words<unknown>;
+
+/** The cache to make the `QueryClient` with. */
+export const mutationCache = new MutationCache({
+  onMutate: (_input, mutation) => report({ id: mutation.mutationId, state: "running", text: wordsOf(mutation).doing, at: Date.now() }),
+  onSuccess: (result, _input, _context, mutation) => {
+    const { done, partly } = wordsOf(mutation);
+    report({
+      id: mutation.mutationId,
+      state: partly?.(result) ? "partly" : "done",
+      text: typeof done === "string" ? done : done(result),
+      at: Date.now(),
+    });
+  },
+  onError: (error, _input, _context, mutation) =>
+    report({ id: mutation.mutationId, state: "failed", text: wordsOf(mutation).failed, detail: error.message, at: Date.now() }),
+});
+
+export function useOperations(): readonly Operation[] {
+  return useSyncExternalStore(
+    (changed) => {
+      listeners.add(changed);
+      return () => listeners.delete(changed);
+    },
+    () => operations,
+  );
+}

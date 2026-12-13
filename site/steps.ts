@@ -78,7 +78,7 @@ export const STEPS: readonly Step[] = [
   {
     title: "Brian replies and reacts",
     who: [BRIAN],
-    does: "Brian writes a reply, adds 👍, and publishes. Phil presses “Fetch all”.",
+    does: "Brian writes a reply, adds 👍, and publishes. Phil presses “Fetch”.",
     sees: "The reply and the 👍 are files in Brian's own repository, signed by Brian. Phil does not see them, because Phil does not pull from Brian.",
     context: "signing",
     async run(world, made) {
@@ -124,7 +124,7 @@ export const STEPS: readonly Step[] = [
   {
     title: "Phil edits the post",
     who: [PHIL],
-    does: "Phil presses “Edit”, changes the text, and publishes. Brian and facetcounter press “Fetch all”.",
+    does: "Phil presses “Edit”, changes the text, and publishes. Brian and facetcounter press “Fetch”.",
     sees: "Brian and facetcounter see the new text, marked “edited”, and Brian's reply says it answers an earlier version. Only Phil can edit the post, because nobody else can sign as Phil.",
     context: "removing",
     async run(world, made) {
@@ -137,7 +137,7 @@ export const STEPS: readonly Step[] = [
   {
     title: "Phil removes the post",
     who: [PHIL],
-    does: "Phil presses “Remove”, confirms, and publishes. Brian and facetcounter press “Fetch all”.",
+    does: "Phil presses “Remove”, confirms, and publishes. Brian and facetcounter press “Fetch”.",
     sees: "All three see a placeholder where the post was, with Brian's reply still under it. Removing changes what Phil's repository serves from now on. It does not reach copies that other people already made, and the reply is Brian's to keep.",
     context: "removing",
     async run(world, made) {

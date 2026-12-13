@@ -34,7 +34,7 @@ export const VERBS: readonly Verb[] = [
   { name: "connection create", changes: true, command: "connect", context: "connecting", does: "Adds a connection from the line someone gave you, and copies their repository. It shows their public key for you to check." },
   { name: "connection remove", changes: true, command: "disconnect", does: "Takes a connection out of your profile and deletes its copy. The line was public while it was there." },
   { name: "connection pull", changes: true, command: "pull", context: "reading", does: "Fetches every connection, so that each copy is what that person publishes now, edits and removals included." },
-  { name: "feed show", changes: false, context: "reading", does: "Builds your feed from your own tree and your connections' copies: threads, newest first, with reactions counted." },
+  { name: "feed show", changes: false, context: "reading", does: "Builds your feed from your own tree and your connections' copies: threads, the latest activity first, with reactions counted." },
   { name: "post create", changes: true, command: "post", context: "signing", does: "Signs a new post, with a title if you like and up to four images. Nothing is published until you publish." },
   { name: "reply create", changes: true, command: "reply", context: "signing", does: "Signs a reply to any item. The reply is a file in your own repository that names what it answers." },
   { name: "reaction create", changes: true, command: "react", context: "signing", does: "Signs one emoji as your reaction to any content. Readers count each person once for each emoji." },

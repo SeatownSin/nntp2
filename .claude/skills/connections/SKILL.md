@@ -48,5 +48,7 @@ and exit, is in the [commands skill](../commands/SKILL.md).
    is not in the experiment still shows.
 9. `verify` and every `GET` read copies from disk and never fetch.
 10. Take the time of the last fetch from git's own files, `.git/FETCH_HEAD`
-   or `.git`. Do not keep a record of fetches anywhere else. See "Content
-   repositories outlive the tools" in the [structure skill](../structure/SKILL.md).
+   or `.git`. Git changes the first when a fetch fails too, so
+   `refreshConnections` puts its time back. Do not keep a record of
+   fetches anywhere else. See "Content repositories outlive the tools" in
+   the [structure skill](../structure/SKILL.md).

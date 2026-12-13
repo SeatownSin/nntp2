@@ -303,7 +303,7 @@ nntp2 publish [--yes]                         verify, commit and push me/
 11. `disconnect` takes a connection's line out of your profile and deletes
     its copy. `<name>` is its public key or the name of its copy. It says
     that the line was public while it was there.
-12. `pull` does what "Fetch all" does: it copies each connection that has
+12. `pull` does what "Fetch" does: it copies each connection that has
     no copy and fetches the rest, then lists them with their warnings. Each
     copy is reset to what the connection publishes now, so a connection
     who rewrote their history is shown as they are now. It deletes anything
@@ -327,8 +327,8 @@ npm start                   serves http://localhost:4000
 `npm start` runs one Node process. It serves the JSON API under `/api/` and
 the React front end, built by Vite, with live reload while you edit.
 
-When it opens, the app works out who you are and shows the first step that
-is not done yet:
+When it opens, the app works out who you are. Until you are set up it opens
+on the profile page, which shows the first step that is not done yet:
 
 1. **No content repository.** `me/` is missing or is not a git repository.
    The app says to create a `<handle>-nntp2` repository on GitHub and paste
@@ -342,35 +342,62 @@ is not done yet:
    passes through the browser.
 3. **No profile.** The app shows your public key and asks for a handle and an
    optional bio, then signs and writes the profile.
-4. **Ready.** The app shows your profile, the feed and your connections,
-   and a bar that lists what is not published: each file, what it is, and
-   whether it is new, changed or removed. Under your name is
-   the `connection` line for you, exactly as it will stand in the profile of
-   someone who adds you, and a button that copies it. They paste it into
-   "Add connection". It works once your profile is published. "Publish" shows
-   the warning, and publishes only when you confirm.
+4. **Ready.** The profile page shows your handle, bio and public key, with
+   "Edit". "Copy my connection info" copies the `connection` line for you,
+   exactly as it will stand in the profile of someone who adds you. They
+   paste it into "Add connection". It works once your profile is published.
+   From then on the app opens on the feed.
+
+The page has three parts:
+
+1. **The top** has your name, which is a link to your profile page.
+2. **The left column** has your connections, with "Add" below them. At its
+   foot is the branch you publish to, when it is not the default one, and a
+   box that says what the app is doing now and how the last three things
+   you did came out, such as "Fetched. Could not reach brian."
+3. **The main column** starts with a bar that stays in view as you scroll:
+   "Fetch and publish", "Fetch" and "Publish". "Publish" shows each file
+   that is not published, what it is and whether it is new, changed or
+   removed, with the warning, and publishes when you confirm. "Fetch and
+   publish" asks the same, then does both. With nothing to publish it only
+   fetches. The question closes when you answer, and you can go on while
+   it runs. Something you write after that waits for the next publish.
+   "Don't show this again" makes both publish at once from then on. It is
+   kept in the browser, for one identity on one branch, and "Ask before
+   publishing" on the profile page turns the question back on. At the right of the buttons is when you last fetched, and
+   under it how much is not published, such as "2 changes not published".
+   Pressing that shows the list without publishing, and what stops a
+   publish if something does. Below the bar is the box for a new post, then
+   the feed.
+
+Pressing a connection shows only the threads they are part of: those where
+they posted, replied or reacted. Pressing more than one shows the threads
+that any of them is part of. Pressing one again takes it out. The choice is
+not saved. Posting something clears it, so that your post shows.
 
 The feed:
 
-1. A box at the top takes an optional title and the text. "Post" runs the
-   same code as `nntp2 post`, and the publish bar then shows the post as
-   not published. "Add image" adds up to four images, each with a box for a
+1. A box above the feed takes an optional title and the text. "Post" runs
+   the same code as `nntp2 post`, and the top of the page then shows a
+   change not published. "Add image" adds up to four images, each with a box for a
    description. An image stays in the page until you post, so one you drop
    is never in `me/`. For an image over 5 MB, the app offers to make it
    smaller.
 2. The feed shows the posts in your tree and in each connection's copy as
-   threads, newest first by the time their authors claim. Each content
+   threads, the one with the latest activity first. Activity is a post, a
+   reply, a reaction or an edit anywhere in the thread, at the time its
+   author claims. Each content
    shows its latest version, with "edited" when that is not the first.
    Replies sit under what they reply to, oldest first, indented up to four
    levels. A reply to a version other than the one shown says so.
 3. When a reply or a reaction refers to content that is not here, a
    placeholder stands where it would be, says whose it is, and keeps the
-   responses under it. It is ordered by its earliest response.
+   responses under it.
 4. Under every item and placeholder are its reactions, each an emoji and a
    count, with yours marked. Pressing one adds or takes back yours. "+"
    offers 👍 ❤️ 😂 🎉 😮 😢, and "Reply" opens a box in place. These run the
-   same code as `nntp2 reply` and `nntp2 react`, and the publish bar then
-   shows there is something to publish. Taking a reaction back says that
+   same code as `nntp2 reply` and `nntp2 react`, and the top of the page
+   then shows there is something to publish. Taking a reaction back says that
    copies may remain.
 5. Your own posts and replies have "Edit", which opens the text, and for a
    post the title, in place, and "Remove", which asks first and removes
@@ -383,27 +410,28 @@ The feed:
    is what the author signed. An image on another site is a link and is not
    loaded, because loading it would tell that site who is reading. Only web and mail addresses become links.
 7. The server reads the trees from disk for every request, with no cache.
-   The feed reads them again after "Fetch all".
+   The feed reads them again after any change, after "Fetch", and when
+   you come back to the window.
 
 Pulling from your connections:
 
-1. "Add connection" takes the `connection` line they sent you. It also has
+1. "Add", below your connections, takes the `connection` line they sent you. It also has
    boxes for the location, the alias and their public key. Changing the
    line changes the boxes, and changing a box changes the line. The alias
    and the key are optional. It runs the same code as `nntp2 connect`. It then shows
    the new connection's public key in full, to check against the one they
    gave you, and says the connection is public once published.
-2. For each connection in your profile, "Fetch all" copies their
+2. For each connection in your profile, "Fetch" copies their
    repository into `connections/` if there is no copy, and fetches it and
    resets it to theirs if there is, as `nntp2 pull` does.
-3. For each connection the app shows their verified profile, when the copy
-   was last fetched, and a warning if the profile is missing, fails
+3. "⋯" beside a connection shows their verified profile, their public key
+   and when the copy was last fetched. Under their name is a warning if the profile is missing, fails
    verification, or is signed by a different public key than your
    connection names, or if any file in their tree fails verification.
-4. "Disconnect" asks first, then runs the same code as `nntp2 disconnect`.
+4. "Disconnect", under "⋯", asks first, then runs the same code as `nntp2 disconnect`.
    It says the line was public while it was there.
 5. Anything else in `connections/` is listed by name under "Not in your
-   profile". The app reads nothing from it, and "Fetch all" deletes it.
+   profile". The app reads nothing from it, and "Fetch" deletes it.
 6. A connection whose repository cannot be reached keeps showing the last
    copy, with the time it was fetched. See "The reader".
 

@@ -98,7 +98,26 @@ test("a connection that cannot be reached is reported, and the others still load
 
   assert.equal(views[0]?.cloned, false);
   assert.match(views[0]?.warnings.join(" ") ?? "", /could not fetch/);
+  assert.deepEqual(views.map((v) => v.unreachable), [true, undefined]);
   assert.equal(views[1]?.profile?.handle, "philLapsley");
+});
+
+test("a fetch that fails leaves the time of the last one that worked", async () => {
+  const phil = await publishedUser("philLapsley");
+  const dir = tempDir("connections");
+  const connections = [pull(phil, { alias: "phil" })];
+  // Once for a copy only ever cloned, and once for one that was fetched since.
+  for (const fetches of [1, 2]) {
+    for (let i = 0; i < fetches; i++) await refreshConnections(dir, connections);
+    const worked = (await listConnections(dir, connections)).connections[0]?.fetchedAt;
+    assert.ok(worked);
+    await new Promise((r) => setTimeout(r, 20));
+    fs.renameSync(phil.url, `${phil.url}-away`);
+    const { connections: [view] } = await refreshConnections(dir, connections);
+    fs.renameSync(`${phil.url}-away`, phil.url);
+    assert.match(view?.warnings.join(" ") ?? "", /could not fetch/);
+    assert.equal(view?.fetchedAt, worked);
+  }
 });
 
 test("a repository with a profile for a different public key is a warning", async () => {
