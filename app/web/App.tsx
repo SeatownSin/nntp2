@@ -38,7 +38,11 @@ export function App() {
       ) : (
         <main className="setup">
           <ErrorText error={error} />
-          {status !== undefined ? <Setup status={status} /> : error === null && <p className="muted">Working out who you are…</p>}
+          {status !== undefined ? (
+            <Setup status={status} />
+          ) : (
+            error === null && <p className="muted">Working out who you are…</p>
+          )}
           <Branch name={status?.branch} />
         </main>
       )}

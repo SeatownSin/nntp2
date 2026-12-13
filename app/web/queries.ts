@@ -3,7 +3,14 @@
  * the hooks here, so two that show the same thing share one copy. The server
  * reads the disk for each request, and this is the only cache.
  */
-import { type QueryKey, useIsMutating, useMutation, useMutationState, useQuery, useQueryClient } from "@tanstack/react-query";
+import {
+  type QueryKey,
+  useIsMutating,
+  useMutation,
+  useMutationState,
+  useQuery,
+  useQueryClient,
+} from "@tanstack/react-query";
 import type { Connections } from "../types.ts";
 import { api } from "./api.ts";
 import { fetchResult, withFetchWarnings } from "./fetches.ts";
@@ -112,7 +119,10 @@ export const usePost = () =>
   useChange(
     FEED,
     async ({ images, ...post }: NewPost) =>
-      api.post({ ...post, images: await Promise.all(images.map(async (i) => ({ data: await toBase64(i.file), alt: i.alt }))) }),
+      api.post({
+        ...post,
+        images: await Promise.all(images.map(async (i) => ({ data: await toBase64(i.file), alt: i.alt }))),
+      }),
     { doing: "Saving your post…", failed: "Could not save your post.", done: "Saved your post." },
   );
 export const useReply = () =>

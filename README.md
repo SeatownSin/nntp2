@@ -460,11 +460,19 @@ The version of Node is pinned in `mise.toml` and managed by
 [mise](https://mise.jdx.dev/).
 
 ```
-npm run check        # type check, then tests
+npm run check        # formatting, lint, type check, then tests
+npm run format       # format every file
+npm run lint         # lint alone; add -- --fix to fix what it can
 ```
 
 Node runs the TypeScript directly, so there is no build step. `tsc` only
 checks types. Tests use Node's built-in test runner.
+
+Prettier formats everything but Markdown, which is wrapped by hand. ESLint's
+rules are in `eslint.config.js`. `package.json` has two versions of
+TypeScript: `tsc` comes from `@typescript/native`, version 7, and the package
+named `typescript` is version 6, because `typescript-eslint` needs the
+JavaScript API that version 7 does not have.
 
 Read the [skill](.claude/skills/README.md) for a subject before changing code
 in it.

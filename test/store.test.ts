@@ -3,7 +3,15 @@ import fs from "node:fs";
 import path from "node:path";
 import { test } from "node:test";
 import { readItem } from "../src/item.ts";
-import { editOwnItem, publish, publishState, removeOwnItem, removeOwnVersion, writeOwnItem, writeOwnPost } from "../src/store.ts";
+import {
+  editOwnItem,
+  publish,
+  publishState,
+  removeOwnItem,
+  removeOwnVersion,
+  writeOwnItem,
+  writeOwnPost,
+} from "../src/store.ts";
 import { newUser, type NewUser, remoteFiles } from "./helpers.ts";
 import { IMAGES, SECRET, SVG, TAGGED } from "./images.ts";
 
@@ -42,12 +50,18 @@ test("a post with images names them, shows them after its text, and holds nothin
   const user = await newUser("philLapsley");
   const key = await writeOwnPost(user.me, user.identity, {
     text: "Look:",
-    images: [{ bytes: TAGGED.jpg.raw, alt: "a cat" }, { bytes: IMAGES.png, alt: "" }],
+    images: [
+      { bytes: TAGGED.jpg.raw, alt: "a cat" },
+      { bytes: IMAGES.png, alt: "" },
+    ],
   });
   const raw = new Uint8Array(fs.readFileSync(path.join(user.me, key.author, key.id, "1.txt")));
   const item = await readItem(raw, key);
   assert.deepEqual([...item.files].sort(), files(user));
-  assert.equal(new TextDecoder().decode(item.body), `Look:\n\n![a cat](files/${item.files[0]})\n\n![](files/${item.files[1]})\n`);
+  assert.equal(
+    new TextDecoder().decode(item.body),
+    `Look:\n\n![a cat](files/${item.files[0]})\n\n![](files/${item.files[1]})\n`,
+  );
   for (const name of files(user)) {
     assert.equal(fs.readFileSync(path.join(user.me, key.author, "files", name)).includes(SECRET), false);
   }
@@ -62,11 +76,17 @@ test("a post with images names them, shows them after its text, and holds nothin
 test("a post with one bad image, or too many, writes nothing", async () => {
   const user = await newUser("philLapsley");
   const good = { bytes: IMAGES.png, alt: "" };
-  await assert.rejects(writeOwnPost(user.me, user.identity, { text: "x", images: [good, { bytes: SVG, alt: "" }] }), /image 2: that is not/);
+  await assert.rejects(
+    writeOwnPost(user.me, user.identity, { text: "x", images: [good, { bytes: SVG, alt: "" }] }),
+    /image 2: that is not/,
+  );
   await assert.rejects(writeOwnPost(user.me, user.identity, { text: "x", images: Array(5).fill(good) }), /at most 4/);
   await assert.rejects(writeOwnPost(user.me, user.identity, { title: "two\nlines", text: "x", images: [good] }));
   assert.deepEqual(files(user), [], "a post that could not be signed leaves no image behind");
-  assert.deepEqual(fs.readdirSync(path.join(user.me, user.identity.publicKey)).filter((n) => n !== "files"), ["profile.txt"]);
+  assert.deepEqual(
+    fs.readdirSync(path.join(user.me, user.identity.publicKey)).filter((n) => n !== "files"),
+    ["profile.txt"],
+  );
 });
 
 test("removing one of two posts that share an image keeps it, and removing both deletes it", async () => {
@@ -88,7 +108,11 @@ test("an edit keeps the images its text still shows, and the file stays while an
   const { id } = await writeOwnPost(user.me, user.identity, { text: "one", images: [{ bytes: IMAGES.jpg, alt: "" }] });
   const [name] = files(user);
   const read = async (version: number) =>
-    readItem(new Uint8Array(fs.readFileSync(path.join(user.me, pk, id, `${version}.txt`))), { author: pk, id, version });
+    readItem(new Uint8Array(fs.readFileSync(path.join(user.me, pk, id, `${version}.txt`))), {
+      author: pk,
+      id,
+      version,
+    });
   const shown = text(`better ![](files/${name}) ![](files/${"0".repeat(64)}.png)`);
   await editOwnItem(user.me, user.identity, id, { body: shown });
   assert.deepEqual((await read(2)).files, [name], "and not a file this post never had");

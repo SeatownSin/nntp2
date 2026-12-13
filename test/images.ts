@@ -129,7 +129,10 @@ export const TAGGED: Record<ImageKind, { raw: Uint8Array<ArrayBuffer>; clean: Ui
     raw: insert(
       IMAGES.gif,
       37,
-      [join("!\xfe", Uint8Array.of(SECRET.length), SECRET, "\0"), join("!\xff\x0bXMP DataXMP", Uint8Array.of(SECRET.length), SECRET, "\0")],
+      [
+        join("!\xfe", Uint8Array.of(SECRET.length), SECRET, "\0"),
+        join("!\xff\x0bXMP DataXMP", Uint8Array.of(SECRET.length), SECRET, "\0"),
+      ],
       "after the end " + SECRET,
     ),
     clean: IMAGES.gif,

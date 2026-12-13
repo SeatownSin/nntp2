@@ -58,3 +58,30 @@ from a command, not from a review.
 ## Done when
 
 `npm run check` runs the formatter's check and the linter, and passes.
+
+## Result
+
+Built as planned, with these differences.
+
+1. `typescript-eslint` needs TypeScript's JavaScript API, which version 7
+   does not have. The package `typescript` is now an alias for
+   `@typescript/typescript6`, and `@typescript/native` is an alias for
+   version 7, which is where `tsc` comes from. The type check still uses
+   version 7. When `typescript-eslint` supports it, one `typescript` is
+   enough again.
+2. `eslint-plugin-jsx-a11y` says it supports ESLint up to version 9. An
+   entry under `overrides` in `package.json` lets it run with version 10.
+   The trial with an `img` that has no `alt` shows that it does.
+3. `react-hooks/exhaustive-deps` is an error. Recommended makes it a
+   warning, which would not fail the check.
+4. `no-floating-promises` allows `test` from `node:test`, which the runner
+   waits for. Without that, it reported every test.
+5. `Fallback` in `app/web/Markdown.ts` stays a class, with the rule turned
+   off in that line. React catches a failed render only in a class.
+6. No accessibility rule had to be set to warn: none found anything. The
+   [accessibility](../todo/accessibility.md) stub says what they miss.
+
+The linter's findings were fixed in `app/web/Images.tsx`, `site/Mix.tsx`,
+`site/steps.ts`, `src/git.ts`, `src/item.ts`, `scripts/walkthrough.ts` and two
+tests. The front ends built before and after formatting had the same
+JavaScript and CSS, byte for byte.

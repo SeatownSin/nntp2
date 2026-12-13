@@ -78,6 +78,7 @@ const components: Components = {
 const plain = (text: string) => h("p", { className: "text" }, text);
 
 /** Shows the text as it is written if rendering it fails, so one post cannot break the page. */
+// eslint-disable-next-line no-restricted-syntax -- React catches a failed render only in a class.
 class Fallback extends Component<{ text: string; children?: ReactNode }, { failed: boolean }> {
   override state = { failed: false };
   static getDerivedStateFromError() {

@@ -80,7 +80,12 @@ export function Guide() {
         <p className="sees">{step.sees}</p>
       </div>
       <div className="row">
-        <button type="button" className="secondary" disabled={shown.count === 1} onClick={() => setCount(shown.count - 1)}>
+        <button
+          type="button"
+          className="secondary"
+          disabled={shown.count === 1}
+          onClick={() => setCount(shown.count - 1)}
+        >
           Back
         </button>
         <button type="button" disabled={shown.count === STEPS.length} onClick={() => setCount(shown.count + 1)}>
@@ -97,9 +102,7 @@ export function Guide() {
 
       {shown.last !== undefined && (
         <details className="file">
-          <summary>
-            See the last file this step wrote, by {shown.last.by}
-          </summary>
+          <summary>See the last file this step wrote, by {shown.last.by}</summary>
           <SignedFile text={shown.last.text} />
           <p className="small muted">
             This is the whole file. The first line is the signature, made with {shown.last.by}'s secret, of every byte
@@ -173,7 +176,11 @@ function Thread({ thread }: { thread: ThreadView }) {
       {item !== undefined && (
         <div className="item">
           <p className="by">
-            {item.name !== undefined ? <strong>{item.name}</strong> : <span className="key">{shortKey(item.author)}</span>}
+            {item.name !== undefined ? (
+              <strong>{item.name}</strong>
+            ) : (
+              <span className="key">{shortKey(item.author)}</span>
+            )}
             {item.edited && " · edited"}
             {thread.toVersion !== undefined && " · to an earlier version"}
           </p>
@@ -184,7 +191,11 @@ function Thread({ thread }: { thread: ThreadView }) {
       {missing !== undefined && (
         <p className="item missing">
           Something by{" "}
-          {missing.name !== undefined ? <strong>{missing.name}</strong> : <span className="key">{shortKey(missing.author)}</span>}{" "}
+          {missing.name !== undefined ? (
+            <strong>{missing.name}</strong>
+          ) : (
+            <span className="key">{shortKey(missing.author)}</span>
+          )}{" "}
           that is not here.
         </p>
       )}

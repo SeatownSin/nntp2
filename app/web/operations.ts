@@ -45,7 +45,8 @@ const wordsOf = (mutation: { meta: Record<string, unknown> | undefined }) => mut
 
 /** The cache to make the `QueryClient` with. */
 export const mutationCache = new MutationCache({
-  onMutate: (_input, mutation) => report({ id: mutation.mutationId, state: "running", text: wordsOf(mutation).doing, at: Date.now() }),
+  onMutate: (_input, mutation) =>
+    report({ id: mutation.mutationId, state: "running", text: wordsOf(mutation).doing, at: Date.now() }),
   onSuccess: (result, _input, _context, mutation) => {
     const { done, partly } = wordsOf(mutation);
     report({
@@ -56,7 +57,13 @@ export const mutationCache = new MutationCache({
     });
   },
   onError: (error, _input, _context, mutation) =>
-    report({ id: mutation.mutationId, state: "failed", text: wordsOf(mutation).failed, detail: error.message, at: Date.now() }),
+    report({
+      id: mutation.mutationId,
+      state: "failed",
+      text: wordsOf(mutation).failed,
+      detail: error.message,
+      at: Date.now(),
+    }),
 });
 
 export function useOperations(): readonly Operation[] {

@@ -66,10 +66,7 @@ const MAX_EMOJI_BYTES = 64;
 export function isEmoji(text: string): boolean {
   if (text === "" || new TextEncoder().encode(text).length > MAX_EMOJI_BYTES) return false;
   if (/[\s\p{Cc}]/u.test(text)) return false;
-  const segments = new Intl.Segmenter(undefined, { granularity: "grapheme" }).segment(text);
-  let count = 0;
-  for (const _ of segments) if (++count > 1) return false;
-  return count === 1;
+  return [...new Intl.Segmenter(undefined, { granularity: "grapheme" }).segment(text)].length === 1;
 }
 
 /** Whether an item's type is the reaction type, ignoring case and parameters. */
@@ -86,7 +83,12 @@ export function reactionEmoji(item: Item): string {
  * Throws `InvalidFile` unless a reaction has exactly one `ref`, no title, and
  * a body that is one emoji. Items of other types pass.
  */
-function checkReaction(item: { readonly type: string; readonly title?: string | undefined; readonly refs: readonly Ref[]; readonly body: Bytes }): void {
+function checkReaction(item: {
+  readonly type: string;
+  readonly title?: string | undefined;
+  readonly refs: readonly Ref[];
+  readonly body: Bytes;
+}): void {
   if (!isReaction(item)) return;
   if (item.refs.length !== 1) throw new InvalidFile("a reaction has exactly one ref");
   if (item.title !== undefined) throw new InvalidFile("a reaction has no title");
@@ -164,7 +166,9 @@ export async function readItem(raw: Bytes, expected?: ItemKey): Promise<Item> {
     ...(title === undefined ? {} : { title }),
     refs,
     // A name this reader does not know may be a kind of file added later.
-    files: values(file, "file").filter((name) => FILE_NAME.test(name)).slice(0, MAX_IMAGES),
+    files: values(file, "file")
+      .filter((name) => FILE_NAME.test(name))
+      .slice(0, MAX_IMAGES),
     body: file.body,
   };
 }

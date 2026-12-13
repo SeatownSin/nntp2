@@ -45,7 +45,8 @@ export function setLineField(line: string, name: string, value: string): string 
  */
 export function lineProblem(line: string): string | undefined {
   const { fields, stray } = parts(line);
-  if (stray !== undefined) return `${JSON.stringify(stray)} is not a field. A connection line is made of name=value fields.`;
+  if (stray !== undefined)
+    return `${JSON.stringify(stray)} is not a field. A connection line is made of name=value fields.`;
   const seen = new Set<string>();
   for (const [name, value] of fields) {
     if (seen.has(name)) return `"${name}" is there twice.`;

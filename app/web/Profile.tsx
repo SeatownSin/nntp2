@@ -144,8 +144,8 @@ function NoRepo({ status }: { status: Status }) {
       <Steps at={0} />
       <h2>Clone your content repository</h2>
       <p>
-        Your content lives in a git repository of your own, separate from this code. Create an empty public
-        repository on GitHub named <code>&lt;handle&gt;-nntp2</code>, then paste its git URL here:
+        Your content lives in a git repository of your own, separate from this code. Create an empty public repository
+        on GitHub named <code>&lt;handle&gt;-nntp2</code>, then paste its git URL here:
       </p>
       <p className="muted small">
         Publishing needs git on this computer to be signed in to GitHub: with SSH, with <code>gh auth login</code>, or
@@ -197,8 +197,8 @@ function NoKey({ status }: { status: Status }) {
       <Steps at={1} />
       <h2>Set up your key</h2>
       <p>
-        Your key is your identity. There is no account and no password reset: if the key is lost, the identity is
-        lost with it.
+        Your key is your identity. There is no account and no password reset: if the key is lost, the identity is lost
+        with it.
       </p>
       <div className="choices">
         <div>

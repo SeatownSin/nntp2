@@ -6,8 +6,17 @@ import type { ThreadView } from "../src/views.ts";
 
 /** A thread by `author`, with the people who reacted to it and the replies under it. */
 const thread = (author: string, reacted: readonly string[] = [], replies: readonly ThreadView[] = []): ThreadView => ({
-  item: { key: `${author}/1/1`, author, mine: false, created: "2026-01-01T00:00:00Z", edited: false, type: "text/markdown", files: [] },
-  reactions: reacted.length === 0 ? [] : [{ emoji: "👍", count: reacted.length, mine: false, names: [], people: reacted }],
+  item: {
+    key: `${author}/1/1`,
+    author,
+    mine: false,
+    created: "2026-01-01T00:00:00Z",
+    edited: false,
+    type: "text/markdown",
+    files: [],
+  },
+  reactions:
+    reacted.length === 0 ? [] : [{ emoji: "👍", count: reacted.length, mine: false, names: [], people: reacted }],
   replies,
 });
 
@@ -31,6 +40,18 @@ test("missing content counts for its author", () => {
 
 test("the error shown is the one of the change that ran last", () => {
   const error = new Error("no");
-  assert.equal(lastError([{ submittedAt: 1, error }, { submittedAt: 0, error: null }]), error);
-  assert.equal(lastError([{ submittedAt: 1, error }, { submittedAt: 2, error: null }]), null);
+  assert.equal(
+    lastError([
+      { submittedAt: 1, error },
+      { submittedAt: 0, error: null },
+    ]),
+    error,
+  );
+  assert.equal(
+    lastError([
+      { submittedAt: 1, error },
+      { submittedAt: 2, error: null },
+    ]),
+    null,
+  );
 });

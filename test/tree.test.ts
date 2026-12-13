@@ -57,12 +57,14 @@ test("readTree lists each bad file as one problem and still returns the good ite
   fs.writeFileSync(path.join(tree, "notes.txt"), "mine\n");
 
   const read = await readTree(repo, pk);
-  assert.deepEqual(read.problems.map((p) => p.path).sort(), [
-    `${pk}/${"0".repeat(32)}/1.txt`,
-    `${pk}/${third.key.id}/1.txt`,
-    `${pk}/notes.txt`,
-  ].sort());
-  assert.deepEqual(read.items.map((i) => `${i.key.id}/${i.key.version}`), [`${id}/1`, `${id}/2`]);
+  assert.deepEqual(
+    read.problems.map((p) => p.path).sort(),
+    [`${pk}/${"0".repeat(32)}/1.txt`, `${pk}/${third.key.id}/1.txt`, `${pk}/notes.txt`].sort(),
+  );
+  assert.deepEqual(
+    read.items.map((i) => `${i.key.id}/${i.key.version}`),
+    [`${id}/1`, `${id}/2`],
+  );
   assert.equal(read.profile?.handle, "brianKantor");
 });
 
@@ -149,7 +151,8 @@ test("readTree checks what is in files/ only when asked, and never follows a lin
   put(`files/${changed}`, IMAGES.png);
   put("files/cat.svg", SVG);
   fs.symlinkSync(path.join(tree, "files", good.name), path.join(tree, "files", link));
-  const names = async (checkFiles: boolean) => (await readTree(repo, pk, { checkFiles })).problems.map((p) => path.basename(p.path)).sort();
+  const names = async (checkFiles: boolean) =>
+    (await readTree(repo, pk, { checkFiles })).problems.map((p) => path.basename(p.path)).sort();
   assert.deepEqual(await names(false), [link, "cat.svg"]);
   assert.deepEqual(await names(true), [changed, link, "cat.svg"]);
 });

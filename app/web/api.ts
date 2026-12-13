@@ -28,7 +28,8 @@ export const api = {
   refresh: () => call<Connections>("POST", "connections/refresh"),
   disconnect: (key: string) => call<Connections>("POST", "connections/remove", { key }),
   feed: () => call<Feed>("GET", "feed"),
-  post: (request: { title?: string; text: string; images: readonly PostImage[] }) => call<Feed>("POST", "posts", request),
+  post: (request: { title?: string; text: string; images: readonly PostImage[] }) =>
+    call<Feed>("POST", "posts", request),
   reply: (request: { ref: string; text: string }) => call<Feed>("POST", "replies", request),
   react: (request: { ref: string; emoji: string }) => call<Feed>("POST", "reactions", request),
   unreact: (request: { ref: string; emoji: string }) => call<Feed>("POST", "reactions/remove", request),

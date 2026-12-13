@@ -130,7 +130,10 @@ export function parsePlan(name: string, state: State, text: string): Plan {
   for (const block of blocks) {
     const afterLine = /^After:\s*(.*)$/.exec(block);
     if (afterLine !== null) {
-      after = afterLine[1]!.split(",").map((part) => part.trim()).filter((part) => part !== "");
+      after = afterLine[1]!
+        .split(",")
+        .map((part) => part.trim())
+        .filter((part) => part !== "");
       continue;
     }
     const priority = /^Priority:\s*(\w+)/.exec(block);

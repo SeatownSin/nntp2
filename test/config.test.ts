@@ -57,7 +57,10 @@ test("the repository's config directory is used by default", () => {
 });
 
 test("environment variables override the files", () => {
-  const config = load({ NODE_CONFIG_DIR: committed(), NNTP2_ME_DIR: "/tmp/elsewhere", NNTP2_KEY_FILE: "~/id.key" }, os.tmpdir());
+  const config = load(
+    { NODE_CONFIG_DIR: committed(), NNTP2_ME_DIR: "/tmp/elsewhere", NNTP2_KEY_FILE: "~/id.key" },
+    os.tmpdir(),
+  );
   assert.equal(config["meDir"], "/tmp/elsewhere");
   assert.equal(config["keyFile"], path.join(os.homedir(), "id.key"));
   assert.equal(config["connectionsDir"], path.join(root, "connections"));

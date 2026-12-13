@@ -16,7 +16,10 @@ const MONDAY = "2026-12-07T10:00:00.000Z";
 const TUESDAY = "2026-12-08T10:00:00.000Z";
 
 test("the last fetch is the latest of any connection's", () => {
-  assert.equal(lastFetched(list(connection("brian", MONDAY), connection("phil", TUESDAY), connection("facet"))), TUESDAY);
+  assert.equal(
+    lastFetched(list(connection("brian", MONDAY), connection("phil", TUESDAY), connection("facet"))),
+    TUESDAY,
+  );
   assert.equal(lastFetched(list(connection("brian"))), undefined);
   assert.equal(lastFetched(list()), undefined);
 });
@@ -36,7 +39,13 @@ test("a fetch's warning stays through later reads, once, until that person is fe
 
 test("a fetch says who could not be reached, by what you call them", () => {
   assert.equal(fetchResult(list()), "You have no connections to fetch from.");
-  const brian = { ...connection("b".repeat(64)), connection: { ...connection("b".repeat(64)).connection, alias: "brian" } };
+  const brian = {
+    ...connection("b".repeat(64)),
+    connection: { ...connection("b".repeat(64)).connection, alias: "brian" },
+  };
   assert.equal(fetchResult(list(brian)), "Fetched from all your connections.");
-  assert.equal(fetchResult(list({ ...brian, unreachable: true }, connection("phil"))), "Fetched. Could not reach brian.");
+  assert.equal(
+    fetchResult(list({ ...brian, unreachable: true }, connection("phil"))),
+    "Fetched. Could not reach brian.",
+  );
 });

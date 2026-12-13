@@ -110,11 +110,7 @@ export async function verifySigned(file: SignedFile): Promise<string> {
  * Builds and signs a file. The `nntp2` and `author` headers are added first;
  * `headers` follow in the order given.
  */
-export async function writeSigned(
-  identity: Identity,
-  headers: readonly Header[],
-  body: Bytes,
-): Promise<Bytes> {
+export async function writeSigned(identity: Identity, headers: readonly Header[], body: Bytes): Promise<Bytes> {
   const all = [{ key: "nntp2", value: FORMAT }, { key: "author", value: identity.publicKey }, ...headers];
   let head = "";
   for (const { key, value } of all) {

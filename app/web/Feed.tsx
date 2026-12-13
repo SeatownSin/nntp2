@@ -142,7 +142,12 @@ export function Compose({ onPosted }: { onPosted: () => void }) {
         send();
       }}
     >
-      <input aria-label="Title" value={title} onChange={(e) => setTitle(e.target.value)} placeholder="Title (optional)" />
+      <input
+        aria-label="Title"
+        value={title}
+        onChange={(e) => setTitle(e.target.value)}
+        placeholder="Title (optional)"
+      />
       <textarea
         aria-label="Post"
         value={text}
@@ -250,9 +255,7 @@ function Own(props: { item: ItemView; isPost: boolean; actions: Actions; childre
         className="compose"
         onSubmit={(e) => {
           e.preventDefault();
-          void actions
-            .edit(item.key, { ...(isPost ? { title } : {}), text })
-            .then((ok) => ok && setMode("view"));
+          void actions.edit(item.key, { ...(isPost ? { title } : {}), text }).then((ok) => ok && setMode("view"));
         }}
       >
         {isPost && <input value={title} onChange={(e) => setTitle(e.target.value)} placeholder="Title (optional)" />}
@@ -311,8 +314,8 @@ function Own(props: { item: ItemView; isPost: boolean; actions: Actions; childre
 function Missing({ missing }: { missing: MissingView }) {
   return (
     <p className="missing small muted">
-      Something by <Author name={missing.name} publicKey={missing.author} /> that is not here. It may be removed,
-      not fetched yet, or from someone you have no connection to.
+      Something by <Author name={missing.name} publicKey={missing.author} /> that is not here. It may be removed, not
+      fetched yet, or from someone you have no connection to.
     </p>
   );
 }
@@ -322,7 +325,15 @@ function Author({ name, publicKey }: { name: string | undefined; publicKey: stri
 }
 
 /** The reactions on one item, the emoji to add, and the reply box. */
-function Respond({ reactions, refKey, actions }: { reactions: readonly ReactionView[]; refKey: string; actions: Actions }) {
+function Respond({
+  reactions,
+  refKey,
+  actions,
+}: {
+  reactions: readonly ReactionView[];
+  refKey: string;
+  actions: Actions;
+}) {
   const [picking, setPicking] = useState(false);
   const [replying, setReplying] = useState(false);
   const [text, setText] = useState("");
@@ -341,7 +352,12 @@ function Respond({ reactions, refKey, actions }: { reactions: readonly ReactionV
             {r.emoji} {r.count}
           </button>
         ))}
-        <button className="reaction" disabled={actions.busy} onClick={() => setPicking(!picking)} title="Add a reaction">
+        <button
+          className="reaction"
+          disabled={actions.busy}
+          onClick={() => setPicking(!picking)}
+          title="Add a reaction"
+        >
           +
         </button>
         <button className="link small" onClick={() => setReplying(!replying)}>
@@ -375,7 +391,13 @@ function Respond({ reactions, refKey, actions }: { reactions: readonly ReactionV
             });
           }}
         >
-          <textarea value={text} onChange={(e) => setText(e.target.value)} rows={2} placeholder="Write a reply" required />
+          <textarea
+            value={text}
+            onChange={(e) => setText(e.target.value)}
+            rows={2}
+            placeholder="Write a reply"
+            required
+          />
           <div className="row">
             <button type="submit" disabled={actions.busy || text.trim() === ""}>
               Reply

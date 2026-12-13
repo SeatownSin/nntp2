@@ -4,7 +4,10 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <meta name="color-scheme" content="dark" />
-    <meta name="description" content="How nntp2 plans to support groups with no server to hold one: group conversations, votes, reputation and shared authority." />
+    <meta
+      name="description"
+      content="How nntp2 plans to support groups with no server to hold one: group conversations, votes, reputation and shared authority."
+    />
     <title>Groups and community · nntp2</title>
     <link rel="icon" href="./favicon.svg" />
     <link rel="stylesheet" href="./style.css" />
@@ -29,15 +32,15 @@
         <p class="eyebrow">Groups and community</p>
         <h1>A group with no room to meet in.</h1>
         <p class="lede">
-          A platform gives a group a room, and the platform owns the room. nntp2 has no room to give. A
-          group is something its members' readers work out, each for itself, from what every member
-          publishes in a repository of their own.
+          A platform gives a group a room, and the platform owns the room. nntp2 has no room to give. A group is
+          something its members' readers work out, each for itself, from what every member publishes in a repository of
+          their own.
         </p>
         <div class="note">
           <p>
-            <strong>None of this is built yet.</strong> This page describes plans. Each one is marked with
-            how far it has got, and links to its file, where the open questions are. What is marked as
-            decided can still change before it is built.
+            <strong>None of this is built yet.</strong> This page describes plans. Each one is marked with how far it
+            has got, and links to its file, where the open questions are. What is marked as decided can still change
+            before it is built.
           </p>
         </div>
       </section>
@@ -45,22 +48,33 @@
       <section aria-labelledby="how">
         <h2 id="how">How a group can exist at all</h2>
         <p class="prose-wide">
-          Take a vote among three people. Nobody collects the ballots. Each member signs their own vote
-          into their own repository, and every member's reader fetches all three and counts.
+          Take a vote among three people. Nobody collects the ballots. Each member signs their own vote into their own
+          repository, and every member's reader fetches all three and counts.
         </p>
-        <div class="repo-row" role="img" aria-label="Three repositories, one for each member, each holding that member's signed vote. Every member's reader reads all three and works out the same result.">
+        <div
+          class="repo-row"
+          role="img"
+          aria-label="Three repositories, one for each member, each holding that member's signed vote. Every member's reader reads all three and works out the same result."
+        >
           <div class="repo-box"><b>facetcounter-test's repository</b><span>sig:</span> … vote: option 2</div>
           <div class="repo-box"><b>brianKantor's repository</b><span>sig:</span> … vote: option 2</div>
           <div class="repo-box"><b>philLapsley's repository</b><span>sig:</span> … vote: option 1</div>
         </div>
-        <p class="result small muted">Every member's reader reads the same three signed files and works out the same result.</p>
+        <p class="result small muted">
+          Every member's reader reads the same three signed files and works out the same result.
+        </p>
         <p class="prose-wide" style="margin-top: 1.5rem">
-          The same shape serves a conversation, a reaction count or a list of who is coming to an event.
-          Three rules that hold for everything in nntp2 hold here too, and they are what makes groups hard:
+          The same shape serves a conversation, a reaction count or a list of who is coming to an event. Three rules
+          that hold for everything in nntp2 hold here too, and they are what makes groups hard:
         </p>
         <ol class="prose-wide">
-          <li>Everything a person writes is in that person's own repository, signed by them. Nothing of one person's is stored in another's.</li>
-          <li>The owner can change or remove their own content at any time, so nothing can depend on content staying put.</li>
+          <li>
+            Everything a person writes is in that person's own repository, signed by them. Nothing of one person's is
+            stored in another's.
+          </li>
+          <li>
+            The owner can change or remove their own content at any time, so nothing can depend on content staying put.
+          </li>
           <li>There is no party whose word everyone accepts. Each reader decides for itself.</li>
         </ol>
       </section>
@@ -71,33 +85,48 @@
           <p>
             A post for a group starts with a post that only some people can read.
             <a data-plan="private-posts" href="https://github.com/facetcounter/nntp2/tree/main/plans">Private posts</a>
-            let you choose who can open a post: one person, several, or only yourself. The post is still a
-            file in your public repository, encrypted. Everyone else sees that you published something
-            private, when, about how large it is and how many can read it, and not what it says or who can
-            read it. A reply to a private post is private to the same readers.
+            let you choose who can open a post: one person, several, or only yourself. The post is still a file in your
+            public repository, encrypted. Everyone else sees that you published something private, when, about how large
+            it is and how many can read it, and not what it says or who can read it. A reply to a private post is
+            private to the same readers.
           </p>
           <p>
-            A <a data-plan="conversation-view" href="https://github.com/facetcounter/nntp2/tree/main/plans">conversation</a>
-            is a way of reading a thread: its messages in one flat list, as a chat shows them, each marked
-            with the one it answers. Over a thread of private posts, that is a private message or a group
-            message. It needs no new kind of content.
+            A
+            <a data-plan="conversation-view" href="https://github.com/facetcounter/nntp2/tree/main/plans"
+              >conversation</a
+            >
+            is a way of reading a thread: its messages in one flat list, as a chat shows them, each marked with the one
+            it answers. Over a thread of private posts, that is a private message or a group message. It needs no new
+            kind of content.
           </p>
         </div>
         <div class="two">
           <div>
             <h3>Decided so far</h3>
             <ul class="decided">
-              <li>A conversation is a thread underneath. Each member may hold a different set of its messages at any moment, because each fetches at a different time, so the reader shows a placeholder for a message it lacks.</li>
-              <li>To take part, a member pulls every other member. The app does not let you write until you do, so that nobody is left out for want of a key.</li>
+              <li>
+                A conversation is a thread underneath. Each member may hold a different set of its messages at any
+                moment, because each fetches at a different time, so the reader shows a placeholder for a message it
+                lacks.
+              </li>
+              <li>
+                To take part, a member pulls every other member. The app does not let you write until you do, so that
+                nobody is left out for want of a key.
+              </li>
               <li>Every message has the same readers. A change of members is a new conversation.</li>
-              <li>Nothing pads the picture for onlookers: they can see that a few people publish private items in turn.</li>
+              <li>
+                Nothing pads the picture for onlookers: they can see that a few people publish private items in turn.
+              </li>
             </ul>
           </div>
           <div>
             <h3>Still open</h3>
             <ul class="open">
               <li>Whether the feed shows a public conversation as one entry or as every message.</li>
-              <li>How much of who talks to whom should be hidden, and at what cost: <a data-plan="signal" href="https://github.com/facetcounter/nntp2/tree/main/plans">signal</a>.</li>
+              <li>
+                How much of who talks to whom should be hidden, and at what cost:
+                <a data-plan="signal" href="https://github.com/facetcounter/nntp2/tree/main/plans">signal</a>.
+              </li>
             </ul>
           </div>
         </div>
@@ -107,10 +136,10 @@
         <h2 id="votes">Votes</h2>
         <div class="prose-wide">
           <p>
-            A group can decide something by <a data-plan="group-votes" href="https://github.com/facetcounter/nntp2/tree/main/plans">vote</a>.
-            A motion offers several options and names the members who may vote, which of them must, how many
-            votes make a quorum, and what share an option needs to pass. Each vote is a signed item in the
-            voter's own repository.
+            A group can decide something by
+            <a data-plan="group-votes" href="https://github.com/facetcounter/nntp2/tree/main/plans">vote</a>. A motion
+            offers several options and names the members who may vote, which of them must, how many votes make a quorum,
+            and what share an option needs to pass. Each vote is a signed item in the voter's own repository.
           </p>
         </div>
         <div class="two">
@@ -120,17 +149,36 @@
               <li>A motion is a choice among options, not only yes or no.</li>
               <li>The proposer chooses who can read the motion and its votes: everyone, or the members only.</li>
               <li>Members need not be connections of each other. The motion says where each member publishes.</li>
-              <li>A vote closes when no member who has not voted could change the result, and otherwise at the motion's closing time.</li>
-              <li>A member can change or remove their vote at any time, as they can any content. The result is what the members' repositories say now, so a closed result can open again.</li>
+              <li>
+                A vote closes when no member who has not voted could change the result, and otherwise at the motion's
+                closing time.
+              </li>
+              <li>
+                A member can change or remove their vote at any time, as they can any content. The result is what the
+                members' repositories say now, so a closed result can open again.
+              </li>
             </ul>
           </div>
           <div>
             <h3>Still open</h3>
             <ul class="open">
-              <li>A result that stays final, and a closing time that nobody can backdate, need someone whose word the group accepts. That is the question under “Shared authority” below.</li>
+              <li>
+                A result that stays final, and a closing time that nobody can backdate, need someone whose word the
+                group accepts. That is the question under “Shared authority” below.
+              </li>
               <li>Whether abstaining is always offered, and how it counts.</li>
-              <li><a data-plan="ranked-choice" href="https://github.com/facetcounter/nntp2/tree/main/plans">Ranked choice</a>: ranking the options, counted in rounds.</li>
-              <li><a data-plan="secret-ballots" href="https://github.com/facetcounter/nntp2/tree/main/plans">Secret ballots</a>: ballots added up while sealed, so that only the totals are ever opened and no member is trusted to count. It needs cryptography beyond what the tools use today, and a review by someone who did not write it.</li>
+              <li>
+                <a data-plan="ranked-choice" href="https://github.com/facetcounter/nntp2/tree/main/plans"
+                  >Ranked choice</a
+                >: ranking the options, counted in rounds.
+              </li>
+              <li>
+                <a data-plan="secret-ballots" href="https://github.com/facetcounter/nntp2/tree/main/plans"
+                  >Secret ballots</a
+                >: ballots added up while sealed, so that only the totals are ever opened and no member is trusted to
+                count. It needs cryptography beyond what the tools use today, and a review by someone who did not write
+                it.
+              </li>
             </ul>
           </div>
         </div>
@@ -141,23 +189,22 @@
         <div class="prose-wide">
           <p>
             <a data-plan="reputation" href="https://github.com/facetcounter/nntp2/tree/main/plans">Reputation</a>
-            is how a reader could judge a key it has never dealt with, from what people it already trusts
-            say about that key. The raw material exists already: a connection is a public, signed statement
-            that says “I pull from this key”. The first step is to let a connection carry something about
-            the quality of the relationship, beyond the fact that it exists.
+            is how a reader could judge a key it has never dealt with, from what people it already trusts say about that
+            key. The raw material exists already: a connection is a public, signed statement that says “I pull from this
+            key”. The first step is to let a connection carry something about the quality of the relationship, beyond
+            the fact that it exists.
           </p>
           <p>
-            Finding people worth reading is then a kind of gathering: collecting what is said about keys you
-            do not have.
+            Finding people worth reading is then a kind of gathering: collecting what is said about keys you do not
+            have.
           </p>
           <p>
-            The hard part is written down and not solved. What your own circle says about a key is a small
-            sample, and one that the key's owner can pick. Someone can be honest with a person you know and
-            have lied to a thousand others, and nothing you pull shows it. So reputation needs statements
-            from beyond your connections, and each way of getting them has a cost: a static host cannot
-            answer “who has said anything about this key”, whatever gathers the statements can leave some
-            out, and counting statements from strangers lets many made-up keys speak as loudly as many real
-            people.
+            The hard part is written down and not solved. What your own circle says about a key is a small sample, and
+            one that the key's owner can pick. Someone can be honest with a person you know and have lied to a thousand
+            others, and nothing you pull shows it. So reputation needs statements from beyond your connections, and each
+            way of getting them has a cost: a static host cannot answer “who has said anything about this key”, whatever
+            gathers the statements can leave some out, and counting statements from strangers lets many made-up keys
+            speak as loudly as many real people.
           </p>
         </div>
       </section>
@@ -166,22 +213,35 @@
         <h2 id="authority">Shared authority</h2>
         <div class="prose-wide">
           <p>
-            Four things that communities expect each need someone whose word many readers accept, and the
-            model has no such party. They are kept together as one question,
-            <a data-plan="shared-authority" href="https://github.com/facetcounter/nntp2/tree/main/plans">shared authority</a>,
-            until it is decided how, or whether, to bring one in on purpose.
+            Four things that communities expect each need someone whose word many readers accept, and the model has no
+            such party. They are kept together as one question,
+            <a data-plan="shared-authority" href="https://github.com/facetcounter/nntp2/tree/main/plans"
+              >shared authority</a
+            >, until it is decided how, or whether, to bring one in on purpose.
           </p>
         </div>
         <div class="grid">
-          <div class="card"><h3>Moderation</h3><p>Hiding or removing content for more than one reader.</p></div>
-          <div class="card"><h3>Federation</h3><p>Servers that hold or pass on content for many users.</p></div>
-          <div class="card"><h3>Aggregation</h3><p>Counts, search and trends across people a reader does not pull.</p></div>
-          <div class="card"><h3>Reputation</h3><p>A standing for a user that others can rely on.</p></div>
+          <div class="card">
+            <h3>Moderation</h3>
+            <p>Hiding or removing content for more than one reader.</p>
+          </div>
+          <div class="card">
+            <h3>Federation</h3>
+            <p>Servers that hold or pass on content for many users.</p>
+          </div>
+          <div class="card">
+            <h3>Aggregation</h3>
+            <p>Counts, search and trends across people a reader does not pull.</p>
+          </div>
+          <div class="card">
+            <h3>Reputation</h3>
+            <p>A standing for a user that others can rely on.</p>
+          </div>
         </div>
         <p class="prose-wide" style="margin-top: 1.5rem">
-          One idea being weighed: an authority could be an ordinary key that readers choose to follow for
-          one purpose, so that trusting it stays each reader's own decision. Until then, moderation is what
-          already exists: you see the people you chose to pull from, and you can stop.
+          One idea being weighed: an authority could be an ordinary key that readers choose to follow for one purpose,
+          so that trusting it stays each reader's own decision. Until then, moderation is what already exists: you see
+          the people you chose to pull from, and you can stop.
         </p>
       </section>
 
@@ -194,19 +254,36 @@
           </div>
           <div class="card">
             <h3><a data-plan="events" href="https://github.com/facetcounter/nntp2/tree/main/plans">Events</a></h3>
-            <p>An event with a time and a place. Each answer is in the answerer's own repository, and the reader lists who is coming.</p>
+            <p>
+              An event with a time and a place. Each answer is in the answerer's own repository, and the reader lists
+              who is coming.
+            </p>
           </div>
           <div class="card">
             <h3><a data-plan="mentions" href="https://github.com/facetcounter/nntp2/tree/main/plans">Mentions</a></h3>
             <p>Naming someone in a post, so that their reader can show them what mentions them.</p>
           </div>
           <div class="card">
-            <h3><a data-plan="reposts-and-quotes" href="https://github.com/facetcounter/nntp2/tree/main/plans">Reposts and quotes</a></h3>
-            <p>Passing someone's post on to the people who pull from you. It is how content travels past its author's own connections.</p>
+            <h3>
+              <a data-plan="reposts-and-quotes" href="https://github.com/facetcounter/nntp2/tree/main/plans"
+                >Reposts and quotes</a
+              >
+            </h3>
+            <p>
+              Passing someone's post on to the people who pull from you. It is how content travels past its author's own
+              connections.
+            </p>
           </div>
           <div class="card">
-            <h3><a data-plan="web-annotations" href="https://github.com/facetcounter/nntp2/tree/main/plans">Web annotations</a></h3>
-            <p>Anything you can publish, attached to a place on any web page, and shown there to your connections by a browser extension.</p>
+            <h3>
+              <a data-plan="web-annotations" href="https://github.com/facetcounter/nntp2/tree/main/plans"
+                >Web annotations</a
+              >
+            </h3>
+            <p>
+              Anything you can publish, attached to a place on any web page, and shown there to your connections by a
+              browser extension.
+            </p>
           </div>
         </div>
       </section>

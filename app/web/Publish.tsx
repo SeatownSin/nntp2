@@ -45,7 +45,11 @@ export function SyncBar() {
         <button className="secondary" onClick={() => fetchAll.mutate()} disabled={fetching}>
           {fetchAll.isPending ? "Fetching…" : "Fetch"}
         </button>
-        <button className="secondary" onClick={() => start("publish")} disabled={publish.isPending || !pending || stopped}>
+        <button
+          className="secondary"
+          onClick={() => start("publish")}
+          disabled={publish.isPending || !pending || stopped}
+        >
           {publish.isPending ? "Publishing…" : "Publish"}
         </button>
         <div className="sync-state">
@@ -121,7 +125,9 @@ function Confirm(props: {
         </label>
       </div>
       {!askAgain && (
-        <p className="muted small">From then on "Publish" publishes at once. You can turn this back on in your profile.</p>
+        <p className="muted small">
+          From then on "Publish" publishes at once. You can turn this back on in your profile.
+        </p>
       )}
     </Dialog>
   );

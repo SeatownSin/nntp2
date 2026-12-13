@@ -60,8 +60,9 @@ export const STEPS: readonly Step[] = [
     does: "Phil presses “Publish”, reads the warning that publishing is permanent, and confirms.",
     sees: "The post is public now, and anyone may keep a copy of it. It is still in nobody else's feed, because nobody pulls from Phil.",
     context: "publishing",
-    async run(world) {
+    run(world) {
       sim.publish(world, PHIL);
+      return Promise.resolve();
     },
   },
   {
@@ -128,7 +129,12 @@ export const STEPS: readonly Step[] = [
     sees: "Brian and facetcounter-test see the new text, marked “edited”, and Brian's reply says it answers an earlier version. Only Phil can edit the post, because nobody else can sign as Phil.",
     context: "removing",
     async run(world, made) {
-      await sim.edit(world, PHIL, made.post!.id, "Is anyone out there? This is my first post, and now I know that someone is.");
+      await sim.edit(
+        world,
+        PHIL,
+        made.post!.id,
+        "Is anyone out there? This is my first post, and now I know that someone is.",
+      );
       sim.publish(world, PHIL);
       await sim.fetchAll(world, BRIAN);
       await sim.fetchAll(world, ME);

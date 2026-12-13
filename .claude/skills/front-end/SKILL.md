@@ -118,23 +118,21 @@ There are three places for state. Choose by where the state comes from.
    and that roles, labels and test ids are there. Leave the logic to the
    hook's tests.
 3. A test never reaches the real server. Stand in for `app/web/api.ts`.
-4. Code passes the linter and is formatted by the formatter before it is
-   done. Do not turn a lint rule off in a line without a comment that says
-   why.
+4. Code passes `npm run lint` and is formatted by `npm run format` before
+   it is done. `eslint.config.js` holds the rules. Do not turn a lint rule
+   off in a line without a comment that says why.
 
 ## Not built yet
 
-1. There is no linter and no formatter:
-   [lint-and-format](../../../plans/ready/lint-and-format.md).
-2. Only `Markdown.ts`, `involves.ts`, `lastError.ts`, `fetches.ts` and
+1. Only `Markdown.ts`, `involves.ts`, `lastError.ts`, `fetches.ts` and
    `operations.ts` have tests, in `test/`. Nothing can run a test of a
    `.tsx` file or of a hook:
    [front-end-tests](../../../plans/ready/front-end-tests.md).
-3. Most logic is inside components:
+2. Most logic is inside components:
    [component-hooks](../../../plans/todo/component-hooks.md).
-4. There is no way to choose another look: [themes](../../../plans/todo/themes.md).
-5. All text is English, written in the markup:
+3. There is no way to choose another look: [themes](../../../plans/todo/themes.md).
+4. All text is English, written in the markup:
    [localization](../../../plans/todo/localization.md).
-6. The boxes for an edit, a reply and an image's description have no
+5. The boxes for an edit, a reply and an image's description have no
    label, and the button that adds a reaction has no `aria-label`:
    [accessibility](../../../plans/todo/accessibility.md).

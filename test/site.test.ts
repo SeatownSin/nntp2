@@ -54,12 +54,22 @@ test("the guide plays the walkthrough, and each person sees what it says", async
 
   assert.deepEqual(await feed("Brian adds Phil as a connection", BRIAN), [`philLapsley: ${first}`]);
 
-  assert.deepEqual(await feed("Brian replies and reacts", BRIAN), [`philLapsley: ${first} 👍1`, "  brianKantor: I am. Welcome!"]);
-  assert.deepEqual(await feed("Brian replies and reacts", PHIL), [`philLapsley: ${first}`], "Phil does not pull from Brian");
+  assert.deepEqual(await feed("Brian replies and reacts", BRIAN), [
+    `philLapsley: ${first} 👍1`,
+    "  brianKantor: I am. Welcome!",
+  ]);
+  assert.deepEqual(
+    await feed("Brian replies and reacts", PHIL),
+    [`philLapsley: ${first}`],
+    "Phil does not pull from Brian",
+  );
 
   assert.deepEqual(await feed("Phil adds Brian", PHIL), [`philLapsley: ${first} 👍1`, "  brianKantor: I am. Welcome!"]);
 
-  assert.deepEqual(await feed("facetcounter-test adds Brian, and not Phil", ME), ["?: (not here) 👍1", "  brian: I am. Welcome!"]);
+  assert.deepEqual(await feed("facetcounter-test adds Brian, and not Phil", ME), [
+    "?: (not here) 👍1",
+    "  brian: I am. Welcome!",
+  ]);
 
   assert.deepEqual(await feed("facetcounter-test adds Phil", ME), [`phil: ${first} 👍1`, "  brian: I am. Welcome!"]);
 
@@ -78,7 +88,10 @@ test("the same identities play the same people each time", async () => {
   const identities = await sim.newIdentities(HANDLES);
   const a = await play(identities, 1, START);
   const b = await play(identities, STEPS.length, START);
-  assert.deepEqual(a.people.map((p) => p.identity.publicKey), b.people.map((p) => p.identity.publicKey));
+  assert.deepEqual(
+    a.people.map((p) => p.identity.publicKey),
+    b.people.map((p) => p.identity.publicKey),
+  );
   const view = await sim.viewOf(b, ME);
   assert.deepEqual(view.connections, ["brian", "phil"]);
   assert.equal(view.unpublished, 0);
@@ -125,7 +138,10 @@ test("the entry page's reader combines the folders it pulls, and only those", as
 
   assert.deepEqual(await fileLines(world, ME), ["Hello from my own folder.", "I'll be there. -> brianKantor"]);
   assert.deepEqual(await fileLines(world, BRIAN), ["Lunch on Friday?", "I am. Welcome! -> philLapsley"]);
-  assert.deepEqual(await fileLines(world, PHIL), ["Is anyone out there?", "Hello back, from mine. -> facetcounter-test"]);
+  assert.deepEqual(await fileLines(world, PHIL), [
+    "Is anyone out there?",
+    "Hello back, from mine. -> facetcounter-test",
+  ]);
 });
 
 test("adding and deleting a file on the entry page changes the owner's folder alone", async () => {
@@ -162,13 +178,18 @@ test("a copy of a signed file checks with the signed words and with no others", 
 test("the verbs page names the verbs of the verbs plan, with the commands they have now", () => {
   const dir = path.resolve(import.meta.dirname, "../plans");
   const file = ["ready", "done"].map((state) => path.join(dir, state, "verbs.md")).find((f) => fs.existsSync(f))!;
-  const rows = [...fs.readFileSync(file, "utf8").matchAll(/^\| `([a-z]+ [a-z]+)` \| (reads|changes) \|[^|]*\|[^|]*\| ([^|]*) \|/gm)];
+  const rows = [
+    ...fs.readFileSync(file, "utf8").matchAll(/^\| `([a-z]+ [a-z]+)` \| (reads|changes) \|[^|]*\|[^|]*\| ([^|]*) \|/gm),
+  ];
   const planned = rows.map(([, name, kind, command]) => {
     const now = command!.trim().replaceAll("`", "");
     return `${name} ${kind} ${now === "none" ? "" : now}`.trim();
   });
   assert.ok(planned.length > 10, "the table in the verbs plan was not found");
-  assert.deepEqual(VERBS.map((v) => `${v.name} ${v.changes ? "changes" : "reads"} ${v.command ?? ""}`.trim()), planned);
+  assert.deepEqual(
+    VERBS.map((v) => `${v.name} ${v.changes ? "changes" : "reads"} ${v.command ?? ""}`.trim()),
+    planned,
+  );
 });
 
 test("a plan becomes an entry of the roadmap", () => {
@@ -198,7 +219,11 @@ test("a plan becomes an entry of the roadmap", () => {
 });
 
 test("a ready plan's summary is the paragraph under Goal, and an unlisted plan goes under the hood", () => {
-  const plan = parsePlan("something-new", "ready", "# Something new\n\n## Goal\n\nA user can do it.\n\n## Design\n\nHow.\n");
+  const plan = parsePlan(
+    "something-new",
+    "ready",
+    "# Something new\n\n## Goal\n\nA user can do it.\n\n## Design\n\nHow.\n",
+  );
   assert.equal(plan.summary, "A user can do it.");
   assert.deepEqual(plan.after, []);
   assert.equal(plan.low, false);

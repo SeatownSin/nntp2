@@ -3,10 +3,9 @@ import { connectionName } from "./names.ts";
 
 /** When anything was last fetched, or undefined if nothing ever was. */
 export function lastFetched(list: Connections): string | undefined {
-  return list.connections.flatMap((c) => c.fetchedAt ?? []).reduce<string | undefined>(
-    (a, b) => (a === undefined || Date.parse(b) > Date.parse(a) ? b : a),
-    undefined,
-  );
+  return list.connections
+    .flatMap((c) => c.fetchedAt ?? [])
+    .reduce<string | undefined>((a, b) => (a === undefined || Date.parse(b) > Date.parse(a) ? b : a), undefined);
 }
 
 /**

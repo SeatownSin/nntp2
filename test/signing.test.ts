@@ -90,7 +90,10 @@ test("any change to an item is detected", async () => {
   await invalid(readItem(swap(raw, "title: T", "title: X")), "header changed");
   await invalid(readItem(swap(raw, "version: 1", "version: 2")), "version changed");
   await invalid(readItem(swap(raw, `id: ${"e".repeat(32)}`, `id: ${"f".repeat(32)}`)), "id changed");
-  await invalid(readItem(swap(raw, "title: T", "title: T\nref: " + "a".repeat(64) + "/" + "b".repeat(32))), "header added");
+  await invalid(
+    readItem(swap(raw, "title: T", "title: T\nref: " + "a".repeat(64) + "/" + "b".repeat(32))),
+    "header added",
+  );
   await invalid(readItem(swap(raw, me.publicKey, other.publicKey)), "author swapped");
   await invalid(readItem(swap(raw, sigLine(raw), sigLine(theirs.raw))), "signature swapped");
 });
@@ -149,7 +152,8 @@ test("a reaction survives a round trip", async () => {
 
 test("one emoji is one grapheme cluster with no space or control character", () => {
   for (const ok of ["👍", "❤️", "👨‍👩‍👧", "🇳🇿", "🎉"]) assert.equal(isEmoji(ok), true, ok);
-  for (const bad of ["", "👍👍", "hi", "👍 ", " ", "\n", "\u0007", "🇳🇿🇳🇿"]) assert.equal(isEmoji(bad), false, JSON.stringify(bad));
+  for (const bad of ["", "👍👍", "hi", "👍 ", " ", "\n", "\u0007", "🇳🇿🇳🇿"])
+    assert.equal(isEmoji(bad), false, JSON.stringify(bad));
   assert.equal(isEmoji("👍" + "\u{1F3FD}".repeat(20)), false, "over 64 bytes");
 });
 
@@ -171,8 +175,30 @@ test("a reaction that breaks the rules is rejected, and writeItem will not sign 
     );
   await readItem(await signed([["ref", to]], "👍"));
   await invalid(readItem(await signed([], "👍")), "no ref");
-  await invalid(readItem(await signed([["ref", to], ["ref", to]], "👍")), "two refs");
-  await invalid(readItem(await signed([["title", "Nice"], ["ref", to]], "👍")), "a title");
+  await invalid(
+    readItem(
+      await signed(
+        [
+          ["ref", to],
+          ["ref", to],
+        ],
+        "👍",
+      ),
+    ),
+    "two refs",
+  );
+  await invalid(
+    readItem(
+      await signed(
+        [
+          ["title", "Nice"],
+          ["ref", to],
+        ],
+        "👍",
+      ),
+    ),
+    "a title",
+  );
   await invalid(readItem(await signed([["ref", to]], "👍🎉")), "two emoji");
   await invalid(readItem(await signed([["ref", to]], "nice")), "a word");
   await invalid(readItem(await signed([["ref", to]], "")), "an empty body");
@@ -203,14 +229,22 @@ test("a profile survives a round trip", async () => {
       alias: "al",
       others: [],
     },
-    { publicKey: bob.publicKey, type: "pull", location: "https://example.com/b.git?x=1", others: [["since", "2026"]] as const },
+    {
+      publicKey: bob.publicKey,
+      type: "pull",
+      location: "https://example.com/b.git?x=1",
+      others: [["since", "2026"]] as const,
+    },
   ];
   const raw = await writeProfile(me, { handle: "facetcounter-test", connections, bio: "Hello.\n" });
   const profile = await readProfile(raw, me.publicKey);
   assert.equal(profile.publicKey, me.publicKey);
   assert.equal(profile.handle, "facetcounter-test");
   assert.deepEqual(profile.connections, connections);
-  assert.match(new TextDecoder().decode(raw), /^connection: key=[0-9a-f]{64} type=pull location=git@github.com:alice\/alice-nntp2.git handle=alice alias=al$/m);
+  assert.match(
+    new TextDecoder().decode(raw),
+    /^connection: key=[0-9a-f]{64} type=pull location=git@github.com:alice\/alice-nntp2.git handle=alice alias=al$/m,
+  );
   assert.equal(profile.bio, "Hello.\n");
 });
 
@@ -262,7 +296,10 @@ test("writeProfile refuses a malformed or repeated connection", async () => {
   await assert.rejects(writeProfile(me, { connections: [{ ...c, location: "has space" }] }), "space");
   await assert.rejects(writeProfile(me, { connections: [{ ...c, location: "" }] }), "empty location");
   await assert.rejects(writeProfile(me, { connections: [{ ...c, type: "Pull!" }] }), "bad type");
-  await assert.rejects(writeProfile(me, { connections: [{ ...c, others: [["alias", "x"]] }] }), "known field as unknown");
+  await assert.rejects(
+    writeProfile(me, { connections: [{ ...c, others: [["alias", "x"]] }] }),
+    "known field as unknown",
+  );
   await assert.rejects(writeProfile(me, { connections: [c, { ...c, alias: "again" }] }), "listed twice");
 });
 
@@ -288,13 +325,17 @@ test("an item's files survive a round trip, and a name this code does not know i
   await assert.rejects(writeItem(me, { files: [...names, `${"a".repeat(64)}.png`], body: text("hi") }), /at most 4/);
   await assert.rejects(writeItem(me, { files: ["../profile.txt"], body: text("hi") }));
 
-  const later = await writeSigned(me, [
-    { key: "id", value: "a".repeat(32) },
-    { key: "version", value: "1" },
-    { key: "created", value: "2026-12-09T00:00:00Z" },
-    { key: "type", value: "text/markdown" },
-    { key: "file", value: `${"a".repeat(64)}.mp4` },
-    { key: "file", value: names[0]! },
-  ], text("hi"));
+  const later = await writeSigned(
+    me,
+    [
+      { key: "id", value: "a".repeat(32) },
+      { key: "version", value: "1" },
+      { key: "created", value: "2026-12-09T00:00:00Z" },
+      { key: "type", value: "text/markdown" },
+      { key: "file", value: `${"a".repeat(64)}.mp4` },
+      { key: "file", value: names[0]! },
+    ],
+    text("hi"),
+  );
   assert.deepEqual((await readItem(later)).files, [names[0]]);
 });
