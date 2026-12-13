@@ -1,5 +1,7 @@
 # Component hooks
 
+After: front-end-state
+
 Move the logic out of the components in `app/web/` into hooks, as
 "Components" in the [front-end skill](../../.claude/skills/front-end/SKILL.md)
 says, so that a component is mostly markup and the logic can be tested

@@ -24,6 +24,24 @@ plans/
 3. One piece of work for each file. If a plan grows two independent parts,
    split it into two plans.
 
+## Order
+
+1. When a plan cannot be built until another is, put a line straight under
+   its title: `After: front-end-state, verbs`. Then
+   `grep -r '^After:' plans/` shows the order, and nobody has to read every
+   plan to find it.
+2. Name each plan by its file name, with no link and no `.md`. The name
+   stays when the file moves between folders, and a link would break.
+3. Name only a plan that has to be built first: building in the other
+   order would make this plan wrong or impossible. Do not name a plan this
+   one only mentions, or one that is merely better done first.
+4. Say why in the plan's own text, as
+   [front-end-tests](../../../plans/ready/front-end-tests.md) does. The
+   line says what, and the reader still needs the reason.
+5. Leave the line out when a plan waits on nothing. A stub and a ready plan
+   both take the line, and either can name a plan in either folder.
+6. Do not start building a plan while its `After:` line names anything.
+
 ## A stub, in `todo/`
 
 1. Start with a title, then one or two sentences on what it is and why we
@@ -59,6 +77,9 @@ in `todo/`.
 2. Add a "Result" section at the end: what was built, the files it touched,
    and anything that differs from the plan, with the reason. Leave the rest
    of the plan as it was, so the two can be compared.
-3. Add a stub to `todo/` for anything the work left for later.
-4. A done plan is a record, and it is the one place where history belongs.
+3. Take the plan's name out of every `After:` line that has it, and
+   remove a line that is left empty. An `After:` line then names only what
+   is still waiting.
+4. Add a stub to `todo/` for anything the work left for later.
+5. A done plan is a record, and it is the one place where history belongs.
    The README and the skills still describe only what is true now.

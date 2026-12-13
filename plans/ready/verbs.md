@@ -1,5 +1,7 @@
 # Verbs
 
+After: front-end-state
+
 ## Goal
 
 Everything a user can do is a verb, named by a thing and an action and
@@ -129,8 +131,8 @@ A library for other code to import is not part of this.
    every command it shows take the new names and `--json`.
 5. `docs/walkthrough.md` and the other skills take the new names wherever
    they show a command.
-6. If [front-end-state](front-end-state.md) is built first, its
-   `queries.ts` takes the `feed` field from the routes that sign an item.
+6. `app/web/queries.ts`, which [front-end-state](front-end-state.md)
+   writes, takes the `feed` field from the routes that sign an item.
 
 ## Done when
 
