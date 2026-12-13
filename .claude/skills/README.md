@@ -15,7 +15,10 @@ task matches its `description`. People can read them here.
 | [commands](commands/SKILL.md)                      | `src/cli.ts`, `src/store.ts`, `src/tree.ts`, `src/git.ts`, adding or changing a command |
 | [connections](connections/SKILL.md)                | `src/connections.ts`: copies of connections, fetching, verifying, disconnecting |
 | [content](content/SKILL.md)                        | Kinds of content, what a content repository holds, reading other people's content |
+| [front-end](front-end/SKILL.md)                    | React components and hooks in `app/web/`: state, tests, accessibility, text and colours |
 | [keys-and-encryption](keys-and-encryption/SKILL.md) | Keys, signing, verifying, encryption, key files    |
 | [plans](plans/SKILL.md)                            | Anything in `plans/`: adding work, planning it, finishing it |
 | [structure](structure/SKILL.md)                    | Where a file, setting or piece of state belongs; changes to the file format |
+| [verbs](verbs/SKILL.md)                            | Anything the user can do: its name, its one definition, its command and its route |
+| [web-platform](web-platform/SKILL.md)              | Dialogs, menus, forms, images, motion and colour in `app/web/`: what the browser already does |
 | [writing-skills](writing-skills/SKILL.md)          | Writing or editing a skill                          |

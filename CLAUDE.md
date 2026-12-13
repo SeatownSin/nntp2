@@ -14,3 +14,7 @@ each subject. `plans/` holds the work that is not done yet.
    `mise.toml`.
 6. Never commit to `main`. Work on a branch, in a worktree when other work
    runs at the same time, and follow the `branches-and-worktrees` skill.
+7. When an example, a test or a document needs people, use `facetcounter`,
+   `brianKantor` and `philLapsley`, or Brian and Phil for short. They are
+   the users the simulations and the walkthrough run as. Do not use Alice,
+   Bob, Sue or other made-up names.

@@ -113,8 +113,8 @@ ways, which the reader checks by reading both profiles.
 
 Names come from connections, never from what a stranger claims. The reader
 shows a connection by your alias for them, else by the handle your
-connection recorded. It shows a connection of a connection as "alice calls
-this key bob". A stranger who takes someone's handle appears in nobody's
+connection recorded. It shows a connection of a connection as "brianKantor
+calls this key phil". A stranger who takes someone's handle appears in nobody's
 connections, so the reader has no name to show for them.
 
 ### The reader
@@ -164,6 +164,7 @@ scripts/worktree.sh  makes a worktree for a branch, set up to act as a user
 scripts/sim.sh       runs the app for several users
 scripts/experiment.ts starts and resets a branch of everyone's content repository
 scripts/walkthrough.ts runs docs/walkthrough.md in Chrome, on a branch
+scripts/web-guides.ts  copies the guides of Modern Web Guidance into the web-platform skill
 test/
 ```
 

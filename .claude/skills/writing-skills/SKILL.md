@@ -52,9 +52,13 @@ A skill says what is true now and why. It does not say how we got here.
 2. Use the same word for the same thing every time, and use the README's
    words: public key, handle, alias, item, profile, connection, content
    repository.
-3. Write full sentences. Put names of files, headers, commands and values in
+3. When an example needs people, use `facetcounter`, `brianKantor` and
+   `philLapsley`, the users the simulations and the walkthrough run as, and
+   not Alice and Bob. An example then matches what a reader sees when they
+   run the app.
+4. Write full sentences. Put names of files, headers, commands and values in
    backticks.
-4. Use "must" and "never" only for rules whose breach is a security or data
+5. Use "must" and "never" only for rules whose breach is a security or data
    loss bug. Everything else is a plain instruction.
 
 ## Upkeep
