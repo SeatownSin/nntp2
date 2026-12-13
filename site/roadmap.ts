@@ -88,6 +88,7 @@ export const THEMES: Readonly<Record<string, string>> = {
 
   "local-app": "The app",
   "app-layout": "The app",
+  preferences: "The app",
   "update-app": "The app",
   "dark-mode-toggle": "The app",
   themes: "The app",

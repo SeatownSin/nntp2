@@ -39,9 +39,15 @@ the plan.
 
 1. What stands in for the warning in continuous mode. Is it shown once,
    when the user turns the mode on, and is that their answer for every
-   publish after it?
-2. Where the choice is kept, and what a new user starts with. On demand is
-   the careful one.
+   publish after it? "Don't show this again" in the publish dialog is
+   already such an answer, for on demand. With
+   [private posts](../ready/private-posts.md) there are two warnings, each
+   with its own answer, and continuous mode has to respect both.
+2. What a new user starts with. On demand is the careful one. The choice
+   can be kept as "Don't show this again" is, in the browser, for one
+   identity on one branch, and be on the
+   [Preferences page](../ready/preferences.md) as well as or in place of the
+   header. The command line would not see it there.
 3. Is it one verb that does all three, such as `post create` with the mode
    on, or does the caller run `post create`, `repository publish` and
    `connection pull` in turn? The command line needs the same answer as

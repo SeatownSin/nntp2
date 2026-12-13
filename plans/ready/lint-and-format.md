@@ -15,10 +15,10 @@ from a command, not from a review.
    documents are wrapped by hand.
 2. ESLint lints, with one `eslint.config.js` for the whole repository:
    `typescript-eslint`'s recommended rules with type information
-   everywhere, and for `app/web/` also `eslint-plugin-react-hooks` and
-   `eslint-plugin-jsx-a11y`, both at their recommended rules. One linter
-   for all the code is simpler than a second set of rules for the front
-   end, and `src/` gains from the same checks.
+   everywhere, and for the React code in `app/web/` and `site/` also
+   `eslint-plugin-react-hooks` and `eslint-plugin-jsx-a11y`, both at their
+   recommended rules. One linter for all the code is simpler than a second
+   set of rules for the front end, and `src/` gains from the same checks.
 3. `eslint-config-prettier` turns off the lint rules that argue with the
    formatter.
 4. Two rules that the [front-end skill](../../.claude/skills/front-end/SKILL.md)
@@ -35,9 +35,9 @@ from a command, not from a review.
    the repository and commit that alone, so the commit shows nothing but
    formatting.
 3. Write `eslint.config.js`. Fix what it finds. Where a finding in
-   `app/web/` is a missing label or role, fix it if it is one line, and
-   leave the rest to [accessibility](../todo/accessibility.md) with the
-   rule set to warn and a note of that in the stub.
+   `app/web/` or `site/` is a missing label or role, fix it if it is one
+   line, and leave the rest to [accessibility](../todo/accessibility.md)
+   with the rule set to warn and a note of that in the stub.
 4. Add scripts: `lint` runs `eslint .`, `format` runs `prettier --write .`,
    and `check` becomes format check, lint, typecheck, test, in that order,
    cheapest first.

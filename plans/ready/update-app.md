@@ -1,5 +1,7 @@
 # Update from the app
 
+After: preferences
+
 ## Goal
 
 A user can bring their copy of nntp2 up to date from the app. The app says
@@ -9,6 +11,9 @@ starts the app again, with no terminal.
 This is the code repository only. "Fetch" already does the same for the
 copies of connections, and nothing here reads or writes `me/` or
 `connections/`.
+
+Build [preferences](preferences.md) first. The update is a section of the
+page it makes.
 
 ## Design
 
@@ -47,8 +52,18 @@ copies of connections, and nothing here reads or writes `me/` or
 | `target` | The hash to send to `app update`, or absent when there is nothing new |
 | `blocked` | One sentence on why the app cannot update this checkout, or absent |
 | `commands` | What to run in a terminal instead, starting with `cd`, or empty |
-| `startedAt` | When this server started. Absent from the command |
-| `stale` | Whether the code on disk is no longer what this server started from. Absent from the command |
+
+The command with `--json` and the route give the same `AppState`, as the
+verbs skill asks of every verb. What is true only of a running server is
+therefore not in it. `GET /api/server` gives that, as `ServerState`:
+
+| Field | What it is |
+|-------|------------|
+| `startedAt` | When this server started |
+| `stale` | Whether the code on disk is no longer what this server started from |
+
+It is not a verb and has no command: it is about the process that answers,
+and a command is a process of its own.
 
 ### When it refuses
 
@@ -110,25 +125,31 @@ the app and run `npm start`. The same happens to the other servers of
 
 ### In the page
 
-A footer, shown at every setup step, because an update may fix the step the
-user is stuck on.
+A section, "Updates", on the Preferences page. It shows at every setup step,
+because an update may fix the step the user is stuck on.
 
 1. It says the date of the code that is running, when it was last checked,
    and has a button, "Check for updates".
 2. With updates, it says how many, lists their subjects as plain text, and
-   has "Update". That opens a panel with the address they come from, and
+   has "Update". That opens a `Dialog` with the address they come from, and
    says that your content is not touched, that the app restarts, and that
    anything typed and not posted is lost. "Update now" starts it.
 3. With `blocked`, it shows that sentence and any `commands`, and no
    "Update".
-4. After "Update now" is answered, the footer says "Restarting…" and
-   `useAppState` reads `app show` every half second until `startedAt`
+4. After "Update now" is answered, the section says "Restarting…" and
+   `useServer` reads `GET /api/server` every half second until `startedAt`
    changes, then reloads the page. Errors while the server is away are
    expected and not shown. After a minute it stops and says to look in the
    terminal. Vite's own client also reloads the page when the server comes
    back. Either may be first.
-5. After the reload the footer shows what the server says, so a failed
+5. After the reload the section shows what the server says, so a failed
    switch shows as an update still on offer.
+6. The section shows its own errors. `Operations`, the box at the foot of
+   the left column, shows every change too, but it is not in the page until
+   the setup steps are done.
+7. With `stale`, every page says above its content to stop the app and run
+   `npm start`. It is the one part that is not only on the Preferences page,
+   because the page and the server may no longer agree.
 
 ### Where the code goes
 
@@ -137,9 +158,9 @@ user is stuck on.
 | `src/git.ts` | `fetchMain`, `commitsBetween`, `changedBetween`, `fileAt`, `fastForward`, `hasTrackedChanges` |
 | `src/update.ts` | New, Node only: `appState(root)`, `checkForUpdate(root)`, `prepareUpdate(root, commit, env)`, `applyUpdate(root, commit)`. It takes `root` as an argument and does not import `src/config.ts`, so a test can point it at a temp clone |
 | `src/config.ts` | `startEnv`, a copy of `process.env` from before `loadSecrets` runs |
-| `app/api.ts` | The three routes. `handleApi` takes one more argument: `root`, `startedAt`, the commit the server started from, and `restart(commit)`, called after the answer is sent |
+| `app/api.ts` | The three routes and `GET /api/server`. `handleApi` takes one more argument: `root`, `startedAt`, the commit the server started from, and `restart(commit)`, called after the answer is sent |
 | `app/server.ts` | `restart`: steps 3 to 5 |
-| `app/web/queries.ts`, `app/web/Update.tsx` | `useAppState`, the mutations, and the footer |
+| `app/web/queries.ts`, `app/web/Update.tsx` | `useAppState`, `useServer`, the mutations, and the section, which `Preferences.tsx` shows |
 | `.gitignore` | `/.update/` |
 
 ## Steps
@@ -151,7 +172,7 @@ user is stuck on.
    in `USAGE`.
 4. The routes in `app/api.ts`. Refuse a second update while one runs.
 5. `startEnv`, and `restart` in `app/server.ts`.
-6. The footer.
+6. The section on the Preferences page, and the notice for `stale`.
 7. The three rows in the table in the verbs plan, in whichever folder it is,
    and the same three in `site/verbs.ts`. `test/site.test.ts` compares them.
 
@@ -182,7 +203,8 @@ how it was called, as `test/install.test.ts` does, so nothing is installed.
 2. `app/server.ts`, started from a temp clone with `node_modules` linked
    to this checkout's, with no change to `package-lock.json`: after an
    update it answers on the same port with the same process id, a new
-   `startedAt` and the new commit, and serves the new front end.
+   `startedAt` from `GET /api/server` and the new commit, and serves the new
+   front end.
 
 `test/cli.test.ts`: `app update` with no terminal and no `--yes` exits with
 `2` and changes nothing.
@@ -194,7 +216,7 @@ reloads by itself into the new version, and Ctrl-C still stops the app.
 ## Docs and skills
 
 1. README: "Updating" after "Getting started"; `app show`, `app check` and
-   `app update` in the command list; the footer under "The local app";
+   `app update` in the command list; the section under "The local app";
    `src/update.ts` in the file list.
 2. Commands skill: "Where code goes" names `src/update.ts`. A rule that an
    update only moves `main` forward, with the reason.
@@ -202,7 +224,9 @@ reloads by itself into the new version, and Ctrl-C still stops the app.
    connections use git over the network, and why `app update` answers before
    it is done. "Security" says that the app runs new code only after the
    user has seen the commits, and only the commit they saw.
-4. Structure skill: `.update/` is a cache that can be deleted at any time.
+4. Verbs skill: `GET /api/server` is the one route that is not a verb, and
+   why.
+5. Structure skill: `.update/` is a cache that can be deleted at any time.
 
 ## Done when
 
