@@ -82,13 +82,46 @@ out. The inner `type` cannot be the private type.
    out, and name, a reader whose encryption key you do not have.
 4. An edit keeps the readers. To change them, remove the post and write
    another. Someone who could read a version can keep it.
-5. Before a private post is signed, and again at "Publish", say: "Only the
-   people you chose can open this. It stays encrypted in public for good. If
-   one of their keys ever leaks, it can be read. They can also copy it."
+5. Before a private post is signed, and again in the publish dialog, say:
+   "Only the people you chose can open this. It stays encrypted in public for
+   good. If one of their keys ever leaks, it can be read. They can also copy
+   it."
 6. In the list of what is not published, call it "a private post", with no
    title.
 7. Commands: `post --to <name>`, repeated, and `post --private` for only
    yourself. `reply` and `react` follow rule 3.
+
+### Publishing
+
+The warning for a private post is not the one for a public post, and someone
+who is tired of one has not yet read the other. So the publish dialog asks
+about each on its own.
+
+1. The dialog has two sections, "Public" and "Private". Each has its own list
+   of what is not published, its own warning, and its own "Don't show this
+   again". The public warning stays as it is. The private one is in rule 5
+   above.
+2. Turning one question off leaves the other on. A user who turned off the
+   question for public posts is still asked the first time they publish a
+   private one.
+3. The dialog opens when something is not published in a section whose
+   question is on. It shows that section. For the other, it shows the section
+   too if its question is on, and otherwise one line, such as "Also publishes
+   2 public changes", so that nothing goes out unmentioned. A section with
+   nothing in it does not show.
+4. One button publishes everything. A publish is one commit, so the user
+   cannot publish one section and hold back the other.
+5. What stops a publish and the other warnings go above both sections.
+   Commits that are not pushed yet count as public.
+6. A `Change` in `src/views.ts` gets `private`, true for a private item. For
+   a file that was removed, look at the committed one.
+7. `useAskBeforePublishing` takes which question it is about. The public one
+   keeps the key it has in `localStorage`, so a choice already made holds.
+   Both can be turned back on where "Ask before publishing" is: the
+   Preferences page if [preferences](preferences.md) is built, else the
+   profile page.
+8. `nntp2 repository publish` prints the same two lists, each with its
+   warning, and asks once. `--yes` answers for both.
 
 ### What it does not do
 
@@ -108,9 +141,10 @@ out. The inner `type` cannot be the private type.
    `src/views.ts`.
 4. Writing, replying, reacting and editing in `src/store.ts` and the API.
 5. The commands, then the app.
-6. Two more scenarios in the walkthrough: a post for one person, and one for
+6. The publish dialog, with `private` in `Change` and the second question.
+7. Two more scenarios in the walkthrough: a post for one person, and one for
    two people where the third sees nothing.
-7. Ask someone who knows cryptography, and who did not write it, to review
+8. Ask someone who knows cryptography, and who did not write it, to review
    `src/seal.ts` and this design before anyone relies on it.
 
 ## Tests
@@ -126,13 +160,18 @@ out. The inner `type` cannot be the private type.
 7. A private item that cannot be opened never stops the rest of the feed.
 8. No file under `me/` or the connections directory ever holds the opened
    text.
+9. `PublishState` marks a new, an edited and a removed private item as
+   private, and nothing else, and gives no title or reader.
+10. In the walkthrough, someone who turned off the question for public posts
+    is asked when they publish a private one.
 
 ## Docs and skills
 
 1. Format: the `encrypt` header, private items, and open question 2.
 2. README: the commands, the feed, and what private does not hide.
 3. keys-and-encryption skill: move what is built out of "Not built yet".
-4. The content, commands and app skills, and the walkthrough.
+4. The content, commands and app skills, and the walkthrough. Rule 3 under
+   "The front end" in the app skill says that there are two questions.
 
 ## Done when
 

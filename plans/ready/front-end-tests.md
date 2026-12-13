@@ -26,8 +26,9 @@ testing.
 4. A test finds elements with Testing Library's `getByRole` and
    `getByLabelText`, and `getByTestId` only where the skill allows a
    `data-testid`.
-5. `test/markdown.test.ts` stays where it is. It tests a `.ts` file with no
-   page, and it runs in the faster runner.
+5. The tests of `Markdown.ts`, `involves.ts`, `lastError.ts`, `fetches.ts`
+   and `operations.ts` stay in `test/`. Each tests a `.ts` file with no page,
+   and runs in the faster runner.
 
 ## Steps
 
@@ -40,15 +41,22 @@ testing.
    each mutation puts its result in the cache and makes the other queries
    read again, and a refused request leaves the cache as it was and gives
    the error.
-3. Test the plain functions that have no test: `parent` and `base` in
-   `App.tsx`, `summary` in `Publish.tsx`, `when` and `PublicKey` in
-   `common.tsx`, and the checks on a chosen image in `Images.tsx`.
-4. Test each screen for what its markup decides: `App` shows the first
-   setup step that is not done for each `stage`; `PublishBar` shows
-   problems and disables "Publish" when there are any; `ConnectionsList`
+3. Test the other hooks: `usePage` gives the page the address names;
+   `useConnectionFilter` adds, takes out and clears a connection;
+   `useAskBeforePublishing` keeps its choice for one identity on one branch.
+4. Test the plain functions that have no test: `parent` and `base` in
+   `Profile.tsx`, `summary` in `Publish.tsx`, `shortKey` and
+   `connectionName` in `names.ts`, `when` in `common.tsx`, and the checks on
+   a chosen image in `Images.tsx`.
+5. Test each screen for what its markup decides: `App` goes to the profile
+   page at every `stage` before `ready`, and `Setup` shows the first step
+   that is not done; `SyncBar` shows problems, disables "Publish" when there
+   are any, and asks first unless the question is off; `ConnectionsBar`
    shows a warning beside its connection and strays by name only; `Feed`
-   shows a placeholder for a missing post with its replies under it.
-5. Add a test with each hook that [component-hooks](../todo/component-hooks.md)
+   shows a placeholder for a missing post with its replies under it, and
+   only the threads of the connections chosen; `Operations` shows what runs
+   and how it came out.
+6. Add a test with each hook that [component-hooks](../todo/component-hooks.md)
    makes, as part of that work.
 
 ## Tests

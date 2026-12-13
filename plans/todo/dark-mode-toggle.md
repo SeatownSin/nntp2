@@ -12,8 +12,12 @@ one look, dark, in the colours of Catppuccin Mocha, the same as the site.
    dark until they say otherwise.
 
 What follows was planned when the app had light colours and followed the
-system. The button and where the choice is kept still hold. The colours do
-not.
+system. Where the choice is kept still holds. The colours do not, and
+neither does the place: [preferences](../ready/preferences.md) gives the app
+the settings page that "Where it is" says to move to, with three choices,
+system, light and dark, in place of a button with two. The app already has
+the `meta`, set to `dark`, and `--on-accent`. The site has the same colours,
+in `site/style.css`, and the two change together.
 
 ## Goal
 
@@ -114,12 +118,8 @@ light, dark.
 1. "Motion, colour and size" in the web-platform skill says that every
    colour is a `light-dark()` pair, and "Not built yet" loses its line
    about `color-scheme`.
-2. "State" in the front-end skill names the colour scheme as the one
-   thing kept in `localStorage`, and why. Rule 3 under "Where code goes"
-   in the app skill says the same.
-3. [themes](themes.md) loses its question about `light-dark()`,
-   and [accessibility](accessibility.md) loses its line about the
-   `#fff`.
+2. Rule 3 under "Where code goes" in the app skill names the colour scheme
+   beside whether "Publish" asks, as a choice kept in `localStorage`.
 
 ## Done when
 

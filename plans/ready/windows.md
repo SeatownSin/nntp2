@@ -112,7 +112,7 @@ folder. Inside the user's own folder those are fine. In a folder such as
 2. `app/web/commands.ts` builds every command the page shows from a `shell`
    and a path, as plain functions. Paths are quoted for that shell, because
    one such as `C:\Users\Brian Kantor` is common. This fixes a path with a
-   space on a Mac too. `parent` and `base` move there from `App.tsx`, and
+   space on a Mac too. `parent` and `base` move there from `Profile.tsx`, and
    take `\` as well as `/` for PowerShell.
 3. Where `src/cli.ts` says to press Ctrl-D, it says Ctrl-Z and then Enter on
    Windows.

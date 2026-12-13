@@ -18,7 +18,7 @@ use the real ones.
 | the variable `bob` | `phil` |
 | the handle `"alice"` | `"brianKantor"` |
 | the handle `"bob"` | `"philLapsley"` |
-| the alias `"Al"` | `"Bri"` |
+| the aliases `"Al"` and `"al"` | `"Bri"` and `"bri"` |
 | `git@github.com:alice/alice-nntp2.git` | `git@github.com:facetcounter/brianKantor-nntp2.git` |
 | `https://example.com/alice-nntp2.git` | `https://example.com/brianKantor-nntp2.git` |
 
@@ -42,8 +42,8 @@ use the real ones.
 
 ## Tests
 
-`npm run check` passes with the same number of tests as before, 181, and
-none skipped.
+`npm run check` passes with the same number of tests as before the change,
+and none skipped.
 
 ## Docs and skills
 

@@ -59,8 +59,8 @@ file. Without that, git trusts the sizes and times it noted before and does
 not see that a file differs. It returns whether it added the line.
 
 1. **A connection's copy.** `update` calls it before its
-   `git reset --hard`, which then writes the right bytes. "Fetch all"
-   repairs every copy.
+   `git reset --hard`, which then writes the right bytes. "Fetch" repairs
+   every copy.
 2. **The user's own `me/`.** It can hold work that is not published, so
    nothing resets it. `keepOwnBytes(meDir, publicKey)` in `src/store.ts`
    calls `keepBytes`, and when the line was new, looks at each file in
