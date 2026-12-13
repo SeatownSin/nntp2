@@ -31,6 +31,8 @@ export interface ConnectionView {
   /** Their verified profile, if the copy has one for this public key. */
   readonly profile?: Profile;
   readonly warnings: readonly string[];
+  /** Set only in what a fetch returns: they could not be reached. */
+  readonly unreachable?: true;
 }
 
 export interface Connections {
@@ -94,6 +96,8 @@ export interface ReactionView {
   readonly mine: boolean;
   /** Who added it, by what you call them. Anyone with no name counts and is not listed. */
   readonly names: readonly string[];
+  /** The public key of each person who added it. */
+  readonly people: readonly string[];
 }
 
 /** Content that something here responds to, and that is not here. */
@@ -124,6 +128,6 @@ export interface ThreadView {
 }
 
 export interface Feed {
-  /** Each post, or placeholder, with its replies under it, newest first. */
+  /** Each post, or placeholder, with its replies under it, the latest activity first. */
   readonly threads: readonly ThreadView[];
 }

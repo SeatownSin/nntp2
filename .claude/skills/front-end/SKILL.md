@@ -48,14 +48,22 @@ There are three places for state. Choose by where the state comes from.
    only from disk, so reading again is cheap and a missed invalidation is
    not.
 5. Take "working" and the error from the query or the mutation. Do not keep
-   flags of your own for them.
+   flags of your own for them. Give each change its words in
+   `app/web/queries.ts`. `Operations`, at the foot of the left column, shows
+   them while it runs and says how it came out, so a dialog can close as
+   soon as the user has answered. Keep one open only when they may have to
+   correct what they typed, as in "Add connection".
 6. Use `useState` for state that belongs to one component and can be lost
    when it goes away: the text in a box, whether a panel is open, "Copied".
 7. Use Jotai for state that does not come from the API and that components
    far apart share. Add Jotai when the first such state appears, not
    before. With none, an atom would only hold what a query or `useState`
    should.
-8. Do not fetch in `useEffect`. Use it for things outside React, such as
+8. Keep the open page in the address, after the `#`, with `usePage` and
+   `PAGES` in `app/web/usePage.ts`. A page is then a plain link, and the
+   back button and reload work. Hide the feed's page and do not take it out
+   when another opens, or a post being written is lost.
+9. Do not fetch in `useEffect`. Use it for things outside React, such as
    the object URL of a chosen image in `app/web/Images.tsx`.
 
 ## Words and looks
@@ -64,7 +72,9 @@ There are three places for state. Choose by where the state comes from.
    property on `:root` in `app/web/style.css`. Do not write a colour in a
    rule or in a `style` attribute. A theme is another set of values for
    those properties, so a colour written anywhere else stays behind when
-   the theme changes.
+   the theme changes. The app has one look, dark, in the colours of
+   Catppuccin Mocha, with the same values as `site/style.css`. Change both
+   together.
 2. Write text that the user reads so that it can be translated: whole
    sentences in one piece, never built by joining parts, and with the
    number passed in, never tested by hand for "s". Word order and plurals
@@ -83,8 +93,9 @@ There are three places for state. Choose by where the state comes from.
    once the user types.
 3. Give a button that shows only a symbol, such as an emoji, an
    `aria-label` that says what it does.
-4. Show an error in an element with `role="alert"` and a notice in one
-   with `role="status"`, so that it is read out when it appears.
+4. Show an error with `ErrorText` from `app/web/common.tsx`, which has
+   `role="alert"`, and a notice in an element with `role="status"`, so that
+   it is read out when it appears.
 5. Everything works with the keyboard alone, and the focus goes somewhere
    sensible when a panel opens or closes.
 6. A test or a script finds an element the way a person does: by its role
@@ -113,23 +124,17 @@ There are three places for state. Choose by where the state comes from.
 
 ## Not built yet
 
-1. TanStack Query is not installed. `App.tsx`, `Feed.tsx`, `Connections.tsx`
-   and `Publish.tsx` read the API in `useEffect`, keep the result in
-   `useState`, and tell each other to read again through callbacks and a
-   `revision` prop. The work is
-   [front-end-state](../../../plans/ready/front-end-state.md). Build it
-   before you add a screen that reads the API.
-2. There is no linter and no formatter:
+1. There is no linter and no formatter:
    [lint-and-format](../../../plans/ready/lint-and-format.md).
-3. Only `Markdown.ts` has tests, in `test/markdown.test.ts`. Nothing can
-   run a test of a `.tsx` file or of a hook:
+2. Only `Markdown.ts`, `involves.ts`, `lastError.ts`, `fetches.ts` and
+   `operations.ts` have tests, in `test/`. Nothing can run a test of a
+   `.tsx` file or of a hook:
    [front-end-tests](../../../plans/ready/front-end-tests.md).
-4. Most logic is inside components:
+3. Most logic is inside components:
    [component-hooks](../../../plans/todo/component-hooks.md).
-5. There is one look, light or dark as the system says, and no way to
-   choose another: [themes](../../../plans/todo/themes.md).
-6. All text is English, written in the markup:
+4. There is no way to choose another look: [themes](../../../plans/todo/themes.md).
+5. All text is English, written in the markup:
    [localization](../../../plans/todo/localization.md).
-7. Several inputs have no label, errors and notices are not announced, and
-   nothing has a `data-testid`:
+6. The boxes for an edit, a reply and an image's description have no
+   label, and the button that adds a reaction has no `aria-label`:
    [accessibility](../../../plans/todo/accessibility.md).

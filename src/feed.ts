@@ -41,8 +41,9 @@ function contentKey(ref: Ref): string {
  * the content its first `ref` names. A reaction is counted on the content
  * its `ref` names and never shown as a reply. Content that responses refer
  * to and that is not here becomes a placeholder, which starts a thread of
- * its own. Threads are newest first: a post by the time the author claims
- * for the first version you have, a placeholder by its earliest response.
+ * its own. The thread with the latest activity is first. Activity is a post, a
+ * reply, a reaction or an edit anywhere in the thread, at the time its author
+ * claims.
  */
 export function buildFeed(items: readonly Item[], me: string, names: ReadonlyMap<string, string>): Feed {
   const byContent = new Map<string, Content>();
@@ -63,11 +64,11 @@ export function buildFeed(items: readonly Item[], me: string, names: ReadonlyMap
   const children = new Map<string, string[]>();
   /** For each piece of content, each emoji and the public keys that added it. */
   const reactions = new Map<string, Map<string, Set<string>>>();
-  /** For each piece of content, when its earliest response was made. */
-  const firstResponse = new Map<string, number>();
+  /** For each piece of content, when its latest reaction was made. */
+  const lastReaction = new Map<string, number>();
 
   for (const [id, content] of byContent) {
-    const { latest, earliest } = content;
+    const { latest } = content;
     if (isReaction(latest)) {
       const target = contentKey(latest.refs[0]!);
       const emoji = reactionEmoji(latest);
@@ -76,15 +77,13 @@ export function buildFeed(items: readonly Item[], me: string, names: ReadonlyMap
       const who = byEmoji.get(emoji) ?? new Set<string>();
       byEmoji.set(emoji, who);
       who.add(latest.key.author);
+      lastReaction.set(target, Math.max(lastReaction.get(target) ?? -Infinity, Date.parse(latest.created)));
     } else {
       shown.set(id, content);
       if (latest.refs.length === 0) continue;
       const target = contentKey(latest.refs[0]!);
       children.set(target, [...(children.get(target) ?? []), id]);
     }
-    const target = contentKey(latest.refs[0]!);
-    const at = Date.parse(earliest.created);
-    firstResponse.set(target, Math.min(firstResponse.get(target) ?? at, at));
   }
 
   const visited = new Set<string>();
@@ -97,14 +96,18 @@ export function buildFeed(items: readonly Item[], me: string, names: ReadonlyMap
         count: who.size,
         mine: who.has(me),
         names: [...who].flatMap((key) => names.get(key) ?? []).sort(),
+        people: [...who].sort(),
       }))
       .sort((a, b) => b.count - a.count || compare(a.emoji, b.emoji));
 
-  /** The thread under `id`. `above` holds `id` and everything above it, so a loop is not followed. */
-  const thread = (id: string, above: ReadonlySet<string>, shownVersion?: number): ThreadView => {
+  /**
+   * The thread under `id`, and when the latest activity in it was. `above`
+   * holds `id` and everything above it, so a loop is not followed.
+   */
+  const thread = (id: string, above: ReadonlySet<string>, shownVersion?: number): { at: number; thread: ThreadView } => {
     visited.add(id);
     const content = shown.get(id);
-    const replies = (children.get(id) ?? [])
+    const under = (children.get(id) ?? [])
       .filter((child) => !above.has(child))
       .map((child) => shown.get(child)!)
       .sort((a, b) => Date.parse(a.earliest.created) - Date.parse(b.earliest.created) || compare(contentKey(a.latest.key), contentKey(b.latest.key)))
@@ -112,37 +115,47 @@ export function buildFeed(items: readonly Item[], me: string, names: ReadonlyMap
         const key = contentKey(child.latest.key);
         return thread(key, new Set([...above, key]), content?.latest.key.version);
       });
-    const base = { replies, reactions: reactionViews(id) };
+    const at = Math.max(
+      content === undefined ? -Infinity : Date.parse(content.latest.created),
+      lastReaction.get(id) ?? -Infinity,
+      ...under.map((r) => r.at),
+    );
+    const base = { replies: under.map((r) => r.thread), reactions: reactionViews(id) };
     if (content === undefined) {
       const [author] = id.split("/") as [string];
       const name = names.get(author);
-      return { missing: { ref: id, author, ...(name === undefined ? {} : { name }) }, ...base };
+      return { at, thread: { missing: { ref: id, author, ...(name === undefined ? {} : { name }) }, ...base } };
     }
     const toVersion = content.latest.refs[0]?.version;
     const other = shownVersion !== undefined && toVersion !== undefined && toVersion !== shownVersion;
     return {
-      item: view(content.latest, content.earliest.created, me, names),
-      ...(other ? { toVersion } : {}),
-      ...base,
+      at,
+      thread: {
+        item: view(content.latest, content.earliest.created, me, names),
+        ...(other ? { toVersion } : {}),
+        ...base,
+      },
     };
   };
 
-  for (const [id, { latest, earliest }] of shown) {
+  const start = (id: string) => roots.push({ key: id, ...thread(id, new Set([id])) });
+
+  for (const [id, { latest }] of shown) {
     if (latest.refs.length > 0) continue;
-    roots.push({ at: Date.parse(earliest.created), key: id, thread: thread(id, new Set([id])) });
+    start(id);
   }
   for (const id of new Set([...children.keys(), ...reactions.keys()])) {
     if (shown.has(id)) continue;
-    roots.push({ at: firstResponse.get(id)!, key: id, thread: thread(id, new Set([id])) });
+    start(id);
   }
   // What is left is replies in a loop, which no post or placeholder leads to.
   // The earliest of each loop starts a thread.
   const left = [...shown]
     .filter(([id]) => !visited.has(id))
     .sort(([a, x], [b, y]) => Date.parse(x.earliest.created) - Date.parse(y.earliest.created) || compare(a, b));
-  for (const [id, { earliest }] of left) {
+  for (const [id] of left) {
     if (visited.has(id)) continue;
-    roots.push({ at: Date.parse(earliest.created), key: id, thread: thread(id, new Set([id])) });
+    start(id);
   }
 
   roots.sort((a, b) => b.at - a.at || compare(a.key, b.key));

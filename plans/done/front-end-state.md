@@ -87,3 +87,21 @@ branch on GitHub, so ask the user before running it.
 No file in `app/web/` calls `api.` outside `queries.ts`, none has a
 `revision` prop, `useAction.ts` is gone, the six checks above pass, and
 `npm run check` passes.
+
+## Result
+
+Built as planned, on the branch `app-layout`, together with
+[app-layout](app-layout.md), which changes the same files.
+
+1. `app/web/queries.ts` has the keys, the queries and the changes.
+   `useAction.ts` is gone, and no component tells another to read again.
+2. `networkMode: "always"` is set in `main.tsx`, which the plan does not
+   mention. Without it TanStack Query holds every request while the machine
+   is offline, and the server is on the same machine.
+3. A change cancels a read of the same key that is still running, so that
+   the read cannot put the old state back.
+4. `usePost` takes the chosen files and turns them into base64 itself, so a
+   file that cannot be read shows as the error of the post.
+5. `Feed` has five changes and one place for an error. `lastError` in
+   `app/web/lastError.ts` picks the one that ran last.
+6. Checks 1 to 4 and 6 are covered by `npm run walkthrough`.

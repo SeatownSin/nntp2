@@ -307,7 +307,9 @@ test("a reply and a reaction to a connection's post show under it, and the react
       thread!.replies.map((r) => [r.item!.name, r.item!.mine, r.item!.text]),
       [["philLapsley", true, "Nice."]],
     );
-    assert.deepEqual(thread!.reactions, [{ emoji: "👍", count: 1, mine: true, names: ["philLapsley"] }]);
+    assert.deepEqual(thread!.reactions, [
+      { emoji: "👍", count: 1, mine: true, names: ["philLapsley"], people: [user.identity.publicKey] },
+    ]);
     const unpublished = (await call(app.url, "GET", "/api/publish")).json["changes"] as Change[];
     const items = unpublished.filter((c) => !c.path.endsWith("profile.txt") && c.path !== ".gitignore");
     assert.deepEqual(items.map((c) => c.what).sort(), ["your reaction 👍", 'your reply "Nice."']);
@@ -512,9 +514,9 @@ test("npm start serves the API and the front end on one port", async () => {
 });
 
 test("the front end's imports are served, and other files in the repository are not", async () => {
-  const app = await (await fetch(`${base}/App.tsx`)).text();
-  const imported = /from "(\/@fs\/[^"]*\/src\/connectionline\.ts[^"]*)"/.exec(app)?.[1];
-  assert.ok(imported, "App.tsx imports the format code");
+  const page = await (await fetch(`${base}/Profile.tsx`)).text();
+  const imported = /from "(\/@fs\/[^"]*\/src\/connectionline\.ts[^"]*)"/.exec(page)?.[1];
+  assert.ok(imported, "Profile.tsx imports the format code");
   assert.equal((await fetch(base + imported)).status, 200);
   // A file beside me/, so what holds for it holds for me/identity.key.
   for (const query of ["", "?raw", "?url", "?import&raw"]) {

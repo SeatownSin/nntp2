@@ -1,6 +1,6 @@
 # Private posts
 
-After: front-end-state, verbs
+After: verbs
 
 ## Goal
 

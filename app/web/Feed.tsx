@@ -1,11 +1,14 @@
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { MAX_IMAGES } from "../../src/image.ts";
-import type { Feed as FeedData, ItemView, MissingView, ReactionView, ThreadView } from "../types.ts";
-import { api, type PostImage } from "./api.ts";
-import { PublicKey, when } from "./common.tsx";
-import { AddImage, Chosen, type ChosenImage, toBase64 } from "./Images.tsx";
+import type { ItemView, MissingView, ReactionView, ThreadView } from "../types.ts";
+import { ErrorText, PublicKey, when } from "./common.tsx";
+import { AddImage, Chosen, type ChosenImage } from "./Images.tsx";
+import { involves } from "./involves.ts";
+import { lastError } from "./lastError.ts";
 import { Markdown } from "./Markdown.ts";
-import { useAction } from "./useAction.ts";
+import { connectionName } from "./names.ts";
+import { useEdit, useFeed, useFeedBusy, usePost, useReact, useRemove, useReply, useUnreact } from "./queries.ts";
+import type { ConnectionFilter } from "./useConnectionFilter.ts";
 
 /** The emoji offered to add. Any other emoji someone used shows too. */
 const OFFERED = ["👍", "❤️", "😂", "🎉", "😮", "😢"];
@@ -28,55 +31,75 @@ interface Actions {
   readonly remove: (ref: string) => Promise<boolean>;
 }
 
-/**
- * The box that writes a post, and the threads from your tree and your
- * connections' trees. When `revision` changes, such as after a fetch, the
- * feed reads the trees again. `onSaved` is called after anything is saved,
- * so the publish bar can catch up.
- */
-export function Feed({ revision, onSaved }: { revision: string; onSaved: () => void }) {
-  const [feed, setFeed] = useState<FeedData>();
+/** The threads from your tree and your connections' trees, or those the chosen connections are part of. */
+export function Feed({ filter }: { filter: ConnectionFilter }) {
+  const { data: feed, error } = useFeed();
   const [notice, setNotice] = useState<string>();
-  const { busy, error, run } = useAction();
-  useEffect(() => {
-    void run(api.feed).then((f) => f && setFeed(f));
-  }, [run, revision]);
+  const busy = useFeedBusy();
+  const [reply, react, unreact, edit, remove] = [useReply(), useReact(), useUnreact(), useEdit(), useRemove()];
 
-  /** Runs a change, shows the feed it returns, and tells the publish bar. */
-  const save = (call: () => Promise<FeedData>, after?: string) =>
-    run(call).then((f) => {
-      setNotice(f && after);
-      if (!f) return false;
-      setFeed(f);
-      onSaved();
-      return true;
-    });
+  /** Waits for a change, then shows `after`. Reports whether it worked. */
+  const done = (change: Promise<unknown>, after?: string) =>
+    change.then(
+      () => {
+        setNotice(after);
+        return true;
+      },
+      // `lastError` shows the error.
+      () => {
+        setNotice(undefined);
+        return false;
+      },
+    );
 
   const actions: Actions = {
     busy,
-    reply: (ref, text) => save(() => api.reply({ ref, text })),
+    reply: (ref, text) => done(reply.mutateAsync({ ref, text })),
     react: (ref, emoji, remove) =>
-      remove ? save(() => api.unreact({ ref, emoji }), REMOVED) : save(() => api.react({ ref, emoji })),
-    edit: (ref, change) => save(() => api.edit({ ref, ...change })),
-    remove: (ref) => save(() => api.remove(ref), REMOVED),
+      remove ? done(unreact.mutateAsync({ ref, emoji }), REMOVED) : done(react.mutateAsync({ ref, emoji })),
+    edit: (ref, change) => done(edit.mutateAsync({ ref, ...change })),
+    remove: (ref) => done(remove.mutateAsync(ref), REMOVED),
   };
 
+  const people = new Set(filter.chosen.map((c) => c.connection.publicKey));
+  const threads = people.size === 0 ? feed?.threads : feed?.threads.filter((t) => involves(t, people));
   return (
     <section className="card">
       <h2>Feed</h2>
-      {error && <p className="error">{error}</p>}
-      {notice && <p className="notice small">{notice}</p>}
-      <Compose busy={busy} onPost={(make) => save(async () => api.post(await make()))} />
-      {feed === undefined ? null : feed.threads.length === 0 ? (
-        <p className="muted">No posts yet.</p>
+      <Filtered filter={filter} />
+      <ErrorText error={lastError([reply, react, unreact, edit, remove]) ?? error} />
+      {notice && (
+        <p role="status" className="notice small">
+          {notice}
+        </p>
+      )}
+      {threads === undefined ? null : threads.length === 0 ? (
+        <p className="muted">{people.size === 0 ? "No posts yet." : "Nothing from them yet."}</p>
       ) : (
         <ul className="posts">
-          {feed.threads.map((t) => (
+          {threads.map((t) => (
             <Thread key={threadKey(t)} thread={t} depth={0} actions={actions} />
           ))}
         </ul>
       )}
     </section>
+  );
+}
+
+/** Says whose threads the feed is showing, when it is not showing all of them. */
+function Filtered({ filter }: { filter: ConnectionFilter }) {
+  const names = new Intl.ListFormat(undefined, { type: "disjunction" }).format(filter.chosen.map(connectionName));
+  return (
+    <div role="status" className="small">
+      {filter.chosen.length > 0 && (
+        <p className="row spread filtered">
+          <span>Only threads that {names} posted or took part in.</span>
+          <button className="link small" onClick={filter.clear}>
+            Show all
+          </button>
+        </p>
+      )}
+    </div>
   );
 }
 
@@ -89,39 +112,44 @@ function versionOf(item: ItemView): number {
   return Number(item.key.slice(item.key.lastIndexOf("/") + 1));
 }
 
-interface NewPost {
-  readonly title?: string;
-  readonly text: string;
-  readonly images: readonly PostImage[];
-}
-
-function Compose(props: { busy: boolean; onPost: (make: () => Promise<NewPost>) => Promise<boolean> }) {
+/** The box that writes a post. `onPosted` is called once it is saved. */
+export function Compose({ onPosted }: { onPosted: () => void }) {
   const [title, setTitle] = useState("");
   const [text, setText] = useState("");
   // Images stay in the page until the post is saved. Nothing is written to me/ for one that is dropped.
   const [images, setImages] = useState<readonly ChosenImage[]>([]);
-  const post = async () => {
-    const ok = await props.onPost(async () => ({
-      ...(title.trim() === "" ? {} : { title }),
-      text,
-      images: await Promise.all(images.map(async (i) => ({ data: await toBase64(i.file), alt: i.alt }))),
-    }));
-    if (!ok) return;
-    setTitle("");
-    setText("");
-    setImages([]);
-  };
+  const post = usePost();
+  const busy = useFeedBusy();
+  const send = () =>
+    post.mutate(
+      { ...(title.trim() === "" ? {} : { title }), text, images },
+      {
+        onSuccess: () => {
+          setTitle("");
+          setText("");
+          setImages([]);
+          onPosted();
+        },
+      },
+    );
   const empty = text.trim() === "" && images.length === 0;
   return (
     <form
-      className="compose"
+      className="card compose"
+      data-testid="compose"
       onSubmit={(e) => {
         e.preventDefault();
-        void post();
+        send();
       }}
     >
-      <input value={title} onChange={(e) => setTitle(e.target.value)} placeholder="Title (optional)" />
-      <textarea value={text} onChange={(e) => setText(e.target.value)} rows={3} placeholder="Write a post. Markdown works." />
+      <input aria-label="Title" value={title} onChange={(e) => setTitle(e.target.value)} placeholder="Title (optional)" />
+      <textarea
+        aria-label="Post"
+        value={text}
+        onChange={(e) => setText(e.target.value)}
+        rows={3}
+        placeholder="Write a post. Markdown works."
+      />
       {images.map((image) => (
         <Chosen
           key={image.id}
@@ -130,8 +158,9 @@ function Compose(props: { busy: boolean; onPost: (make: () => Promise<NewPost>) 
           onRemove={() => setImages((all) => all.filter((i) => i.id !== image.id))}
         />
       ))}
+      <ErrorText error={post.error} />
       <div className="row">
-        <button type="submit" disabled={props.busy || empty || images.some((i) => i.problem !== undefined)}>
+        <button type="submit" disabled={busy || empty || images.some((i) => i.problem !== undefined)}>
           Post
         </button>
         {images.length < MAX_IMAGES && <AddImage onAdd={(image) => setImages((all) => [...all, image])} />}

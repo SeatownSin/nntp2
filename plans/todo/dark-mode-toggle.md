@@ -1,5 +1,20 @@
 # Dark mode toggle
 
+Add a light look to the app, and a button that switches to it. The app has
+one look, dark, in the colours of Catppuccin Mocha, the same as the site.
+
+## Open questions
+
+1. Is a light look wanted at all, now that the app and the site share one
+   dark look?
+2. Which colours: Catppuccin Latte is the light set that goes with Mocha.
+3. Whether the app follows the system before the user has chosen, or is
+   dark until they say otherwise.
+
+What follows was planned when the app had light colours and followed the
+system. The button and where the choice is kept still hold. The colours do
+not.
+
 ## Goal
 
 A button in the app's header switches the page between light and dark. The
@@ -91,7 +106,7 @@ light, dark.
    tab follows; the browser's own controls and scrollbar change with the
    page; with the choice removed, changing the system's setting changes
    the page.
-3. When [front-end-tests](front-end-tests.md) is built, add a test of
+3. When [front-end-tests](../ready/front-end-tests.md) is built, add a test of
    `useColorScheme` with a stand-in for `localStorage` and `matchMedia`.
 
 ## Docs and skills
@@ -102,8 +117,8 @@ light, dark.
 2. "State" in the front-end skill names the colour scheme as the one
    thing kept in `localStorage`, and why. Rule 3 under "Where code goes"
    in the app skill says the same.
-3. [themes](../todo/themes.md) loses its question about `light-dark()`,
-   and [accessibility](../todo/accessibility.md) loses its line about the
+3. [themes](themes.md) loses its question about `light-dark()`,
+   and [accessibility](accessibility.md) loses its line about the
    `#fff`.
 
 ## Done when

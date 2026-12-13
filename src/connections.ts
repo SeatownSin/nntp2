@@ -66,6 +66,7 @@ export async function refreshConnections(
       if (seen.has(name)) return;
       seen.add(name);
       const copy = path.join(dir, name);
+      const before = await lastFetch(copy);
       try {
         if (isRepository(copy)) await update(copy, branch);
         else {
@@ -74,6 +75,11 @@ export async function refreshConnections(
         }
       } catch (e) {
         problems.set(c.publicKey, `could not fetch: ${e instanceof Error ? e.message : String(e)}`);
+        // Git empties the file when a fetch fails too, and the copy is as old as it was.
+        if (before !== undefined) {
+          const time = new Date(before);
+          await fs.utimes(path.join(copy, ".git", "FETCH_HEAD"), time, time).catch(() => undefined);
+        }
       }
     }),
   );
@@ -82,7 +88,7 @@ export async function refreshConnections(
     ...listed,
     connections: listed.connections.map((v) => {
       const problem = problems.get(v.connection.publicKey);
-      return problem === undefined ? v : { ...v, warnings: [problem, ...v.warnings] };
+      return problem === undefined ? v : { ...v, unreachable: true, warnings: [problem, ...v.warnings] };
     }),
   };
 }
@@ -169,7 +175,7 @@ export async function connect(
       await fs.rm(path.join(dir, name), { recursive: true, force: true });
       await fs.rename(incoming, path.join(dir, name));
     } catch {
-      // The connection is in the profile; it shows as not fetched, and "Fetch all" copies it.
+      // The connection is in the profile; it shows as not fetched, and "Fetch" copies it.
     }
     const listed = await listConnections(dir, updated.connections);
     return listed.connections.find((v) => v.connection.publicKey === publicKey)!;
