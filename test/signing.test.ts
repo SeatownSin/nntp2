@@ -218,19 +218,19 @@ test("items of other types are read as before", async () => {
 
 test("a profile survives a round trip", async () => {
   const me = await newIdentity();
-  const alice = await newIdentity();
-  const bob = await newIdentity();
+  const brian = await newIdentity();
+  const phil = await newIdentity();
   const connections = [
     {
-      publicKey: alice.publicKey,
+      publicKey: brian.publicKey,
       type: "pull",
-      location: "git@github.com:alice/alice-nntp2.git",
-      handle: "alice",
-      alias: "al",
+      location: "git@github.com:facetcounter/brianKantor-nntp2.git",
+      handle: "brianKantor",
+      alias: "bri",
       others: [],
     },
     {
-      publicKey: bob.publicKey,
+      publicKey: phil.publicKey,
       type: "pull",
       location: "https://example.com/b.git?x=1",
       others: [["since", "2026"]] as const,
@@ -243,7 +243,11 @@ test("a profile survives a round trip", async () => {
   assert.deepEqual(profile.connections, connections);
   assert.match(
     new TextDecoder().decode(raw),
-    /^connection: key=[0-9a-f]{64} type=pull location=git@github.com:alice\/alice-nntp2.git handle=alice alias=al$/m,
+    new RegExp(
+      "^connection: key=[0-9a-f]{64} type=pull " +
+        "location=git@github.com:facetcounter/brianKantor-nntp2.git handle=brianKantor alias=bri$",
+      "m",
+    ),
   );
   assert.equal(profile.bio, "Hello.\n");
 });
@@ -258,17 +262,17 @@ test("a profile needs nothing but a signature", async () => {
 
 test("a changed or misplaced profile is rejected", async () => {
   const me = await newIdentity();
-  const alice = await newIdentity();
+  const brian = await newIdentity();
   const mallory = await newIdentity();
   const connections = [
-    { publicKey: alice.publicKey, type: "pull", location: "https://example.com/alice-nntp2.git", others: [] },
+    { publicKey: brian.publicKey, type: "pull", location: "https://example.com/brianKantor-nntp2.git", others: [] },
   ];
   const raw = await writeProfile(me, { handle: "me", connections });
 
-  await invalid(readProfile(swap(raw, alice.publicKey, mallory.publicKey)), "connection's key swapped");
+  await invalid(readProfile(swap(raw, brian.publicKey, mallory.publicKey)), "connection's key swapped");
   await invalid(readProfile(swap(raw, "handle: me", "handle: you")), "handle changed");
   await invalid(readProfile(swap(raw, "type=pull", "type=mutual")), "type changed");
-  await invalid(readProfile(raw, alice.publicKey), "found in another user's tree");
+  await invalid(readProfile(raw, brian.publicKey), "found in another user's tree");
 });
 
 test("an item is not a profile, and a profile is not an item", async () => {

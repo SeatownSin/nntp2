@@ -53,3 +53,13 @@ already.
 ## Done when
 
 The search in step 3 finds nothing, and `npm run check` passes.
+
+## Result
+
+Built as planned, in `test/feed.test.ts` and `test/signing.test.ts`. The
+search in step 3 finds nothing. `npm run check` runs the same 223 tests with
+Node and 138 with Vitest as before, and none is skipped.
+
+The pattern that matches the connection line in `test/signing.test.ts` grew
+past 120 characters. A regular expression literal cannot be wrapped, so it
+is now a `new RegExp` made from two strings. It matches the same text.
