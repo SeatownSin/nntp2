@@ -94,5 +94,5 @@ Built as planned.
    `app/web/fetches.ts` keeps those warnings until that person is fetched.
 5. `refreshConnections` puts the time of the last fetch back when a fetch
    fails. Git changes it either way, and "Last fetched" would be wrong.
-6. [dark-mode-toggle](../todo/dark-mode-toggle.md) went back to `todo/`: it
-   was planned around the light colours that this removed.
+6. `dark-mode-toggle` went back to `todo/`: it was planned around the light
+   colours that this removed. It is now part of [themes](../ready/themes.md).
