@@ -1,6 +1,6 @@
 ---
 name: plans
-description: Read this when you add, plan, start or finish a piece of work, or touch anything in `plans/`.
+description: Read this when you add, plan, start or finish a piece of work, write down something that is wrong, or touch anything in `plans/` or `issues/`.
 ---
 
 # Plans
@@ -74,6 +74,32 @@ build it without asking anything. It has these sections, in this order:
 Ask the user before moving a plan from `todo/` to `ready/` when the open
 questions need their decision. Do not start building a plan that is still
 in `todo/`.
+
+## An issue, in `issues/open/`
+
+An issue says that something which is built does the wrong thing. New work is
+a stub or a plan, and never an issue. The roadmap does not show issues.
+
+1. Write one file for each fault, named after what goes wrong, such as
+   `typed-text-lost.md`. Low ones in one part of the code can share a file.
+2. Under the title, put `Level:` with high, medium or low, as "The report" in
+   the [adversarial-review skill](../adversarial-review/SKILL.md) defines
+   them, and `Confirmed:` with yes when someone who did not find it has seen
+   it happen, and no until then.
+3. Then write "Where", "What happens", "How to see it" and "What should
+   happen". A list of low ones needs only the first two.
+4. When a fix needs design, write a plan for it, and name it in the issue with
+   a line `Plan: update-app`. One plan can fix several issues. A small fix
+   needs no plan.
+5. Put `Hold: until fixed` on one that another person could use against a
+   user, whatever its level. Leave the file, and the plan it names, out of
+   every commit until the fix is in the same pull request. This repository is
+   public. An accident that nobody else can cause is not held, so that users
+   are warned. `grep -rl '^Hold:' issues/` lists those that are.
+6. Fix it on a branch with a test that fails without the fix. In the same
+   commit, move the file to `issues/fixed/` with `git mv`, take out the
+   `Hold:` line, and add a "Result" that says what was changed. One that turns
+   out to be wrong is deleted.
 
 ## Finishing, into `done/`
 

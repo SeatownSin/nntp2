@@ -15,6 +15,7 @@ reader that runs in a browser with nothing installed is not written yet.
 | [The site](https://facetcounter.github.io/nntp2/) | For someone new: how posts are files their author owns, how a key pair is an identity with no server, and pages on the verbs, the cryptography, groups and the roadmap |
 | [.claude/skills/](.claude/skills/README.md) | Guidelines for changing the code, for coding agents and for people |
 | [plans/](plans/)                         | Work not done yet: stubs in `todo/`, plans in `ready/`, finished work in `done/` |
+| [issues/](issues/)                       | What is known to be wrong: `open/`, and `fixed/` |
 
 ## Getting started
 

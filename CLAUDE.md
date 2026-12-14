@@ -2,7 +2,8 @@
 
 `README.md` says what nntp2 is and how it is arranged. `docs/format.md`
 defines the file format. `.claude/skills/` holds the guidelines for working on
-each subject. `plans/` holds the work that is not done yet.
+each subject. `plans/` holds the work that is not done yet,
+and `issues/` holds what is known to be wrong.
 
 1. Before changing code, read the skill for that subject. The list is in
    `.claude/skills/README.md`.
