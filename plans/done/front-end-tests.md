@@ -56,7 +56,7 @@ testing.
    shows a placeholder for a missing post with its replies under it, and
    only the threads of the connections chosen; `Operations` shows what runs
    and how it came out.
-6. Add a test with each hook that [component-hooks](../todo/component-hooks.md)
+6. Add a test with each hook that [component-hooks](component-hooks.md)
    makes, as part of that work.
 
 ## Tests

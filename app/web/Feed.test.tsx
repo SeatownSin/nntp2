@@ -2,7 +2,8 @@ import { screen, waitFor, within } from "@testing-library/react";
 import { describe, expect, test, vi } from "vitest";
 import type { ConnectionView, ReactionView, ThreadView } from "../types.ts";
 import { api } from "./api.ts";
-import { Compose, Feed } from "./Feed.tsx";
+import { Compose } from "./Compose.tsx";
+import { Feed } from "./Feed.tsx";
 import { BRIAN, connection, feed, item, ME, PHIL, serve, show, signed, thread } from "./testing.tsx";
 
 vi.mock("./api.ts");

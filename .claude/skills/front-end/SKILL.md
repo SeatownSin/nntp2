@@ -110,9 +110,9 @@ There are three places for state. Choose by where the state comes from.
    returns, each error, and what it does while a request runs. A test file
    sits beside the code as `<name>.test.ts`, or `.test.tsx` when it draws
    something, and Vitest runs it in a stand-in for a page. The tests of
-   `Markdown.ts`, `involves.ts`, `lastError.ts`, `fetches.ts` and
-   `operations.ts` are in `test/`: they need no page, and Node's own runner
-   is faster.
+   `Markdown.ts`, `involves.ts`, `lastError.ts`, `fetches.ts`,
+   `itemKey.ts` and `operations.ts` are in `test/`: they need no page, and
+   Node's own runner is faster.
 2. Test a component for what its markup decides: what shows in each state,
    and that roles, labels and test ids are there. Leave the logic to the
    hook's tests.
@@ -120,7 +120,8 @@ There are three places for state. Choose by where the state comes from.
    test file. `app/web/testing.tsx` refuses to load without it.
 4. Take the page from `app/web/testing.tsx`: `show` draws a component and
    `run` runs a hook, each with an empty cache, and `serve` says what each
-   `GET` returns. It also makes the people, posts and connections to show.
+   `GET` returns. It also makes the people, posts and connections to show,
+   and `feedActions` stands in for what a thread can do.
    Every `QueryClient` reports to one list in `app/web/operations.ts`, which
    is not emptied between tests, so test what that list says in one test.
 5. The stand-in page, jsdom, has no layout, focus in a `dialog`, `popover`,
@@ -134,7 +135,5 @@ There are three places for state. Choose by where the state comes from.
 
 ## Not built yet
 
-1. Most logic is inside components:
-   [component-hooks](../../../plans/todo/component-hooks.md).
-2. All text is English, written in the markup:
+1. All text is English, written in the markup:
    [localization](../../../plans/todo/localization.md).

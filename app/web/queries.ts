@@ -14,7 +14,7 @@ import {
 import type { Connections, Feed } from "../types.ts";
 import { api } from "./api.ts";
 import { fetchResult, withFetchWarnings } from "./fetches.ts";
-import { toBase64 } from "./Images.tsx";
+import { toBase64 } from "./chosenImage.ts";
 import type { Words } from "./operations.ts";
 import { useGitMode } from "./useGitMode.ts";
 
