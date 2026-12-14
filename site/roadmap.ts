@@ -76,6 +76,8 @@ export const THEMES: Readonly<Record<string, string>> = {
   tags: "Groups and community",
   events: "Groups and community",
 
+  "git-hosts": "Hosting and reach",
+  "move-host": "Hosting and reach",
   "static-hosting": "Hosting and reach",
   "browser-reader": "Hosting and reach",
   "index-json": "Hosting and reach",

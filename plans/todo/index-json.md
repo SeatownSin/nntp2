@@ -5,3 +5,5 @@ Build `<public key>/index.json` from the signed files, as described under "The i
 ## Open questions
 
 1. The exact JSON shape is not in the format yet. It has to be, before any reader depends on it.
+2. Does it hold the SHA-256 of every file, with the profile and the images?
+   [static-hosting](static-hosting.md) needs that to fetch only what changed.
