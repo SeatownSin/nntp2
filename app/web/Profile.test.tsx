@@ -175,8 +175,8 @@ describe("your profile", () => {
     expect(screen.getByText(/so no one can add you as a connection yet/)).toBeDefined();
   });
 
-  test("another profile in the repository is a warning, with the commands that remove it", () => {
-    const { container } = draw({ otherProfiles: [BRIAN, PHIL] });
+  test("another profile in the repository is a warning, with the commands that remove it", async () => {
+    const { user, container } = draw({ otherProfiles: [BRIAN, PHIL] });
     const warning = screen.getByRole("status", { name: "More than one profile" });
     expect(warning.textContent).toContain("No one can add you as a connection");
     expect(screen.getByText(BRIAN)).toBeDefined();
@@ -185,6 +185,13 @@ describe("your profile", () => {
       `cd /home/facet/nntp2/me\ngit rm -r ${BRIAN} ${PHIL}\n` +
         `git -c user.name=facetcounter-test -c user.email=${ME}@nntp2.invalid commit -m "Remove other profiles"\ngit push`,
     );
+
+    await user.click(screen.getByRole("button", { name: "Copy the commands" }));
+    expect(await screen.findByText(/^Copied\. Paste them/)).toBeDefined();
+    expect(await navigator.clipboard.readText()).toBe(container.querySelector("pre")!.textContent);
+    vi.spyOn(navigator.clipboard, "writeText").mockRejectedValue(new Error("not allowed"));
+    await user.click(screen.getByRole("button", { name: "Copy the commands" }));
+    expect(await screen.findByText(/did not allow the copy/)).toBeDefined();
   });
 
   test("with only your own profile there is no such warning", () => {
