@@ -315,7 +315,12 @@ async function withApi(
   paths: Paths,
   use: (call: (method: string, route: string, body?: unknown) => Promise<Response>) => Promise<void>,
 ): Promise<void> {
-  const server = http.createServer((req, res) => void handleApi(req, res, paths));
+  const server = http.createServer((req, res) => {
+    // `nntp2` above blocks this process, and with it this server. An open connection could reach the end of its
+    // time during a slow command, and the next request would then be sent on it just as it closes.
+    res.setHeader("connection", "close");
+    void handleApi(req, res, paths);
+  });
   await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
   const { port } = server.address() as AddressInfo;
   try {
