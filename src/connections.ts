@@ -442,7 +442,10 @@ async function profilesIn(copy: string): Promise<Profiles> {
   for (const name of names) {
     if (!PUBLIC_KEY.test(name)) continue;
     try {
-      files.push([name, new Uint8Array(await fs.readFile(profilePath(copy, name)))]);
+      const file = profilePath(copy, name);
+      // A link could lead to a device, and reading one may never end.
+      if (!(await fs.lstat(file)).isFile()) continue;
+      files.push([name, new Uint8Array(await fs.readFile(file))]);
     } catch {
       // Missing: leave it out.
     }

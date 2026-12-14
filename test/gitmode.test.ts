@@ -2,10 +2,12 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import fs from "node:fs";
+import http from "node:http";
+import type { AddressInfo } from "node:net";
 import path from "node:path";
 import { test, type TestContext } from "node:test";
 import { connect, findConnections, profileAt, refreshConnections } from "../src/connections.ts";
-import { clone, wayEnv, WAYS } from "../src/git.ts";
+import { clone, quietEnv, readProblem, wayEnv, WAYS } from "../src/git.ts";
 import { readOwnProfile } from "../src/own/profile.ts";
 import { troubleshoot } from "../src/troubleshoot.ts";
 import type { Troubleshooting } from "../src/views.ts";
@@ -43,6 +45,42 @@ test("each way reaches the same repository, however it is written and whatever r
     const elsewhere = "git@gitlab.com:a/b.git";
     assert.equal(asked(wayEnv("https", elsewhere, env), elsewhere).address, elsewhere);
   }
+});
+
+test("git never asks for a password, whatever programs are set up to ask for one", async (t) => {
+  // It also signs nobody in, so git goes on to ask.
+  const server = http.createServer((_, res) => {
+    res.writeHead(401, { "www-authenticate": 'Basic realm="x"' }).end();
+  });
+  await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
+  t.after(() => server.close());
+  const dir = tempDir("ask");
+  const log = path.join(dir, "log");
+  const ask = path.join(dir, "ask");
+  fs.writeFileSync(ask, `#!/bin/sh\necho "$1" >> '${log}'\necho typed\n`, { mode: 0o755 });
+  const config = path.join(dir, "gitconfig");
+  fs.writeFileSync(config, `[core]\n askPass = ${ask}\n`);
+  const set = { GIT_ASKPASS: ask, SSH_ASKPASS: ask, GIT_CONFIG_GLOBAL: config, GIT_CONFIG_NOSYSTEM: "1" };
+  const before = Object.fromEntries(Object.keys(set).map((k) => [k, process.env[k]]));
+  t.after(() => {
+    for (const [k, v] of Object.entries(before)) {
+      if (v === undefined) delete process.env[k];
+      else process.env[k] = v;
+    }
+  });
+  Object.assign(process.env, set);
+  const location = `http://127.0.0.1:${(server.address() as AddressInfo).port}/philLapsley-nntp2.git`;
+  assert.match((await readProblem(location))!, /could not read Username/);
+  await assert.rejects(clone(location, path.join(dir, "copy")), /could not read Username/);
+  assert.equal(fs.existsSync(log), false, "no program was asked");
+
+  for (const env of [quietEnv(), wayEnv("https", HTTPS), wayEnv("ssh", HTTPS), wayEnv("cli", location)]) {
+    assert.deepEqual(
+      [env["GIT_TERMINAL_PROMPT"], env["GIT_ASKPASS"], env["SSH_ASKPASS"], env["GCM_INTERACTIVE"]],
+      ["0", "", "", "never"],
+    );
+  }
+  assert.match(quietEnv({})["GIT_SSH_COMMAND"]!, /BatchMode=yes/);
 });
 
 /**

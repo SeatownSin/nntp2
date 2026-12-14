@@ -5,13 +5,13 @@
  *
  * A plain `.ts` file with no JSX, so the tests can load it in Node.
  */
-import { Component, createElement as h, type ReactNode, useState } from "react";
-import ReactMarkdown, { type Components } from "react-markdown";
-import remarkBreaks from "remark-breaks";
-import remarkGfm from "remark-gfm";
+import { Component, createElement as h, memo, type ReactNode, useState } from "react";
+import type { Components } from "react-markdown";
 import { FILE_NAME } from "../../src/image.ts";
+import { parse } from "./parse.ts";
+import { useQuick } from "./useQuick.ts";
 
-/** Longer text is shown as it is written: parsing it could freeze the page. */
+/** Longer text is shown as it is written. So is text that `useQuick` finds slow. */
 const MAX_LENGTH = 50_000;
 
 /**
@@ -89,16 +89,29 @@ class Fallback extends Component<{ text: string; children?: ReactNode }, { faile
   }
 }
 
-/** `author` and `files` are the item's, for the images it may show. */
-export function Markdown(props: { text: string; author?: string; files?: readonly string[] }): ReactNode {
-  const { text, author, files = [] } = props;
-  if (text.length > MAX_LENGTH) return plain(text);
-  const rendered = h(ReactMarkdown, {
-    remarkPlugins: [remarkGfm, remarkBreaks],
-    components,
-    urlTransform: (url, key) => (key === "src" ? imageUrl(url, author, files) : safeUrl(url)),
-    children: text,
-  });
+interface Shown {
+  readonly text: string;
+  /** The item's author and files, for the images it may show. */
+  readonly author?: string;
+  readonly files?: readonly string[];
+}
+
+/** The formatted text. Parsed again only when the item changes, and not each time the page around it does. */
+const Formatted = memo(function Formatted({ text, author, files = [] }: Shown): ReactNode {
+  return h(
+    "div",
+    { className: "markdown" },
+    parse(text, {
+      components,
+      urlTransform: (url, key) => (key === "src" ? imageUrl(url, author, files) : safeUrl(url)),
+    }),
+  );
+});
+
+export function Markdown(props: Shown): ReactNode {
+  const { text } = props;
+  const quick = useQuick(text);
+  if (text.length > MAX_LENGTH || !quick) return plain(text);
   // The key gives an edited post a fresh start after a failure.
-  return h(Fallback, { key: text, text }, h("div", { className: "markdown" }, rendered));
+  return h(Fallback, { key: text, text }, h(Formatted, props));
 }

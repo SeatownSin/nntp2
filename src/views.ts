@@ -228,7 +228,7 @@ export interface ThreadView {
    * than the one shown, that version.
    */
   readonly toVersion?: number;
-  /** Replies, oldest first. */
+  /** Replies, oldest first. At the greatest depth, each is followed by the replies to it. */
   readonly replies: readonly ThreadView[];
   /** Reactions, most added first. */
   readonly reactions: readonly ReactionView[];

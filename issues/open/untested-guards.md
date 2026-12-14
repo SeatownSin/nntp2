@@ -16,11 +16,10 @@ Each of these was removed or broken, and the tests still passed.
 2. `-- ...paths` in `commit`, `src/git.ts`, which keeps other staged files out
    of a publish.
 3. Reading each file back before an upgrade writes it, `src/own/upgrade.ts`.
-4. `!v.isFile()`, and `isDirectory()` for `files/`, in `src/tree.ts`, and
-   `isFile()` in `readFile`.
+4. `isDirectory()` for `files/`, and `isFile()` in `readFile`, in
+   `src/tree.ts`.
 5. The question before Homebrew is installed, and the check that its download
    worked, `install/install.sh`.
-6. `GIT_TERMINAL_PROMPT`, `BatchMode=yes` and `GCM_INTERACTIVE`, `src/git.ts`.
 
 ## How to see it
 

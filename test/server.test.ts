@@ -567,3 +567,17 @@ test("the front end's imports are served, and other files in the repository are 
     assert.equal(res.status, 403, `config/default.json${query}`);
   }
 });
+
+test("Markdown is served in a form that runs in a worker, where there is no document", async () => {
+  const worker = await (await fetch(`${base}/parse.ts`)).text();
+  const imported = [...worker.matchAll(/from "([^"]+)"/g)].map((m) => new URL(m[1]!, base).href);
+  assert.ok(imported.some((url) => url.includes("react-markdown")));
+  const seen = new Set<string>();
+  for (let next = imported.pop(); next !== undefined; next = imported.pop()) {
+    if (seen.has(next)) continue;
+    seen.add(next);
+    const code = await (await fetch(next)).text();
+    assert.doesNotMatch(code, /document\.createElement\("i"\)/, next);
+    for (const m of code.matchAll(/from "([^"]+)"/g)) imported.push(new URL(m[1]!, next).href);
+  }
+});

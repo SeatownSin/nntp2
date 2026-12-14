@@ -9,8 +9,21 @@ import path from "node:path";
 import { githubRepository, httpsAddress, sshAddress } from "./githubaddress.ts";
 import type { Change, GitMode } from "./views.ts";
 
+/**
+ * Makes git fail where it would ask for a password. What is typed would go to
+ * the host that asked, and a stranger chose that host.
+ */
+const NEVER_ASK = {
+  GIT_TERMINAL_PROMPT: "0",
+  // Empty, and not left out: git then looks no further, in `core.askPass` or `SSH_ASKPASS`.
+  GIT_ASKPASS: "",
+  SSH_ASKPASS: "",
+  // Git Credential Manager opens a window unless it is told not to.
+  GCM_INTERACTIVE: "never",
+} as const;
+
 function git(dir: string, args: readonly string[]): { status: number | null; stdout: string } {
-  const result = spawnSync("git", ["-C", dir, ...args], { encoding: "utf8" });
+  const result = spawnSync("git", ["-C", dir, ...args], { encoding: "utf8", env: { ...process.env, ...NEVER_ASK } });
   if (result.error !== undefined) throw new Error(`could not run git: ${result.error.message}`);
   return { status: result.status, stdout: result.stdout };
 }
@@ -40,7 +53,7 @@ export function isTracked(dir: string, file: string): boolean {
 export function quietEnv(env: NodeJS.ProcessEnv = process.env): NodeJS.ProcessEnv {
   return {
     ...env,
-    GIT_TERMINAL_PROMPT: "0",
+    ...NEVER_ASK,
     GIT_SSH_COMMAND: env["GIT_SSH_COMMAND"] ?? "ssh -o BatchMode=yes",
     ...(env["NNTP2_GITHUB_TOKEN"] ? githubTokenConfig(env) : {}),
   };
@@ -93,8 +106,6 @@ export function wayEnv(way: Way, location: string, env: NodeJS.ProcessEnv = proc
   const address = way === "ssh" ? sshAddress(repository) : httpsAddress(repository);
   return {
     ...quiet,
-    // Git Credential Manager opens a window unless it is told not to.
-    GCM_INTERACTIVE: "never",
     ...moreConfig(quiet, [
       // Git takes the longest match, so the whole address wins over any rule the user has for github.com.
       [`url.${address}.insteadOf`, location],

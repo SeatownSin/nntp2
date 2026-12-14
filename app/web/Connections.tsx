@@ -190,7 +190,8 @@ function AddConnection({ onClose }: { onClose: () => void }) {
   const fields = useConnectionLine();
   const connect = useConnect();
   const { line, location, name, key, problem } = fields;
-  const added = connect.data?.connections.find((c) => c.connection.location === connect.variables?.location);
+  // The new one is the last. Another can have the same location, with a key that is not the one just added.
+  const added = connect.data?.connections.at(-1);
   if (added !== undefined) return <Added c={added} onClose={onClose} />;
 
   return (

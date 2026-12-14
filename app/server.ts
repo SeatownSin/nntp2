@@ -4,6 +4,7 @@
  */
 import http from "node:http";
 import path from "node:path";
+import { fileURLToPath } from "node:url";
 import react from "@vitejs/plugin-react";
 import { createServer as createVite } from "vite";
 import { appPort, config, root } from "../src/config.ts";
@@ -27,6 +28,12 @@ const vite = await createVite({
   cacheDir: path.join(root, "node_modules", ".vite", `port-${port}`),
   configFile: false,
   plugins: [react()],
+  resolve: {
+    alias: {
+      // The build that Markdown gets for a page uses `document`, which the worker in app/web/quick.ts does not have.
+      "decode-named-character-reference": fileURLToPath(import.meta.resolve("decode-named-character-reference")),
+    },
+  },
   appType: "spa",
   server: {
     middlewareMode: true,

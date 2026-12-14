@@ -110,7 +110,7 @@ There are three places for state. Choose by where the state comes from.
    returns, each error, and what it does while a request runs. A test file
    sits beside the code as `<name>.test.ts`, or `.test.tsx` when it draws
    something, and Vitest runs it in a stand-in for a page. The tests of
-   `Markdown.ts`, `involves.ts`, `lastError.ts`, `fetches.ts`,
+   `involves.ts`, `lastError.ts`, `fetches.ts`,
    `itemKey.ts` and `operations.ts` are in `test/`: they need no page, and
    Node's own runner is faster.
 2. Test a component for what its markup decides: what shows in each state,
