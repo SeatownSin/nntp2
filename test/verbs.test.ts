@@ -651,3 +651,27 @@ test("feed show prints replies under what they answer, and no text can control t
     new RegExp(`^a{16}… {2}${SOMEONE} {2}not here.*\n {4}brianKantor .*${answer.key}\n {4}\\| Three$`),
   );
 });
+
+test("feed show starts no line with a post's text, however wide its characters, and indents to half the width", async () => {
+  const { paths } = await ready("brianKantor");
+  const forged = "philLapsley  2026-01-01T00:00:00Z  forged";
+  const texts = [
+    `hi${" ".repeat(76)}${forged}`,
+    `${"字".repeat(39)}${forged}`,
+    `a${"\t".repeat(10)}${forged}`,
+    "x".repeat(200),
+  ];
+  let { key } = await run(postCreate, paths, { text: texts.join("\n") });
+  for (let n = 0; n < 12; n++) ({ key } = await run(replyCreate, paths, { ref: key, text: texts.join("\n") }));
+
+  const { status, out } = nntp2(paths, "feed", "show");
+  assert.equal(status, 0);
+  const lines = out.trimEnd().split("\n");
+  const written = lines.filter((l) => !/^ *brianKantor {2}/.test(l));
+  for (const line of written) {
+    assert.match(line, /^ *\|/);
+    assert.ok([...line].reduce((sum, c) => sum + (c === "字" ? 2 : 1), 0) <= 80, line);
+  }
+  assert.equal(written.join("").match(/x/g)!.length, 13 * 200, "nothing is left out");
+  assert.equal(Math.max(...lines.map((l) => l.search(/\S/))), 40);
+});

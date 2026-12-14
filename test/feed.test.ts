@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { buildFeed, type Feed, feedNames, type ThreadView } from "../src/feed.ts";
+import { buildFeed, type Feed, feedNames, MAX_DEPTH, type ThreadView } from "../src/feed.ts";
 import { type Item, REACTION_TYPE, readItem, writeItem } from "../src/item.ts";
 import { type Identity, newIdentity } from "../src/keys.ts";
 import type { Profile } from "../src/profile.ts";
@@ -221,6 +221,35 @@ test("items that refer to each other, or to themselves, show once and do not loo
   });
   const feed = buildFeed([a, b, self], me.publicKey, new Map());
   assert.deepEqual(shape(feed.threads), [["self"], ["a", [["b"]]]]);
+});
+
+test("a chain of replies of any length shows whole, and no deeper than the limit", async () => {
+  const [me, brian] = await Promise.all([newIdentity(), newIdentity()]);
+  const id = (n: number) => n.toString(16).padStart(32, "0");
+  const start = await item(brian, { id: id(0), created: "2026-01-01T00:00:00Z", body: text("0") });
+  // Signing 20,000 takes long, and the feed is made of items already read.
+  const chain = Array.from({ length: 20_000 }, (_, n): Item => ({
+    ...start,
+    key: { ...start.key, id: id(n) },
+    refs: n === 0 ? [] : [{ author: brian.publicKey, id: id(n - 1), version: 1 }],
+    body: text(String(n)),
+  }));
+  const other = await item(me, { created: "2026-02-01T00:00:00Z", body: text("other") });
+  const { threads } = buildFeed([...chain, other], me.publicKey, new Map());
+  assert.equal(threads.length, 2);
+  assert.equal(threads[0]!.item?.text, "other");
+
+  let depth = 0;
+  let level = threads[1]!;
+  for (; level.replies.length === 1; level = level.replies[0]!) assert.equal(level.item?.text, String(depth++));
+  assert.equal(depth, MAX_DEPTH - 1);
+  assert.deepEqual(
+    level.replies.map((r) => r.item?.text),
+    chain.slice(MAX_DEPTH).map((_, n) => String(MAX_DEPTH + n)),
+    "each comes after the one it answers",
+  );
+  assert.ok(level.replies.every((r) => r.replies.length === 0));
+  assert.doesNotThrow(() => JSON.stringify(threads));
 });
 
 test("reactions count each person once per emoji, mark yours, and name only those you have names for", async () => {

@@ -246,13 +246,46 @@ function sayChanges(state: PublishState): void {
 }
 
 /**
+ * At most how many columns `char` takes in a terminal. A few from U+1100 up
+ * take one and count as two here, which only makes a line shorter.
+ */
+function columnsOf(char: string): number {
+  const code = char.codePointAt(0)!;
+  return code < 0x1100 || (code >= 0x2010 && code <= 0x2027) ? 1 : 2;
+}
+
+/** Breaks a line of text into parts that each fit in `width` columns, at a space where there is one. */
+function wrap(line: string, width: number): string[] {
+  const parts: string[] = [];
+  let part = "";
+  let used = 0;
+  for (const char of line.replaceAll("\t", "    ")) {
+    const columns = columnsOf(char);
+    if (used + columns > width && part !== "") {
+      const space = char === " " ? part.length : part.lastIndexOf(" ") + 1;
+      const end = space === 0 ? part.length : space;
+      parts.push(part.slice(0, end));
+      part = part.slice(end);
+      used = [...part].reduce((sum, c) => sum + columnsOf(c), 0);
+    }
+    part += char;
+    used += columns;
+  }
+  return [...parts, part];
+}
+
+/**
  * The lines of one thread: who wrote it, when, and its key, then the text,
  * with the replies indented under it. The text has a bar before each line,
- * so that no text can pass for the line that says who wrote something.
+ * so that no text can pass for the line that says who wrote something. A
+ * line is broken here to fit in `width`, because the terminal would start the
+ * rest of it at the left edge, with no bar. Replies are indented to half the
+ * width and no further.
  */
-function threadLines({ item, missing, toVersion, reactions, replies }: ThreadView): string[] {
+function threadLines({ item, missing, toVersion, reactions, replies }: ThreadView, width: number, depth = 0): string[] {
   const { name, author } = (item ?? missing)!;
   const who = name ?? `${author.slice(0, 16)}…`;
+  const indent = "    ".repeat(Math.min(depth, Math.floor(width / 8)));
   const lines: string[] = [];
   if (item === undefined) {
     lines.push(`${who}  ${missing!.ref}  not here: removed, not fetched, or from someone you have no connection to`);
@@ -261,15 +294,15 @@ function threadLines({ item, missing, toVersion, reactions, replies }: ThreadVie
     const marks = notes.filter((n) => n !== "").map((n) => `  (${n})`);
     lines.push(`${who}  ${item.created}  ${item.key}${marks.join("")}`);
     const shown = [...(item.title === undefined ? [] : [item.title]), item.text?.trimEnd() ?? `[${item.type}]`];
-    lines.push(
-      ...clean(shown.join("\n"))
-        .split("\n")
-        .map((line) => `| ${line}`.trimEnd()),
-    );
+    for (const line of clean(shown.join("\n")).split("\n")) {
+      for (const part of wrap(line, width - indent.length - 2)) lines.push(`| ${part}`.trimEnd());
+    }
   }
   if (reactions.length > 0) lines.push(reactions.map((r) => `${r.emoji} ${r.count}`).join("  "));
-  for (const reply of replies) lines.push(...threadLines(reply).map((line) => `    ${line}`));
-  return lines;
+  const all = lines.map((line) => indent + line);
+  // Not `push(...)`: a long text has more lines than a call can have arguments.
+  for (const reply of replies) for (const line of threadLines(reply, width, depth + 1)) all.push(line);
+  return all;
 }
 
 /**
@@ -461,7 +494,11 @@ const COMMANDS: readonly Command[] = [
     does: "show what you and your connections wrote",
     print({ threads }) {
       if (threads.length === 0) say(`Nothing here yet. Write something with "nntp2 post create".`);
-      else say(threads.map((t) => threadLines(t).join("\n")).join("\n\n"));
+      else {
+        // Into a pipe there is no width to ask for, and what reads it may be a pager in a terminal.
+        const width = process.stdout.columns || 80;
+        say(threads.map((t) => threadLines(t, width).join("\n")).join("\n\n"));
+      }
     },
   }),
 

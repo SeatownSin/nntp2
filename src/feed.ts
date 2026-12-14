@@ -30,6 +30,23 @@ interface Content {
   earliest: Item;
 }
 
+/**
+ * How deep replies sit under each other. A deeper one comes after what it
+ * answers, at the same depth. The page, the command and JSON all follow a
+ * thread by its depth, and a chain with no limit stops them.
+ */
+export const MAX_DEPTH = 50;
+
+/** Content to add to a thread. */
+interface Next {
+  readonly id: string;
+  /** The list it goes in. */
+  readonly siblings: ThreadView[];
+  readonly depth: number;
+  /** The version shown of what it answers. */
+  readonly shownVersion?: number;
+}
+
 /** `<public key>/<contentid>`: one piece of content, whatever the version. */
 function contentKey(ref: Ref): string {
   return `${ref.author}/${ref.id}`;
@@ -82,7 +99,9 @@ export function buildFeed(items: readonly Item[], me: string, names: ReadonlyMap
       shown.set(id, content);
       if (latest.refs.length === 0) continue;
       const target = contentKey(latest.refs[0]!);
-      children.set(target, [...(children.get(target) ?? []), id]);
+      const replies = children.get(target) ?? [];
+      children.set(target, replies);
+      replies.push(id);
     }
   }
 
@@ -100,53 +119,65 @@ export function buildFeed(items: readonly Item[], me: string, names: ReadonlyMap
       }))
       .sort((a, b) => b.count - a.count || compare(a.emoji, b.emoji));
 
-  /**
-   * The thread under `id`, and when the latest activity in it was. `above`
-   * holds `id` and everything above it, so a loop is not followed.
-   */
-  const thread = (
-    id: string,
-    above: ReadonlySet<string>,
-    shownVersion?: number,
-  ): { at: number; thread: ThreadView } => {
-    visited.add(id);
+  /** The content `id`, or a placeholder for it, with `replies`. `shownVersion` is the version shown of what it answers. */
+  const threadView = (id: string, replies: readonly ThreadView[], shownVersion: number | undefined): ThreadView => {
+    const base = { replies, reactions: reactionViews(id) };
     const content = shown.get(id);
-    const under = (children.get(id) ?? [])
-      .filter((child) => !above.has(child))
-      .map((child) => shown.get(child)!)
-      .sort(
-        (a, b) =>
-          Date.parse(a.earliest.created) - Date.parse(b.earliest.created) ||
-          compare(contentKey(a.latest.key), contentKey(b.latest.key)),
-      )
-      .map((child) => {
-        const key = contentKey(child.latest.key);
-        return thread(key, new Set([...above, key]), content?.latest.key.version);
-      });
-    const at = Math.max(
-      content === undefined ? -Infinity : Date.parse(content.latest.created),
-      lastReaction.get(id) ?? -Infinity,
-      ...under.map((r) => r.at),
-    );
-    const base = { replies: under.map((r) => r.thread), reactions: reactionViews(id) };
     if (content === undefined) {
       const [author] = id.split("/") as [string];
       const name = names.get(author);
-      return { at, thread: { missing: { ref: id, author, ...(name === undefined ? {} : { name }) }, ...base } };
+      return { missing: { ref: id, author, ...(name === undefined ? {} : { name }) }, ...base };
     }
     const toVersion = content.latest.refs[0]?.version;
     const other = shownVersion !== undefined && toVersion !== undefined && toVersion !== shownVersion;
     return {
-      at,
-      thread: {
-        item: view(content.latest, content.earliest.created, me, names),
-        ...(other ? { toVersion } : {}),
-        ...base,
-      },
+      item: view(content.latest, content.earliest.created, me, names),
+      ...(other ? { toVersion } : {}),
+      ...base,
     };
   };
 
-  const start = (id: string) => roots.push({ key: id, ...thread(id, new Set([id])) });
+  /** The replies to `id` that are in no thread yet, oldest first. One that is in a thread is where a loop closes. */
+  const repliesTo = (id: string): string[] =>
+    (children.get(id) ?? [])
+      .filter((child) => !visited.has(child))
+      .sort(
+        (a, b) =>
+          Date.parse(shown.get(a)!.earliest.created) - Date.parse(shown.get(b)!.earliest.created) || compare(a, b),
+      );
+
+  /**
+   * Adds the thread that `root` starts. It keeps its own list of what is next
+   * and does not call itself, because a stranger decides how long a chain is.
+   */
+  const start = (root: string) => {
+    const top: ThreadView[] = [];
+    let at = -Infinity;
+    const next: Next[] = [{ id: root, siblings: top, depth: 0 }];
+    for (let now = next.pop(); now !== undefined; now = next.pop()) {
+      const { id, siblings, depth, shownVersion } = now;
+      visited.add(id);
+      const latest = shown.get(id)?.latest;
+      at = Math.max(
+        at,
+        latest === undefined ? -Infinity : Date.parse(latest.created),
+        lastReaction.get(id) ?? -Infinity,
+      );
+      const replies: ThreadView[] = [];
+      siblings.push(threadView(id, replies, shownVersion));
+      const deeper = depth < MAX_DEPTH;
+      // The last one added is taken first, so the oldest goes last.
+      for (const child of repliesTo(id).reverse()) {
+        next.push({
+          id: child,
+          siblings: deeper ? replies : siblings,
+          depth: deeper ? depth + 1 : depth,
+          ...(latest === undefined ? {} : { shownVersion: latest.key.version }),
+        });
+      }
+    }
+    roots.push({ key: root, at, thread: top[0]! });
+  };
 
   for (const [id, { latest }] of shown) {
     if (latest.refs.length > 0) continue;

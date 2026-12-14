@@ -301,6 +301,17 @@ describe("adding one", () => {
     expect(screen.queryByRole("dialog")).toBeNull();
   });
 
+  test("the key to check is the one just added, also when an older connection has the same location", async () => {
+    const { user, submit } = await open();
+    const taken = connection(BRIAN, "philAgain");
+    const added = { ...taken, connection: { ...taken.connection, location: LOCATION } };
+    vi.mocked(api.connect).mockResolvedValue(connections([phil, added]));
+    await user.type(box(/^Location/), LOCATION);
+    await submit();
+    expect((await screen.findByTestId("added-key")).textContent).toBe(BRIAN);
+    expect(screen.getByRole("dialog", { name: "Added philAgain" })).toBeDefined();
+  });
+
   test("a refusal is shown, and what was typed is kept to correct", async () => {
     const { user, submit } = await open();
     vi.mocked(api.connect).mockRejectedValue(new Error("no profile there"));

@@ -116,7 +116,11 @@ does is in "The local app" in the [README](../../../README.md).
    `app/web/Markdown.ts`. Never put it in HTML with
    `dangerouslySetInnerHTML`, and never add a plugin that lets HTML in
    Markdown through, such as `rehype-raw`. A script in a post could use the
-   API to publish as the reader.
+   API to publish as the reader. Never parse a long text in the page before
+   `useQuick` says that it is quick. Some Markdown takes minutes, and no check
+   of the text finds all of it, so a worker that can be stopped tries it first.
+   The worker has no `document`, so what `app/web/parse.ts` imports must not
+   need one.
 11. Never load anything from another site when showing a post, such as an
    image. It tells that site who is reading. `safeUrl` decides what can be
    a link, and `imageUrl` what can be loaded: only a file that the item names

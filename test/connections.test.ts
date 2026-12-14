@@ -177,6 +177,29 @@ test("a tampered profile is treated as missing", async () => {
   assert.match(view?.warnings.join(" ") ?? "", /no valid profile/);
 });
 
+test("a profile that is a link is not followed, and is a warning on that connection alone", async () => {
+  const [phil, brian] = await Promise.all([publishedUser("philLapsley"), publishedUser("brianKantor")]);
+  const dir = tempDir("connections");
+  // To a file that would verify, because a link to a device such as /dev/zero would never end if it were followed.
+  const elsewhere = path.join(tempDir("elsewhere"), "profile.txt");
+  const published = path.join(phil.work, phil.identity.publicKey, "profile.txt");
+  fs.renameSync(published, elsewhere);
+  fs.symlinkSync(elsewhere, published);
+  git(phil.work, "add", "-A");
+  git(phil.work, "commit", "-qm", "link");
+  git(phil.work, "push", "-q", "origin", "main");
+
+  const { connections } = await refreshConnections(dir, [pull(phil, { alias: "phil" }), pull(brian)]);
+  assert.equal(fs.lstatSync(path.join(dir, "phil", phil.identity.publicKey, "profile.txt")).isSymbolicLink(), true);
+  assert.equal(connections[0]!.profile, undefined);
+  assert.match(connections[0]!.warnings.join(" "), /no valid profile/);
+  assert.equal(connections[1]!.profile?.handle, "brianKantor");
+  assert.deepEqual(connections[1]!.warnings, []);
+
+  const me = await newUser("facetcounter-test");
+  await assert.rejects(connectTo(me, tempDir("connections"), phil.url), /no profile/);
+});
+
 test("anything in the folder that no connection accounts for is a stray, is not read, and is deleted by a fetch", async () => {
   const brian = await publishedUser("brianKantor");
   const dir = tempDir("connections");

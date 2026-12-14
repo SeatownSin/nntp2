@@ -139,6 +139,23 @@ test("readTrees reads nothing from a stray, a connection with no copy, or a seco
   assert.deepEqual(texts(items), ["brian"]);
 });
 
+test("readTree follows no link to a profile or an item", async () => {
+  const { identity, repo, tree, id } = await treeWith();
+  for (const file of ["profile.txt", `${id}/2.txt`]) {
+    // To a file that would verify, because a link to a device such as /dev/zero would never end if it were followed.
+    const elsewhere = path.join(tempDir("elsewhere"), "file.txt");
+    fs.renameSync(path.join(tree, file), elsewhere);
+    fs.symlinkSync(elsewhere, path.join(tree, file));
+  }
+  const { profile, items, problems } = await readTree(repo, identity.publicKey);
+  assert.equal(profile, undefined);
+  assert.deepEqual(
+    items.map((i) => i.key.version),
+    [1],
+  );
+  assert.deepEqual(problems.map((p) => path.basename(p.path)).sort(), ["2.txt", "profile.txt"]);
+});
+
 test("readTree checks what is in files/ only when asked, and never follows a link", async () => {
   const { identity, repo, tree, put } = await treeWith();
   const pk = identity.publicKey;

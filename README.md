@@ -434,8 +434,11 @@ and 1 when it fails. `file get` prints the bytes of the image either way.
 14. `feed show` prints each thread with its replies indented under what they
     answer. Each item has the author's name by the rules under "Trust", the
     time and the key on one line, then the text with a bar before each line.
-    Nothing anyone writes can pass for the line that names its author, and
-    characters that control a terminal are taken out.
+    Nothing anyone writes can pass for the line that names its author:
+    characters that control a terminal are taken out, and long lines are broken
+    to fit the terminal, each part with its bar. Into a pipe they are broken at
+    80 columns, so use `--json` for the exact text. Replies are indented to
+    half the width and no further.
 15. `connection find` shows whom you could add. For an address, it reads the
     profile there. For a GitHub username, it lists the account's repositories
     whose names end in `-nntp2`, and reads the profile in up to 12 of them. It
@@ -550,7 +553,8 @@ The feed:
    author claims. Each content
    shows its latest version, with "edited" when that is not the first.
    Replies sit under what they reply to, oldest first, indented up to four
-   levels. A reply to a version other than the one shown says so.
+   levels. Below 50 levels, a reply comes after what it answers and not inside
+   it. A reply to a version other than the one shown says so.
 3. When a reply or a reaction refers to content that is not here, a
    placeholder stands where it would be, says whose it is, and keeps the
    responses under it.
@@ -566,7 +570,9 @@ The feed:
    `nntp2 item remove`. A removed post's replies stay, under a placeholder.
 6. Each item shows the author's name by the rules under "Trust", or the
    start of their public key when you have no name for them. Markdown is
-   rendered, with its line breaks kept. HTML in it is shown as text. An image
+   rendered, with its line breaks kept. A text that would take too long to
+   render, or is over 50,000 characters, is shown as it was typed. HTML in it
+   is shown as text. An image
    in the post is shown from the copy on your machine, after checking that it
    is what the author signed. An image on another site is a link and is not
    loaded, because loading it would tell that site who is reading. Only web and mail addresses become links.

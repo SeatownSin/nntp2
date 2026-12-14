@@ -48,9 +48,12 @@ What a command is called, what it takes and how it prints are in the
    committed one verifies. Anything else may be work that is not published,
    so never reset `me/`. A file that gives `NewerFormat` is one that a newer
    nntp2 upgraded, and putting back the committed one would undo that.
-8. Git must never wait for input. `clone`, `update` and `push` set
-   `GIT_TERMINAL_PROMPT=0` and SSH batch mode, so an unreachable connection
-   fails at once with a message instead of hanging the server.
+8. Git must never ask for anything. Run it with `NEVER_ASK` in `src/git.ts`,
+   as `git` and `quietEnv` do. A stranger chooses a connection's host, and
+   what the user types would go there. It turns off the terminal, the
+   programs that editors set up to ask, and the window of Git Credential
+   Manager. `quietEnv` adds SSH batch mode. An unreachable connection then
+   also fails at once with a message instead of hanging the server.
 9. Give git a secret only through the environment, as `quietEnv` does with
    the GitHub token. Never put one in a URL, an argument or git's
    configuration files: git prints URLs in its errors, and other programs
@@ -146,7 +149,14 @@ What a command is called, what it takes and how it prints are in the
 1. `readTrees` reads a connection's items only from `<their public key>/`
    inside the copy named by `dirName`. Another tree in the same copy is
    not theirs to publish, and a stray is never read.
-2. It drops problems without a word: a file that fails is missing. Listing
+2. `feed show` prints a bar before each line of a text, and `wrap` in
+   `src/cli.ts` breaks a line that is wider than the terminal. Pass anything
+   else that a stranger wrote through both. The terminal starts the rest of a
+   long line at the left edge, where it could pass for the name of an author.
+3. `buildFeed` in `src/feed.ts` must not call itself, and puts no reply
+   deeper than `MAX_DEPTH`. A stranger decides how long a chain of replies is,
+   and code that follows a thread by its depth runs out of stack.
+4. `readTrees` drops problems without a word: a file that fails is missing. Listing
    problems is for `readTree`, which `publish` uses on your own tree.
 
 ## Writing the profile
