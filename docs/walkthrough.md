@@ -30,6 +30,7 @@ The [README](../README.md) explains the ideas and the exact rules.
 | [17. Be stopped from adding the wrong person](#17-brian-adds-facetcounter-test-again-and-makes-mistakes) | Brian | Brian |
 | [18. Read one person at a time](#18-facetcounter-test-reads-one-person-at-a-time) | facetcounter-test | facetcounter-test |
 | [19. Fetch and publish at once](#19-facetcounter-test-fetches-and-publishes-at-once) | Phil, facetcounter-test | facetcounter-test |
+| [20. Move content to a newer format](#20-phil-moves-to-a-newer-format) | Phil, then everyone | All three |
 
 Two actions come up in every scenario:
 
@@ -69,7 +70,7 @@ When you are done, stop the app and run `npm run experiment -- reset try-1`
 to delete the branch. See "Experiments on a branch" in the
 [README](../README.md#experiments-on-a-branch).
 
-`npm run walkthrough` runs scenarios 2 to 19 in Chrome by itself. It checks
+`npm run walkthrough` runs scenarios 2 to 20 in Chrome by itself. It checks
 that scenario 1 is done, and does not do it.
 
 ## 1. Everyone publishes their profile
@@ -336,6 +337,42 @@ shows everything.
 **facetcounter-test sees** Phil's new post and "Everything is published". The
 time after "Last fetched" is now.
 
+## 20. Phil moves to a newer format
+
+Now and then a new version of nntp2 changes the format of the files. This
+shows what happens to people who update and to people who have not yet. The
+format has not changed so far, so the new version here is a trial: in it,
+every text ends with a star, ★.
+
+1. Stop the app. Start it again with the new version for Phil alone, with the
+   same branch as before:
+   `npm run sim -- --branch try-1 --newer philLapsley`.
+2. **Phil** looks at the feed. Everyone's posts are there, and each ends with
+   ★. The bar still says "Everything is published": older posts are only shown
+   in the new way, and no file has changed. Brian's and facetcounter-test's
+   pages are as they were.
+3. **Phil** opens their profile. "Your content can move to the newest format"
+   says what changed and how many files are older. Phil presses "Upgrade".
+   The offer goes, and the list at the top has Phil's profile, posts and
+   replies as changed.
+4. **Phil** publishes.
+5. **Brian** and **facetcounter-test** press "Fetch".
+
+**Phil sees** the same posts as before, and none that was not edited says
+"edited".
+
+**Brian and facetcounter-test see**, beside Phil in "Connections", "They
+publish with a newer version of nntp2. Update nntp2 to read everything they
+publish." Phil's posts are gone from their feeds. What they wrote under one is
+still there, under a placeholder.
+
+6. Now everyone updates. Stop the app and start it with
+   `npm run sim -- --branch try-1 --newer me --newer brianKantor --newer philLapsley`.
+
+**Brian and facetcounter-test see** Phil's posts again, with everything that
+was under them, and no warning. They did not have to upgrade their own content
+for this. Their profiles offer it, and they can do it whenever they like.
+
 ## From the command line
 
 Everything above can be done without the app. Run each command with
@@ -360,6 +397,7 @@ says how to choose.
 | "Troubleshoot" | `connection troubleshoot <name or address>` |
 | "Git mode" | `--git https` or `--git cli`, on the commands that reach GitHub |
 | "Publish" | `repository publish` |
+| "Upgrade", on the profile page when the format has changed | `repository upgrade` |
 | The feed | `feed show` |
 | The connections | `connection list` |
 | The list of what is not published | `repository changes` |
@@ -385,4 +423,5 @@ Two things are only there:
 | A name under "Not in your profile" | Nothing is read from it, and "Fetch" deletes it |
 | A connection with an old "fetched" time and a warning | Their repository could not be reached. You still see the last copy. Press "Troubleshoot" beside it |
 | "no post of yours uses this image" in the list at the top | Delete the file it names |
+| "They publish with a newer version of nntp2" beside a connection | Update nntp2. What you can read of theirs still shows |
 | A warning beside a connection | Read it. If it says the public key is different, ask them before you trust it |

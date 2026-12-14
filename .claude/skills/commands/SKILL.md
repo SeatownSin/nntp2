@@ -49,7 +49,8 @@ What a command is called, what it takes and how it prints are in the
    `repository publish` before it shows what it will publish.
 7. `keepOwnBytes` restores a file only when it fails verification and the
    committed one verifies. Anything else may be work that is not published,
-   so never reset `me/`.
+   so never reset `me/`. A file that gives `NewerFormat` is one that a newer
+   nntp2 upgraded, and putting back the committed one would undo that.
 8. Git must never wait for input. `clone`, `update` and `push` set
    `GIT_TERMINAL_PROMPT=0` and SSH batch mode, so an unreachable connection
    fails at once with a message instead of hanging the server.
@@ -82,7 +83,10 @@ What a command is called, what it takes and how it prints are in the
 
 1. Never write over an item file. Write it with the `wx` flag. An edit is
    a new version, as "Changing the format" in the
-   [structure skill](../structure/SKILL.md) says.
+   [structure skill](../structure/SKILL.md) says. Only `upgradeOwn` may
+   write over one, to sign the same content again in a newer format. It makes
+   and reads back every file before it writes the first, so a fault in a
+   changeset leaves the tree as it was.
 2. A user needs a profile before they write an item, so readers have a name
    to show.
 3. Read the user's tree with `readTree` before writing anything that

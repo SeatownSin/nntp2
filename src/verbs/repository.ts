@@ -1,9 +1,9 @@
 /** The user's content repository as a whole: cloning it, checking it and publishing it. */
 import { verifyConnections } from "../connections.ts";
 import { createRepository, findRepository, GitHubError, inYourAccount } from "../github.ts";
-import { claimDir, initRepository, publish, PublishError, publishState } from "../store.ts";
+import { claimDir, initRepository, publish, PublishError, publishState, UpgradeError, upgradeOwn } from "../store.ts";
 import { readTree } from "../tree.ts";
-import type { CreatedRepository, PublishState, Status, Verified } from "../views.ts";
+import type { CreatedRepository, PublishState, Status, Upgraded, Verified } from "../views.ts";
 import { field, nothing, trimmedField } from "./input.ts";
 import { defineVerb, identityOf, type Paths, readyUser, Refused, refusing, statusOf } from "./verb.ts";
 
@@ -113,6 +113,18 @@ export const repositoryChanges = defineVerb<void, PublishState>({
     // Not `readyUser`: a profile that is missing or fails its check is a problem to list.
     await identityOf(paths);
     return publishState(paths.meDir, paths.keyFile, paths.branch);
+  },
+});
+
+export const repositoryUpgrade = defineVerb<void, Upgraded>({
+  thing: "repository",
+  action: "upgrade",
+  changes: true,
+  input: nothing,
+  async run(paths) {
+    const identity = await identityOf(paths);
+    const upgraded = await refusing(upgradeOwn(paths.meDir, identity), UpgradeError);
+    return { ...(await publishState(paths.meDir, paths.keyFile, paths.branch)), upgraded };
   },
 });
 

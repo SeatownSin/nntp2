@@ -1,19 +1,15 @@
 # Update from the app
 
-After: preferences
-
 ## Goal
 
-A user can bring their copy of nntp2 up to date from the app. The app says
-what is new, and one button gets the new code, installs what it needs and
+A user can bring their copy of nntp2 up to date from the app. When a new
+version is available, the app says so at the bottom left, under what it is
+doing now, and one button gets the new code, installs what it needs and
 starts the app again, with no terminal.
 
 This is the code repository only. "Fetch" already does the same for the
 copies of connections, and nothing here reads or writes `me/` or
 `connections/`.
-
-Build [preferences](preferences.md) first. The update is a section of the
-page it makes.
 
 ## Design
 
@@ -30,9 +26,11 @@ page it makes.
 2. `app show` reads only from disk: what is checked out, and what
    `origin/main` was when it was last fetched.
 3. `app check` runs `git fetch origin main` and changes no file the user
-   sees. It is the only one that uses git over the network, and it runs only
-   when the user asks. The app never checks by itself, because that would
-   tell the host each time someone opens it.
+   sees. It is the only one that uses git over the network. The page runs it
+   with every "Fetch" and "Fetch and publish", and when the user presses
+   "Check for updates", so that people hear of a new version without looking
+   for one. The app does not check when it opens, because that would tell the
+   host each time someone opens it.
 4. `app update` moves the checkout to `commit`, the full hash of the newest
    commit the user was shown. It refuses if `origin/main` is now another
    commit. An update runs new code that can read the key file, so the user
@@ -124,31 +122,37 @@ the app and run `npm start`. The same happens to the other servers of
 
 ### In the page
 
-A section, "Updates", on the Preferences page. It shows at every setup step,
-because an update may fix the step the user is stuck on.
+A box at the foot of the left column, under `Operations`, the box that says
+what the app is doing. Before the setup steps are done there is no left
+column, and it is under the step, because an update may fix the one the user
+is stuck on. It is also under the error when the user's own profile is in a
+newer format than the app reads. The app then shows nothing but "Update
+nntp2, then try again", so this is where the button matters most.
 
-1. It says the date of the code that is running, when it was last checked,
-   and has a button, "Check for updates".
-2. With updates, it says how many, lists their subjects as plain text, and
-   has "Update". That opens a `Dialog` with the address they come from, and
-   says that your content is not touched, that the app restarts, and that
-   anything typed and not posted is lost. "Update now" starts it.
-3. With `blocked`, it shows that sentence and any `commands`, and no
-   "Update".
-4. After "Update now" is answered, the section says "Restarting…" and
+1. With nothing new, it is one quiet line: the date of the code that is
+   running, and "Check for updates".
+2. With updates, it says "A new version of nntp2 is available" and has
+   "Update". That opens a `Dialog` that says how many changes there are, lists
+   their subjects as plain text and the address they come from, and says that
+   your content is not touched, that the app restarts, and that anything typed
+   and not posted is lost. "Update now" starts it.
+3. With `blocked` and something new, the button is "How to update", and the
+   `Dialog` shows that sentence and any `commands`, and no "Update now". With
+   nothing new, `blocked` is not shown.
+4. After "Update now" is answered, the box says "Restarting…" and
    `useServer` reads `GET /api/server` every half second until `startedAt`
    changes, then reloads the page. Errors while the server is away are
    expected and not shown. After a minute it stops and says to look in the
    terminal. Vite's own client also reloads the page when the server comes
    back. Either may be first.
-5. After the reload the section shows what the server says, so a failed
+5. After the reload the box shows what the server says, so a failed
    switch shows as an update still on offer.
-6. The section shows its own errors. `Operations`, the box at the foot of
-   the left column, shows every change too, but it is not in the page until
-   the setup steps are done.
+6. The dialog shows the errors of an update. `Operations` shows every change
+   too, but it is not in the page until the setup steps are done. A check that
+   fails during a "Fetch" is not an error of the fetch, and only leaves the
+   box as it was.
 7. With `stale`, every page says above its content to stop the app and run
-   `npm start`. It is the one part that is not only on the Preferences page,
-   because the page and the server may no longer agree.
+   `npm start`, because the page and the server may no longer agree.
 
 ### Where the code goes
 
@@ -159,7 +163,7 @@ because an update may fix the step the user is stuck on.
 | `src/config.ts` | `startEnv`, a copy of `process.env` from before `loadSecrets` runs |
 | `app/api.ts` | The three routes and `GET /api/server`. `handleApi` takes one more argument: `root`, `startedAt`, the commit the server started from, and `restart(commit)`, called after the answer is sent |
 | `app/server.ts` | `restart`: steps 3 to 5 |
-| `app/web/queries.ts`, `app/web/Update.tsx` | `useAppState`, `useServer`, the mutations, and the section, which `Preferences.tsx` shows |
+| `app/web/queries.ts`, `app/web/Update.tsx` | `useAppState`, `useServer`, the mutations, and the box, which `App.tsx` shows under `Operations` and under a setup step |
 | `.gitignore` | `/.update/` |
 
 ## Steps
@@ -172,7 +176,8 @@ because an update may fix the step the user is stuck on.
 4. What `app/api.ts` needs beyond the routes, which the list gives. Refuse a
    second update while one runs.
 5. `startEnv`, and `restart` in `app/server.ts`.
-6. The section on the Preferences page, and the notice for `stale`.
+6. The box under `Operations` and under a setup step, the check with every
+   fetch, and the notice for `stale`.
 7. The three verbs in `site/verbs.ts`. `test/site.test.ts` compares it with
    `src/verbs/index.ts`.
 
@@ -206,6 +211,9 @@ how it was called, as `test/install.test.ts` does, so nothing is installed.
    `startedAt` from `GET /api/server` and the new commit, and serves the new
    front end.
 
+In `app/web/`: "Fetch" also checks, and one that fails is not an error of the
+fetch; the box in each state, with and without the left column.
+
 `test/cli.test.ts`: `app update` with no terminal and no `--yes` exits with
 `2` and changes nothing.
 
@@ -216,7 +224,8 @@ reloads by itself into the new version, and Ctrl-C still stops the app.
 ## Docs and skills
 
 1. README: "Updating" after "Getting started"; `app show`, `app check` and
-   `app update` in the command list; the section under "The local app";
+   `app update` in the command list; the box under "The left column" in "The
+   local app", and that "Fetch" also looks for a new version;
    `src/update.ts` in the file list.
 2. Commands skill: "Where code goes" names `src/update.ts`. A rule that an
    update only moves `main` forward, with the reason.
@@ -230,7 +239,8 @@ reloads by itself into the new version, and Ctrl-C still stops the app.
 
 ## Done when
 
-With a clone one commit behind its `origin`, "Check for updates" lists that
-commit, "Update now" brings the page back on the new code with no terminal,
+With a clone one commit behind its `origin`, "Fetch" makes "A new version of
+nntp2 is available" show at the bottom left, "Update" lists that commit,
+"Update now" brings the page back on the new code with no terminal,
 the same clone on another branch says why it will not update, and
 `npm run check` passes.

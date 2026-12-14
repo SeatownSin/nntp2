@@ -194,7 +194,14 @@ test("publish lists what is not published, needs confirm, then commits and pushe
 
     const done = await call(app.url, "POST", "/api/repository/publish", { confirm: true });
     assert.equal(done.code, 200, done.text);
-    assert.deepEqual(done.json, { changes: [], unpushed: 0, problems: [], warnings: [] });
+    assert.deepEqual(done.json, {
+      changes: [],
+      unpushed: 0,
+      problems: [],
+      warnings: [],
+      older: 0,
+      upgrades: [],
+    });
     assert.deepEqual(remoteFiles(user.url, user.me).sort(), [".gitignore", `${pk}/profile.txt`]);
   } finally {
     app.close();

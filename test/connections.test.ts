@@ -7,6 +7,7 @@ import {
   dirName,
   disconnect,
   DisconnectError,
+  findConnections,
   listConnections,
   refreshConnections,
   verifyConnections,
@@ -15,7 +16,17 @@ import { writeItem } from "../src/item.ts";
 import { newIdentity } from "../src/keys.ts";
 import { type Connection, writeProfile } from "../src/profile.ts";
 import { profilePath, readOwnProfile, writeOwnProfile } from "../src/store.ts";
-import { git, newUser, type NewUser, publishedUser, publishProfile, type RemoteUser, tempDir } from "./helpers.ts";
+import { FORMAT } from "../src/signed.ts";
+import {
+  git,
+  newUser,
+  type NewUser,
+  publishedUser,
+  publishProfile,
+  type RemoteUser,
+  signedAt,
+  tempDir,
+} from "./helpers.ts";
 
 const pull = (user: RemoteUser, more: Partial<Connection> = {}): Connection => ({
   publicKey: user.identity.publicKey,
@@ -447,4 +458,61 @@ test("verify counts the items that verify and names a tampered one, and the list
     view?.warnings.some((w) => /1 file in their tree fails verification/.test(w)),
     view?.warnings.join("; "),
   );
+});
+
+const AHEAD = "They publish with a newer version of nntp2. Update nntp2 to read everything they publish.";
+
+/** Writes a file in a newer format into the user's tree, and pushes it. */
+async function pushNewer(user: RemoteUser, file: string, headers: [string, string][]): Promise<void> {
+  const to = path.join(user.work, user.identity.publicKey, file);
+  fs.mkdirSync(path.dirname(to), { recursive: true });
+  fs.writeFileSync(to, await signedAt(user.identity, FORMAT + 1, headers, "hi"));
+  git(user.work, "add", "-A");
+  git(user.work, "commit", "-qm", "newer");
+  git(user.work, "push", "-q", "origin", "main");
+}
+
+test("a connection with one newer item, or a newer profile, is a warning to update and not a failure", async () => {
+  const phil = await publishedUser("philLapsley");
+  const dir = tempDir("connections");
+  const connections = [pull(phil, { alias: "phil" })];
+  const id = "a".repeat(32);
+  await pushNewer(phil, `${id}/1.txt`, [
+    ["id", id],
+    ["version", "1"],
+  ]);
+  const item = (await refreshConnections(dir, connections)).connections[0]!;
+  assert.deepEqual(item.warnings, [AHEAD]);
+  assert.equal(item.profile?.handle, "philLapsley", "the rest still shows");
+
+  await pushNewer(phil, "profile.txt", [["handle", "philLapsley"]]);
+  const both = (await refreshConnections(dir, connections)).connections[0]!;
+  assert.deepEqual(both.warnings, [AHEAD], "said once, and not as a missing profile");
+  assert.equal(both.profile, undefined);
+
+  const [verified] = (await verifyConnections(dir, connections)).connections;
+  assert.deepEqual(
+    verified!.problems.map((p) => p.newer),
+    [true, true],
+  );
+
+  // Beside a file that really fails, each is said for what it is.
+  fs.mkdirSync(path.join(dir, "phil", phil.identity.publicKey, "b".repeat(32)));
+  fs.writeFileSync(path.join(dir, "phil", phil.identity.publicKey, "b".repeat(32), "1.txt"), "not signed");
+  const { warnings } = (await listConnections(dir, connections)).connections[0]!;
+  assert.equal(warnings.length, 2);
+  assert.match(warnings[1]!, /^1 file in their tree fails verification/);
+});
+
+test("someone whose profile is newer cannot be added, and it says to update", async () => {
+  const phil = await publishedUser("philLapsley");
+  await pushNewer(phil, "profile.txt", [["handle", "philLapsley"]]);
+  const me = await newUser("facetcounter-test");
+  const dir = tempDir("connections");
+  const message = "This person publishes with a newer version of nntp2. Update nntp2, then try again.";
+  await assert.rejects(connect(me.me, me.identity, dir, { location: phil.url }), { message });
+  assert.deepEqual((await readOwnProfile(me.me, me.identity.publicKey))!.connections, []);
+  assert.deepEqual(fs.readdirSync(dir), []);
+  const own = (await readOwnProfile(me.me, me.identity.publicKey))!;
+  assert.equal((await findConnections(own, phil.url)).found[0]!.problem, message);
 });

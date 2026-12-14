@@ -13,7 +13,8 @@ import {
   writeOwnItem,
   writeOwnPost,
 } from "../src/store.ts";
-import { git, newUser, type NewUser, remoteFiles } from "./helpers.ts";
+import { FORMAT } from "../src/signed.ts";
+import { git, newUser, type NewUser, remoteFiles, signedAt } from "./helpers.ts";
 import { IMAGES, SECRET, SVG, TAGGED } from "./images.ts";
 
 const text = (s: string) => new TextEncoder().encode(s);
@@ -164,6 +165,9 @@ test("the status names other profiles that are committed, until their removal is
   git(user.me, "add", key, invalid);
   git(user.me, "commit", "-qm", "another user");
   assert.deepEqual(await others(), [key], "an invalid profile stops no one");
+  fs.writeFileSync(path.join(user.me, key, "profile.txt"), await signedAt(other.identity, FORMAT + 1, []));
+  git(user.me, "commit", "-qam", "upgraded");
+  assert.deepEqual(await others(), [key], "one in a newer format does");
 
   fs.rmSync(path.join(user.me, key), { recursive: true });
   await publish(user.me, user.keyFile);

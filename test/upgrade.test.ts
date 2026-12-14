@@ -1,0 +1,260 @@
+/**
+ * Bringing content forward when the format changes. This whole file runs as
+ * if the format had changed twice: it puts two changesets of its own in place
+ * of the real list, so everything from `src/` is imported after that.
+ */
+import assert from "node:assert/strict";
+import fs from "node:fs";
+import fsp from "node:fs/promises";
+import path from "node:path";
+import { mock, test } from "node:test";
+import type { Changeset, Content } from "../src/signed.ts";
+
+const has = ({ headers }: Content, key: string) => headers.some((h) => h.key === key);
+const rename = (content: Content, from: string, to: string): Content => ({
+  ...content,
+  headers: content.headers.map((h) => (h.key === from ? { ...h, key: to } : h)),
+});
+const append = (content: Content, words: string): Content => ({
+  ...content,
+  body: new TextEncoder().encode(new TextDecoder().decode(content.body) + words),
+});
+const isEmoji = ({ headers }: Content) => headers.some((h) => h.key === "type" && h.value.includes("reaction"));
+
+/** Version 2 calls `subject` `title`, and `x-colour` `x-color`. */
+const two: Changeset = {
+  what: "A subject is called a title.",
+  profile: (content) => rename(content, "x-colour", "x-color"),
+  item(content) {
+    // What a test does to see a changeset that breaks a rule.
+    if (has(content, "x-renumber")) return rename(content, "version", "number");
+    return rename(content, "subject", "title");
+  },
+};
+/** Version 3 ends every text with a mark. It fails on a file that has not been through version 2. */
+const three: Changeset = {
+  what: "Every text ends with a mark.",
+  profile(content) {
+    assert.ok(!has(content, "x-colour"), "out of order");
+    return append(content, "[3]");
+  },
+  item(content) {
+    assert.ok(!has(content, "subject"), "out of order");
+    if (has(content, "x-throw")) throw new Error("a bug in the changeset");
+    return isEmoji(content) ? content : append(content, "[3]");
+  },
+};
+mock.module(new URL("../src/changesets/index.ts", import.meta.url).href, { exports: { CHANGESETS: [two, three] } });
+
+const { buildFeed } = await import("../src/feed.ts");
+const { readItem } = await import("../src/item.ts");
+const { readProfile } = await import("../src/profile.ts");
+const { FORMAT, InvalidFile, NewerFormat } = await import("../src/signed.ts");
+const { loadIdentity } = await import("../src/keys.ts");
+const { publish, publishState, updateOwnProfile, UpgradeError, upgradeOwn, writeOwnItem } =
+  await import("../src/store.ts");
+const { readTree } = await import("../src/tree.ts");
+const { repositoryUpgrade } = await import("../src/verbs/repository.ts");
+const { git, newUser, signedAt, tempDir } = await import("./helpers.ts");
+
+const text = (bytes: Uint8Array) => new TextDecoder().decode(bytes);
+const WHEN = "2026-12-09T00:00:00Z";
+const POST = "a".repeat(32);
+const REPLY = "b".repeat(32);
+
+type Me = Awaited<ReturnType<typeof newUser>>;
+
+/** Writes one of the user's own items, in any version of the format. */
+async function put(
+  { me, identity }: Me,
+  id: string,
+  format: number,
+  more: [string, string][] = [],
+  body = "hi",
+  version = 1,
+): Promise<string> {
+  const file = path.join(me, identity.publicKey, id, `${version}.txt`);
+  const headers: [string, string][] = [
+    ["id", id],
+    ["version", String(version)],
+    ["created", WHEN],
+    ["type", "text/markdown"],
+  ];
+  fs.mkdirSync(path.dirname(file), { recursive: true });
+  fs.writeFileSync(file, await signedAt(identity, format, [...headers, ...more], body));
+  return file;
+}
+
+/** A user who published a profile, a post and a reply to it, all in version 1. */
+async function oldUser(): Promise<Me & { post: string; reply: string; profile: string }> {
+  const user = await newUser("brianKantor");
+  const { me, identity } = user;
+  const profile = path.join(me, identity.publicKey, "profile.txt");
+  const headers: [string, string][] = [
+    ["handle", "brianKantor"],
+    ["updated", WHEN],
+    ["x-colour", "green"],
+  ];
+  fs.writeFileSync(profile, await signedAt(identity, 1, headers, "I count."));
+  const post = await put(user, POST, 1, [
+    ["subject", "Hello"],
+    ["x-mood", "calm"],
+  ]);
+  const reply = await put(user, REPLY, 1, [["ref", `${identity.publicKey}/${POST}/1`]], "yes");
+  await publish(me, user.keyFile);
+  return { ...user, post, reply, profile };
+}
+
+/** Every file in `me/` but git's own, with its bytes. */
+function bytesIn(dir: string): Map<string, string> {
+  const files = fs.readdirSync(dir, { recursive: true, withFileTypes: true }).filter((e) => e.isFile());
+  return new Map(
+    files
+      .map((e) => path.relative(dir, path.join(e.parentPath, e.name)))
+      .filter((f) => !f.startsWith(".git" + path.sep))
+      .sort()
+      .map((f) => [f, fs.readFileSync(path.join(dir, f), "hex")]),
+  );
+}
+
+test("the changesets are in place", () => assert.equal(FORMAT, 3));
+
+test("a file reads as the newest format has it, from any version, and is not written", async () => {
+  const user = await oldUser();
+  const before = bytesIn(user.me);
+  const { profile, items, problems } = await readTree(user.me, user.identity.publicKey);
+  assert.deepEqual(problems, []);
+  assert.deepEqual([profile!.format, profile!.bio], [1, "I count.[3]"]);
+  assert.deepEqual(profile!.others, [{ key: "x-color", value: "green" }]);
+  const post = items.find((i) => i.key.id === POST)!;
+  assert.deepEqual([post.format, post.title, text(post.body)], [1, "Hello", "hi[3]"]);
+  assert.deepEqual(bytesIn(user.me), before);
+
+  const at2 = await put(user, "c".repeat(32), 2, [["title", "Two"]]);
+  const at3 = await put(user, "d".repeat(32), 3, [["title", "Three"]]);
+  const read = async (file: string) => readItem(new Uint8Array(fs.readFileSync(file)));
+  assert.deepEqual([(await read(at2)).title, text((await read(at2)).body)], ["Two", "hi[3]"]);
+  assert.deepEqual([(await read(at3)).title, text((await read(at3)).body)], ["Three", "hi"], "already there");
+  await assert.rejects(read(await put(user, "e".repeat(32), 4)), NewerFormat);
+});
+
+test("an old file that was changed is refused before any changeset sees it", async () => {
+  const user = await oldUser();
+  const file = await put(user, "c".repeat(32), 1, [["x-throw", "yes"]]);
+  const raw = new Uint8Array(fs.readFileSync(file));
+  await assert.rejects(readItem(raw), /a bug in the changeset/);
+  raw[raw.length - 1]! ^= 1;
+  await assert.rejects(readItem(raw), (e) => e instanceof InvalidFile && /signature/.test(e.message));
+});
+
+test("a changeset may not change what is the same in every version", async () => {
+  const user = await oldUser();
+  const file = await put(user, "c".repeat(32), 1, [["x-renumber", "yes"]]);
+  await assert.rejects(readItem(new Uint8Array(fs.readFileSync(file))), /the changeset to version 2 changed a header/);
+});
+
+test("an upgrade signs every older file again in place, and replies still find their post", async () => {
+  const user = await oldUser();
+  const { me, identity, keyFile } = user;
+  await put(user, POST, 2, [["title", "Hello again"]], "more", 2);
+  await publish(me, keyFile);
+  const state = await publishState(me, keyFile);
+  assert.deepEqual([state.older, state.upgrades], [4, [two.what, three.what]]);
+  assert.deepEqual(state.problems, [], "older files do not stop a publish");
+  const names = [...bytesIn(me).keys()];
+  const read = () => readTree(me, identity.publicKey);
+  const before = await read();
+
+  const paths = { meDir: me, keyFile, connectionsDir: tempDir("connections") };
+  const { upgraded, ...after } = await repositoryUpgrade.run(paths);
+  assert.deepEqual(upgraded, { files: 4, changes: [two.what, three.what] });
+  assert.deepEqual([after.older, after.upgrades, after.problems], [0, [], []]);
+  assert.deepEqual([...bytesIn(me).keys()], names, "the same files, and none left beside them");
+  assert.deepEqual(
+    after.changes.map((c) => c.kind),
+    ["changed", "changed", "changed", "changed"],
+    "there to publish, and not published",
+  );
+
+  const now = await read();
+  const plain = (items: typeof now.items) => items.map((item) => ({ ...item, format: 0 }));
+  assert.deepEqual(plain(now.items), plain(before.items), "each reads as it did");
+  assert.ok([now.profile!, ...now.items].every((f) => f.format === 3));
+  assert.ok(Date.parse(now.profile!.updated) > Date.parse(WHEN), "the profile is the newest there is");
+  assert.deepEqual(now.profile!.others, [{ key: "x-color", value: "green" }]);
+  assert.match(fs.readFileSync(user.post, "utf8"), /^x-mood: calm$/m, "a header that no one knows is kept");
+
+  const first = now.items.filter((i) => i.key.version === 1);
+  const { threads } = buildFeed(first, identity.publicKey, new Map());
+  assert.equal(threads.length, 1);
+  assert.equal(threads[0]!.item!.edited, false);
+  assert.deepEqual([threads[0]!.replies.length, threads[0]!.replies[0]!.toVersion], [1, undefined]);
+
+  const done = bytesIn(me);
+  assert.deepEqual(await upgradeOwn(me, identity), { files: 0, changes: [] });
+  assert.deepEqual(bytesIn(me), done, "a second run changes nothing");
+  await publish(me, keyFile);
+  assert.equal(git(me, "status", "--porcelain"), "");
+});
+
+test("when one file cannot be upgraded, none is, and the message names it", async () => {
+  const user = await oldUser();
+  await put(user, "f".repeat(32), 1, [["x-throw", "yes"]]);
+  const before = bytesIn(user.me);
+  await assert.rejects(
+    upgradeOwn(user.me, user.identity),
+    (e) => e instanceof UpgradeError && /nothing was upgraded.*f{32}\/1\.txt: a bug/.test(e.message),
+  );
+  assert.deepEqual(bytesIn(user.me), before);
+});
+
+test("a file that is not signed, or is newer, is left as it is, and the rest are upgraded", async () => {
+  const user = await oldUser();
+  const bad = path.join(user.me, user.identity.publicKey, "c".repeat(32), "1.txt");
+  fs.mkdirSync(path.dirname(bad));
+  fs.writeFileSync(bad, "not signed");
+  const newer = await put(user, "d".repeat(32), 4);
+  const [a, b] = [fs.readFileSync(bad), fs.readFileSync(newer)];
+  assert.equal((await upgradeOwn(user.me, user.identity)).files, 3);
+  assert.deepEqual([fs.readFileSync(bad), fs.readFileSync(newer)], [a, b]);
+});
+
+test("an upgrade that was stopped after one file is finished by the next", async (t) => {
+  const user = await oldUser();
+  const rename = t.mock.method(fsp, "rename");
+  rename.mock.mockImplementationOnce(() => Promise.reject(new Error("the disk is full")), 1);
+  await assert.rejects(upgradeOwn(user.me, user.identity), /the disk is full/);
+  const state = await publishState(user.me, user.keyFile);
+  assert.deepEqual([state.older, state.problems], [2, []], "one is done, and every file still verifies");
+  assert.equal(fs.readdirSync(user.me).filter((f) => f.startsWith(".upgrade")).length, 0);
+  assert.equal((await upgradeOwn(user.me, user.identity)).files, 2);
+  assert.equal((await publishState(user.me, user.keyFile)).older, 0);
+});
+
+test("what the user writes is in the newest format, and moves nothing else", async () => {
+  const user = await oldUser();
+  const { me, identity, keyFile } = user;
+  const post = fs.readFileSync(user.post);
+  await updateOwnProfile(me, identity, { handle: "brian" });
+  const key = await writeOwnItem(me, identity, { body: new TextEncoder().encode("new") });
+  const profile = await readProfile(new Uint8Array(fs.readFileSync(user.profile)));
+  assert.deepEqual([profile.format, profile.handle, profile.bio], [3, "brian", "I count.[3]"]);
+  const raw = fs.readFileSync(path.join(me, identity.publicKey, key.id, "1.txt"), "utf8");
+  assert.match(raw, /^nntp2: 3$/m);
+  assert.deepEqual(fs.readFileSync(user.post), post);
+  assert.equal((await publishState(me, keyFile)).older, 2);
+});
+
+test("a tree that version 1 wrote is upgraded whole", async () => {
+  const user = await newUser("facetcounter-test");
+  // The key that signed the files in `test/formats/`.
+  const identity = await loadIdentity("9d61b19deffd5a60ba844af492ec2cc44449c5697b326919703bac031cae7f60");
+  fs.writeFileSync(user.keyFile, identity.secret + "\n");
+  fs.rmSync(path.join(user.me, user.identity.publicKey), { recursive: true });
+  fs.cpSync(path.join(import.meta.dirname, "formats/1"), user.me, { recursive: true });
+  assert.equal((await upgradeOwn(user.me, identity)).files, 5);
+  const state = await publishState(user.me, user.keyFile);
+  assert.deepEqual([state.older, state.problems], [0, []]);
+  const { items, files } = await readTree(user.me, identity.publicKey, { checkFiles: true });
+  assert.deepEqual([items.length, items[0]!.files], [4, files]);
+});

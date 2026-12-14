@@ -203,6 +203,12 @@ export const useRemove = () =>
 /** Whether a change to your own content is running. */
 export const useFeedBusy = () => useIsMutating({ mutationKey: FEED }) > 0;
 
+export const useUpgrade = () =>
+  useChange(PUBLISH, api.upgrade, {
+    doing: "Upgrading your content…",
+    failed: "Could not upgrade your content.",
+    done: "Upgraded your content. It is not published yet.",
+  });
 export const usePublish = () =>
   useChange(PUBLISH, api.publish, {
     doing: "Publishing…",

@@ -3,7 +3,8 @@ import { test } from "node:test";
 import { isEmoji, newContentId, REACTION_TYPE, readItem, writeItem } from "../src/item.ts";
 import { type Bytes, loadIdentity, newIdentity, verify } from "../src/keys.ts";
 import { parseConnection, readProfile, writeProfile } from "../src/profile.ts";
-import { InvalidFile, writeSigned } from "../src/signed.ts";
+import { FORMAT, InvalidFile, NewerFormat, writeSigned } from "../src/signed.ts";
+import { signedAt } from "./helpers.ts";
 
 const text = (s: string): Bytes => new TextEncoder().encode(s);
 const str = (b: Uint8Array): string => new TextDecoder().decode(b);
@@ -128,6 +129,28 @@ test("malformed items are rejected", async () => {
   await invalid(readItem(await signedBad("created: 2026-12-09T00:00:00Z", "created: yesterday")), "bad time");
   await invalid(readItem(await signedBad("type: text/markdown", "type: a\ntype: b")), "two types");
   await invalid(readItem(await signedBad("type: text/markdown", "type: a\nref: nonsense")), "bad ref");
+});
+
+test("a newer format is told apart from a bad file, and only once its signature is good", async () => {
+  const me = await newIdentity();
+  const other = await newIdentity();
+  const id = "a".repeat(32);
+  const key = { author: me.publicKey, id, version: 1 };
+  // Nothing else in it has to make sense to this code.
+  const item = (format: number | string) => signedAt(me, format, [["id", id], ["version", "1"], ["when", "?"]], "hi"); // prettier-ignore
+  const profile = await signedAt(me, FORMAT + 1, [["name", "me"]]);
+  const raw = await item(FORMAT + 1);
+
+  const newer = (e: unknown) => e instanceof NewerFormat && /Update nntp2/.test(e.message);
+  await assert.rejects(readItem(raw, key), newer);
+  await assert.rejects(readProfile(profile, me.publicKey), newer);
+
+  const notNewer = (promise: Promise<unknown>, why: string) =>
+    assert.rejects(promise, (e) => e instanceof InvalidFile && !(e instanceof NewerFormat), why);
+  await notNewer(readItem(swap(raw, "hi", "ho"), key), "the body was changed");
+  await notNewer(readItem(raw, { ...key, author: other.publicKey }), "another user's tree");
+  await notNewer(readProfile(profile, other.publicKey), "another user's tree");
+  for (const bad of ["0", "-1", "01", "1.5", "two", ""]) await notNewer(readItem(await item(bad), key), bad);
 });
 
 test("writeItem refuses values that would not read back", async () => {

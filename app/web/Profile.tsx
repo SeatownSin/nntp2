@@ -8,6 +8,7 @@ import { useCreateRepository, useInit, useKeygen, useSetProfile, useStatus } fro
 import { useAskBeforePublishing } from "./useAskBeforePublishing.ts";
 import { useCopy } from "./useCopy.ts";
 import { PAGES } from "./usePage.ts";
+import { Upgrade } from "./Upgrade.tsx";
 
 /** Your profile, and the form that changes it. */
 export function Profile({ status }: { status: Status }) {
@@ -21,6 +22,7 @@ export function Profile({ status }: { status: Status }) {
         <a href={PAGES.feed}>Back to the feed</a>
       </p>
       <OtherProfiles status={status} />
+      <Upgrade />
       <section className="card">
         {editing ? (
           <>

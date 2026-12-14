@@ -2,18 +2,7 @@
 import { FILE_NAME, MAX_IMAGES } from "./image.ts";
 import { type Bytes, type Identity, toHex } from "./keys.ts";
 import { formatRef, parseRef, type Ref } from "./ref.ts";
-import {
-  type Header,
-  InvalidFile,
-  now,
-  one,
-  optional,
-  parseSigned,
-  time,
-  values,
-  verifySigned,
-  writeSigned,
-} from "./signed.ts";
+import { type Header, InvalidFile, now, one, optional, readSigned, time, values, writeSigned } from "./signed.ts";
 
 /** The full key of one version of an item. */
 export interface ItemKey {
@@ -35,6 +24,8 @@ export interface Item {
   /** The names of the files it uses, in the author's `files/`. */
   readonly files: readonly string[];
   readonly body: Bytes;
+  /** The format version of its file. The rest is as the newest version has it. */
+  readonly format: number;
 }
 
 export interface NewItem {
@@ -138,15 +129,14 @@ export async function writeItem(identity: Identity, item: NewItem): Promise<{ ra
 /**
  * Parses and verifies an item file. Throws `InvalidFile` if it is malformed,
  * is not signed by its author, or is not the item `expected`: the key its
- * path says it should have.
+ * path says it should have. Throws `NewerFormat` as `readSigned` does.
  */
 export async function readItem(raw: Bytes, expected?: ItemKey): Promise<Item> {
-  const file = parseSigned(raw);
-  const author = await verifySigned(file);
+  const file = await readSigned(raw, expected?.author);
 
-  const self = parseRef(`${author}/${one(file, "id")}/${one(file, "version")}`);
+  const self = parseRef(`${file.author}/${one(file, "id")}/${one(file, "version")}`);
   if (self?.version === undefined) throw new InvalidFile("bad id or version header");
-  const key: ItemKey = { author, id: self.id, version: self.version };
+  const key: ItemKey = { author: file.author, id: self.id, version: self.version };
   if (expected !== undefined && formatRef(expected) !== formatRef(key)) {
     throw new InvalidFile(`file is ${formatRef(key)}, not ${formatRef(expected)}`);
   }
@@ -170,5 +160,6 @@ export async function readItem(raw: Bytes, expected?: ItemKey): Promise<Item> {
       .filter((name) => FILE_NAME.test(name))
       .slice(0, MAX_IMAGES),
     body: file.body,
+    format: file.format,
   };
 }

@@ -1,0 +1,12 @@
+sig: 1014e73bd6df43d8ee600e4fb047b2f481af65333432f589b3fd40751f18ae74729e023b4332c1010ce184a8a4743c57b49d209c93a1ed44bab7a788f30b760c
+nntp2: 1
+author: d75a980182b10ab7d54bfed3c964073a0ee172f3daa62325af021a68f707511a
+handle: facetcounter-test
+updated: 2026-12-14T09:00:00Z
+connection: key=bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb type=pull location=https://example.com/brianKantor-nntp2.git handle=brianKantor alias=brian since=2026
+connection: key=cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc type=pull location=git@example.com:philLapsley-nntp2.git
+x-unknown: a header that no reader knows
+
+I count facets.
+
+Sometimes twice.

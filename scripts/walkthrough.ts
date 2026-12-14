@@ -107,6 +107,10 @@ class Page {
     return page;
   }
 
+  async go(url: string): Promise<void> {
+    await this.send("Page.navigate", { url });
+  }
+
   private send(method: string, params: object = {}): Promise<unknown> {
     const id = ++this.last;
     return new Promise((resolve, reject) => {
@@ -146,16 +150,31 @@ class Page {
     await this.click(button, `the button ${js(label)}`);
   }
 
-  /** Presses an element, with the mouse. */
+  /**
+   * Presses an element, with the mouse. What is above it can grow between
+   * looking where it is and pressing there, so a press that missed is made
+   * again.
+   */
   async click(button: string, what: string): Promise<void> {
-    await this.until(button, what);
-    const at = await this.eval<{ x: number; y: number }>(
-      `(() => { const b = ${button}; b.scrollIntoView({ block: "center" }); const r = b.getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y + r.height / 2 }; })()`,
-    );
-    for (const type of ["mousePressed", "mouseReleased"]) {
-      await this.send("Input.dispatchMouseEvent", { type, ...at, button: "left", clickCount: 1 });
+    for (let tries = 0; tries < 5; tries++) {
+      await this.until(button, what);
+      const at = await this.eval<{ x: number; y: number }>(
+        `(() => {
+          const b = ${button};
+          window.pressed = false;
+          b.addEventListener("click", () => (window.pressed = true), { once: true, capture: true });
+          b.scrollIntoView({ block: "center" });
+          const r = b.getBoundingClientRect();
+          return { x: r.x + r.width / 2, y: r.y + r.height / 2 };
+        })()`,
+      );
+      for (const type of ["mousePressed", "mouseReleased"]) {
+        await this.send("Input.dispatchMouseEvent", { type, ...at, button: "left", clickCount: 1 });
+      }
+      await sleep(80);
+      if (await this.eval<boolean>("window.pressed")) return;
     }
-    await sleep(80);
+    throw new Error(`${this.name}: could not press ${what}`);
   }
 
   /** Replaces what is in a box by typing. */
@@ -191,14 +210,23 @@ class Page {
     await this.sees("Everything is published");
   }
 
+  /** Presses "Fetch", and waits until the page shows the feed as it is after it. */
   async fetchAll(): Promise<void> {
+    // The browser keeps a list of what the page asked for. From here it holds only what this fetch leads to.
+    await this.eval("performance.clearResourceTimings()");
     await this.press("Fetch");
-    await sleep(150);
     await this.until(
-      `[...document.querySelectorAll("button")].some((b) => b.innerText === "Fetch" && !b.disabled)`,
-      "the fetch",
+      `(() => {
+        const last = (route) => performance.getEntriesByType("resource").findLast((e) => e.name.endsWith(route));
+        const [pull, feed] = [last("/api/connection/pull"), last("/api/feed/show")];
+        return pull?.responseEnd > 0 && feed?.responseEnd > 0 && feed.startTime >= pull.responseEnd;
+      })()`,
+      "the fetch, and the feed read again after it",
     );
-    await sleep(500);
+    // The page draws in timers of its own, which a page in the background runs late. These come after them.
+    await this.eval(
+      "(async () => { for (let i = 0; i < 3; i++) await new Promise((resolve) => setTimeout(resolve, 50)); })()",
+    );
   }
 
   /** Presses your name at the top of the page. */
@@ -272,8 +300,17 @@ function writeFiles(dir: string): Files {
   };
 }
 
-/** The scenarios, numbered as in docs/walkthrough.md. */
-async function scenarios(facet: Page, brian: Page, phil: Page, files: Files): Promise<void> {
+/**
+ * The scenarios, numbered as in docs/walkthrough.md. `restart` starts
+ * everyone's app again, with the trial format for the people it names.
+ */
+async function scenarios(
+  facet: Page,
+  brian: Page,
+  phil: Page,
+  files: Files,
+  restart: (newer: readonly string[]) => Promise<void>,
+): Promise<void> {
   const everyone = [facet, brian, phil];
   const respond = `${TOP}.querySelector(".respond")`;
 
@@ -583,6 +620,46 @@ async function scenarios(facet: Page, brian: Page, phil: Page, files: Files): Pr
   await facet.sees("Everything is published");
   await facet.feedHas("one more thing");
   check("19 one press fetched Phil's post and published facetcounter-test's", true);
+
+  const AHEAD = "They publish with a newer version of nntp2.";
+  await brian.fetchAll();
+  await brian.feedHas("one more thing");
+  await restart(["philLapsley"]);
+  await phil.feedHas("one more thing ★");
+  await phil.feedHas("reply from brian ★");
+  check("20 Phil's app shows older posts as the new format has them", true);
+  await phil.sees("Everything is published");
+  check("20 and has written nothing", true);
+  check("20 Brian's app shows them as before", !(await brian.feed()).includes("★"));
+  await phil.openProfile();
+  await phil.sees("Your content can move to the newest format");
+  await phil.sees("Every text ends with a star.");
+  await phil.press("Upgrade");
+  await phil.until(`!document.body.innerText.includes("Your content can move")`, "the offer to go");
+  await phil.press("Back to the feed");
+  await phil.publish();
+  check(
+    "20 Phil's post is not marked edited",
+    await phil.eval<boolean>(`!${item("one more thing ★")}.innerText.includes("edited")`),
+  );
+  for (const p of [brian, facet]) {
+    await p.fetchAll();
+    await p.sees(AHEAD);
+    await p.until(`!${FEED}.includes("one more thing")`, "Phil's post to go");
+    check(`20 ${p.name} is told to update, and cannot read Phil's posts`, true);
+  }
+  await facet.feedHas("that is not here");
+
+  await restart(["me", "brianKantor", "philLapsley"]);
+  for (const p of [brian, facet]) {
+    await p.feedHas("one more thing ★");
+    check(`20 once updated, ${p.name} reads Phil's posts`, !(await p.text()).includes(AHEAD));
+  }
+  await facet.until(`${item("look at this")}?.innerText.includes("🎉 1")`, "the reaction under Phil's photo");
+  check("20 what was under Phil's photo still is", true);
+  await brian.openProfile();
+  await brian.sees("Your content can move to the newest format");
+  check("20 Brian did not have to upgrade for that, and can", true);
 }
 
 function chromePath(): string {
@@ -616,8 +693,14 @@ async function startChrome(profile: string, started: ChildProcess[]): Promise<st
 }
 
 /** Starts everyone's app on the branch. Returns each user's address. */
-async function startApps(branch: string, users: readonly string[], started: ChildProcess[]): Promise<string[]> {
-  const sim = spawn(path.join(root, "scripts/sim.sh"), ["--no-open", "--branch", branch, ...users], {
+async function startApps(
+  branch: string,
+  users: readonly string[],
+  started: ChildProcess[],
+  newer: readonly string[] = [],
+): Promise<string[]> {
+  const args = ["--no-open", "--branch", branch, ...newer.flatMap((user) => ["--newer", user]), ...users];
+  const sim = spawn(path.join(root, "scripts/sim.sh"), args, {
     env: { ...process.env, PORT: process.env["PORT"] ?? "4200" },
     stdio: ["ignore", "pipe", "pipe"],
     detached: true,
@@ -654,8 +737,10 @@ if (fs.existsSync(where.stdout.trim())) {
 }
 
 const temp = fs.mkdtempSync(path.join(os.tmpdir(), "nntp2-walkthrough-"));
-const started: ChildProcess[] = [];
-function stop(): void {
+/** Everyone's apps. */
+const apps: ChildProcess[] = [];
+const chrome: ChildProcess[] = [];
+function stop(started: ChildProcess[]): void {
   for (const child of started.splice(0)) {
     try {
       // Its whole group: the servers the script started, and Chrome's helpers.
@@ -665,20 +750,37 @@ function stop(): void {
     }
   }
 }
+function stopAll(): void {
+  stop(apps);
+  stop(chrome);
+}
 process.on("SIGINT", () => {
-  stop();
+  stopAll();
   process.exit(130);
 });
 
+const USERS = ["me", "brianKantor", "philLapsley"];
 const pages: Page[] = [];
+
+async function restart(newer: readonly string[]): Promise<void> {
+  // A page left open would keep asking for a server that is gone.
+  for (const page of pages) await page.go("about:blank");
+  stop(apps);
+  // The ports have to be free again.
+  await sleep(2000);
+  const urls = await startApps(values.branch, USERS, apps, newer);
+  for (const [i, page] of pages.entries()) await page.go(urls[i]!);
+  for (const page of pages) await page.sees(`branch ${values.branch}`);
+}
+
 try {
-  const urls = await startApps(values.branch, ["me", "brianKantor", "philLapsley"], started);
-  const browser = await startChrome(path.join(temp, "chrome"), started);
+  const urls = await startApps(values.branch, USERS, apps);
+  const browser = await startChrome(path.join(temp, "chrome"), chrome);
   for (const [i, name] of ["facetcounter-test", "brianKantor", "philLapsley"].entries()) {
     pages.push(await Page.open(name, browser, urls[i]!));
   }
   for (const page of pages) await page.sees(`branch ${values.branch}`);
-  await scenarios(pages[0]!, pages[1]!, pages[2]!, writeFiles(temp));
+  await scenarios(pages[0]!, pages[1]!, pages[2]!, writeFiles(temp), restart);
   for (const page of pages)
     check(
       `${page.name}: no errors in the page${page.errors.map((e) => `\n     ${e}`).join("")}`,
@@ -697,7 +799,7 @@ if (failures > 0) {
     );
   }
 }
-stop();
+stopAll();
 await sleep(1000);
 
 if (failures === 0) console.log("\nEvery scenario passed.");

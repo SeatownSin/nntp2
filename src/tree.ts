@@ -6,10 +6,11 @@
 import fs from "node:fs/promises";
 import path from "node:path";
 import { checkImage, checkSize, FILE_NAME } from "./image.ts";
-import { type Item, readItem } from "./item.ts";
+import { type Item, type ItemKey, readItem } from "./item.ts";
 import type { Bytes } from "./keys.ts";
 import { type Connection, dirName, type Profile, readProfile } from "./profile.ts";
 import { ID, VERSION } from "./ref.ts";
+import { NewerFormat } from "./signed.ts";
 import type { Problem } from "./views.ts";
 
 export interface Tree {
@@ -53,7 +54,7 @@ export async function readTree(repo: string, publicKey: string, options: { check
         size += raw.length;
         profile = await readProfile(raw, publicKey);
       } catch (e) {
-        problems.push({ path: rel, reason: reason(e) });
+        problems.push(problem(rel, e));
       }
       continue;
     }
@@ -69,7 +70,7 @@ export async function readTree(repo: string, publicKey: string, options: { check
           size += (await fs.lstat(path.join(file, f.name))).size;
           if (options.checkFiles === true) await readFile(repo, publicKey, f.name);
         } catch (e) {
-          problems.push({ path: frel, reason: reason(e) });
+          problems.push(problem(frel, e));
         }
       }
       continue;
@@ -92,11 +93,35 @@ export async function readTree(repo: string, publicKey: string, options: { check
         size += raw.length;
         items.push(await readItem(raw, key));
       } catch (e) {
-        problems.push({ path: vrel, reason: reason(e) });
+        problems.push(problem(vrel, e));
       }
     }
   }
   return { ...(profile === undefined ? {} : { profile }), items, files, size, problems };
+}
+
+/** A file that can be signed: the profile, or the item whose key its path gives. */
+export interface SignedPath {
+  /** Relative to the repository, with `/` between parts. */
+  readonly path: string;
+  /** Absent for the profile. */
+  readonly key?: ItemKey;
+}
+
+/** Every file in the tree of `publicKey` inside `repo` where the format has a signed one. Reads none of them. */
+export async function signedPaths(repo: string, publicKey: string): Promise<SignedPath[]> {
+  const found: SignedPath[] = [];
+  for (const entry of (await entries(path.join(repo, publicKey))) ?? []) {
+    const rel = `${publicKey}/${entry.name}`;
+    if (entry.name === "profile.txt" && entry.isFile()) found.push({ path: rel });
+    if (!ID.test(entry.name) || !entry.isDirectory()) continue;
+    for (const v of (await entries(path.join(repo, publicKey, entry.name))) ?? []) {
+      const version = v.name.endsWith(".txt") ? v.name.slice(0, -".txt".length) : "";
+      if (!VERSION.test(version) || !v.isFile()) continue;
+      found.push({ path: `${rel}/${v.name}`, key: { author: publicKey, id: entry.name, version: Number(version) } });
+    }
+  }
+  return found;
 }
 
 /**
@@ -223,6 +248,10 @@ async function read(file: string): Promise<Uint8Array<ArrayBuffer>> {
   return new Uint8Array(await fs.readFile(file));
 }
 
-function reason(e: unknown): string {
-  return e instanceof Error ? e.message : String(e);
+function problem(file: string, e: unknown): Problem {
+  return {
+    path: file,
+    reason: e instanceof Error ? e.message : String(e),
+    ...(e instanceof NewerFormat ? { newer: true } : {}),
+  };
 }

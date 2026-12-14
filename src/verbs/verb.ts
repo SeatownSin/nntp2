@@ -6,6 +6,7 @@
 import { isRepository } from "../git.ts";
 import type { Identity } from "../keys.ts";
 import type { Profile } from "../profile.ts";
+import { NewerFormat } from "../signed.ts";
 import { keepBytesOf, loadKeyFile, ownStatus, readOwnProfile } from "../store.ts";
 import type { Stage, Status } from "../views.ts";
 
@@ -81,7 +82,7 @@ export const SETUP: Readonly<Record<Exclude<Stage, "ready">, string>> = {
 
 /** Who the user is, and how far setting up has got. */
 export async function statusOf({ meDir, keyFile, branch }: Paths): Promise<Status> {
-  return { ...(await ownStatus(meDir, keyFile)), ...(branch === undefined ? {} : { branch }) };
+  return { ...(await refusing(ownStatus(meDir, keyFile), NewerFormat)), ...(branch === undefined ? {} : { branch }) };
 }
 
 /** The user's identity. Refuses before there is a content repository with a key. Does not read the profile. */
@@ -96,7 +97,7 @@ export async function identityOf(paths: Paths): Promise<Identity> {
 /** The user's identity and profile. Refuses until every step of setting up is done. */
 export async function readyUser(paths: Paths): Promise<{ identity: Identity; profile: Profile }> {
   const identity = await identityOf(paths);
-  const profile = await readOwnProfile(paths.meDir, identity.publicKey);
+  const profile = await refusing(readOwnProfile(paths.meDir, identity.publicKey), NewerFormat);
   if (profile === undefined) throw new Refused(`you have no profile yet. Run "${SETUP["no-profile"]}" first.`);
   return { identity, profile };
 }

@@ -66,7 +66,7 @@ Every signed file has these two headers:
 
 | Header   | Count | Meaning                         |
 |----------|-------|---------------------------------|
-| `nntp2`  | 1     | Format version. Must be `1`.    |
+| `nntp2`  | 1     | Format version: a whole number with no leading zero. This document is version `1`. |
 | `author` | 1     | Public key of the owner and signer. |
 
 ## Items
@@ -91,7 +91,8 @@ Every version of an item has a key with three parts:
 
 The key is also the file's path, with `.txt` added. Writing a key is
 idempotent: publishing the same version twice writes the same bytes to the
-same place.
+same place, unless the author brought the file forward to a newer version of
+the format in between.
 
 ### Headers
 
@@ -292,7 +293,10 @@ Reject a profile unless all of these hold:
 6. `updated` is an RFC 3339 time, and the handle and every `connection` header
    are well formed.
 
-A reader treats a rejected file as missing.
+A reader treats a rejected file as missing. When the only thing wrong is that
+`nntp2` is newer than it knows, it also says that its user has to update to
+read everything that author publishes. It checks the signature first, so that
+a forged file cannot make it say so.
 
 ## What a reader must tolerate
 
@@ -320,11 +324,20 @@ everything it does have, including responses to a missing item.
 2. The format grows by adding optional headers and new `type` values. A file
    that was valid before such a change is valid after it.
 3. A change that would make an older reader misread a file uses a new value
-   in the `nntp2` header. A reader rejects a version it does not know.
+   in the `nntp2` header. A reader rejects a version newer than it knows, and
+   reads every older one: it checks the signature over the bytes as they are,
+   then takes what the file says forward in memory, one version at a time.
+   The same file then says the same to every reader of the newest version.
 4. Some parts are the same in every version, so that any reader can check who
    signed a file and which version it is: the `sig` line and what it covers,
    how headers and the body are divided, the `nntp2`, `author`, `id` and
    `version` headers, the kind of key, and the paths of profiles and items.
+5. An author may bring their own files forward: each is signed again in the
+   newest version at the same path, with the same `id`, `version` and
+   `created`, so every `ref` to it still works. A profile gets a new
+   `updated`. Readers who have not updated cannot read the new files, so a
+   tool does this only when the author asks, except that a profile is
+   written in the newest version whenever it changes.
 
 ## Open questions
 

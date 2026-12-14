@@ -10,8 +10,9 @@ import path from "node:path";
 import { clone, isRepository, peek, remoteUrl, update } from "./git.ts";
 import { readWho } from "./githubaddress.ts";
 import { contentRepositories } from "./github.ts";
-import { type Identity, PUBLIC_KEY } from "./keys.ts";
+import { type Bytes, type Identity, PUBLIC_KEY } from "./keys.ts";
 import { type Connection, dirName, HANDLE, type Profile, readProfile } from "./profile.ts";
+import { NewerFormat } from "./signed.ts";
 import { addOwnConnection, keepOwnBytes, profilePath, readOwnProfile, removeOwnConnection } from "./store.ts";
 import { readTree } from "./tree.ts";
 import type {
@@ -119,17 +120,28 @@ export interface ConnectRequest {
   readonly git?: GitMode;
 }
 
-/** The one profile of a content repository. Refuses a repository with none, or with several. */
-function onlyProfile(found: ReadonlyMap<string, Profile>): Profile {
-  if (found.size === 0) {
+/** What to say about a user whose files are in a newer format than this code reads. */
+const THEY_ARE_AHEAD = "They publish with a newer version of nntp2. Update nntp2 to read everything they publish.";
+
+/**
+ * The one profile of a content repository. Refuses a repository with none, or
+ * with several, or with one that this version of nntp2 cannot read.
+ */
+function onlyProfile({ profiles, newer }: Profiles): Profile {
+  const keys = [...profiles.keys(), ...newer];
+  if (keys.length === 0) {
     throw new ConnectError("this repository has no profile yet. Ask its owner to publish one, then try again.");
   }
-  if (found.size > 1) {
+  if (keys.length > 1) {
     throw new ConnectError(
-      `this repository has profiles for ${found.size} public keys, and a content repository holds one user: ${[...found.keys()].join(", ")}`,
+      `this repository has profiles for ${keys.length} public keys, and a content repository holds one user: ${keys.join(", ")}`,
     );
   }
-  return [...found.values()][0]!;
+  const [profile] = profiles.values();
+  if (profile === undefined) {
+    throw new ConnectError("This person publishes with a newer version of nntp2. Update nntp2, then try again.");
+  }
+  return profile;
 }
 
 /** Why the user whose profile is `own` cannot add `publicKey`, or undefined when they can. */
@@ -148,12 +160,7 @@ export async function profileAt(location: string, branch?: string, mode: GitMode
   } catch (e) {
     throw new ConnectError(`could not read ${location}: ${e instanceof Error ? e.message : String(e)}`);
   }
-  const found = new Map<string, Profile>();
-  for (const [publicKey, raw] of files) {
-    const profile = await readProfile(raw, publicKey).catch(() => undefined);
-    if (profile !== undefined) found.set(publicKey, profile);
-  }
-  return onlyProfile(found);
+  return onlyProfile(await readProfiles(files));
 }
 
 /** The most repositories of one account to read the profiles in. Each is a request or more. */
@@ -333,7 +340,7 @@ export async function verifyConnections(
       return {
         view,
         items: tree.items,
-        problems: tree.problems.map((p) => ({ path: `${view.dir}/${p.path}`, reason: p.reason })),
+        problems: tree.problems.map((p) => ({ ...p, path: `${view.dir}/${p.path}` })),
       };
     }),
   );
@@ -369,10 +376,10 @@ async function view(copy: string, name: string, c: Connection): Promise<Connecti
   if (remote !== undefined && remote !== c.location) {
     warnings.push(`the copy fetches from ${remote}, but your connection says ${c.location}`);
   }
-  const found = await profilesIn(copy);
-  const profile = found.get(c.publicKey);
-  const others = [...found.keys()].filter((k) => k !== c.publicKey);
-  if (profile === undefined) {
+  const { profiles, newer } = await profilesIn(copy);
+  const profile = profiles.get(c.publicKey);
+  const others = [...profiles.keys(), ...newer].filter((k) => k !== c.publicKey);
+  if (profile === undefined && !newer.includes(c.publicKey)) {
     warnings.push(
       others.length > 0
         ? `no profile for this public key, but the repository has one for ${others.join(", ")}`
@@ -382,8 +389,9 @@ async function view(copy: string, name: string, c: Connection): Promise<Connecti
     warnings.push(`the repository also has profiles for ${others.join(", ")}`);
   }
   const { problems } = await readTreeSafely(copy, c.publicKey);
-  if (problems.length > 0) {
-    const n = problems.length;
+  if (problems.some((p) => p.newer)) warnings.push(THEY_ARE_AHEAD);
+  const n = problems.filter((p) => !p.newer).length;
+  if (n > 0) {
     warnings.push(
       `${n} file${n === 1 ? "" : "s"} in their tree fail${n === 1 ? "s" : ""} verification. Run "nntp2 repository verify" to see them.`,
     );
@@ -399,25 +407,46 @@ async function view(copy: string, name: string, c: Connection): Promise<Connecti
   };
 }
 
-/** The valid profiles in a copy, by public key. One that fails verification is left out. */
-async function profilesIn(copy: string): Promise<Map<string, Profile>> {
-  const found = new Map<string, Profile>();
+/** The profiles in one repository. One that fails verification is left out. */
+interface Profiles {
+  /** By public key. */
+  readonly profiles: ReadonlyMap<string, Profile>;
+  /** The public keys whose profile is signed by them, in a newer format than this code reads. */
+  readonly newer: readonly string[];
+}
+
+/** Reads each of `files`, the bytes of a profile by the public key whose tree it is in. */
+async function readProfiles(files: Iterable<readonly [string, Bytes]>): Promise<Profiles> {
+  const profiles = new Map<string, Profile>();
+  const newer: string[] = [];
+  for (const [publicKey, raw] of files) {
+    try {
+      profiles.set(publicKey, await readProfile(raw, publicKey));
+    } catch (e) {
+      if (e instanceof NewerFormat) newer.push(publicKey);
+    }
+  }
+  return { profiles, newer };
+}
+
+/** The profiles in a copy. */
+async function profilesIn(copy: string): Promise<Profiles> {
+  const files: [string, Bytes][] = [];
   let names: string[];
   try {
     names = await fs.readdir(copy);
   } catch {
-    return found;
+    return readProfiles(files);
   }
   for (const name of names) {
     if (!PUBLIC_KEY.test(name)) continue;
     try {
-      const raw = new Uint8Array(await fs.readFile(profilePath(copy, name)));
-      found.set(name, await readProfile(raw, name));
+      files.push([name, new Uint8Array(await fs.readFile(profilePath(copy, name)))]);
     } catch {
-      // Missing or invalid: leave it out.
+      // Missing: leave it out.
     }
   }
-  return found;
+  return readProfiles(files);
 }
 
 /** When git last fetched the copy, or when it was cloned if never since. */

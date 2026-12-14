@@ -59,6 +59,12 @@ export const VERBS: readonly Verb[] = [
     does: "Lists what is saved on your machine and not published yet: each file, and whether it is new, changed or removed.",
   },
   {
+    name: "repository upgrade",
+    changes: true,
+    context: "signing",
+    does: "Signs your older files again in the newest version of the format, when it has changed. Your posts keep their ids, versions and times.",
+  },
+  {
     name: "repository publish",
     changes: true,
     context: "publishing",

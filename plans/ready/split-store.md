@@ -6,10 +6,10 @@
 the user's own content. Someone changing how a post is written or published
 opens one short file. Nothing a user can see changes.
 
-The file is about 700 lines and does six jobs. Four plans that are ready,
-[format-upgrades](format-upgrades.md), [git-hosts](git-hosts.md),
-[private-posts](private-posts.md) and the one for `index.json`, each change it.
-They are easier to write and to review after this, though none has to wait.
+The file is about 800 lines and does seven jobs. Three more plans,
+[git-hosts](git-hosts.md), [private-posts](private-posts.md) and the one for
+`index.json`, each change it. They are easier to write and to review after
+this, though none has to wait.
 
 ## Design
 
@@ -32,6 +32,7 @@ private key, and two directories by that name would be mixed up.
 | `profile.ts` | `profilePath`, `readOwnProfile`, `writeOwnProfile`, `updateOwnProfile`, `addOwnConnection`, `removeOwnConnection` |
 | `repository.ts` | `initRepository`, `claimDir`, `ownStatus`, and the checks they use |
 | `items.ts` | `writeOwnItem`, `writeOwnPost`, `editOwnItem`, `removeOwnItem`, `removeOwnVersion`, `react`, `unreact`, `edited`, `REMOVED` |
+| `upgrade.ts` | `upgradeOwn`, `UpgradeError` |
 | `publish.ts` | `publishState`, `publish`, `PublishError`, and what describes a change |
 
 1. `exists` and `isMissing` go in `src/files.ts`. `src/connections.ts` keeps
@@ -41,8 +42,8 @@ private key, and two directories by that name would be mixed up.
 2. A type goes with the function that takes or returns it. `PublishState`,
    `Stage` and `Status` come from `src/views.ts`, with no second export.
 3. Each file imports only from those above it, in this order: `keyfile`,
-   `bytes`, `profile`, then `repository`, `items` and `publish`, which do not
-   import each other. There is no loop.
+   `bytes`, `profile`, then `repository`, `items`, `upgrade` and `publish`,
+   which do not import each other. There is no loop.
 4. There is no `index.ts` and no `src/store.ts` that passes everything on.
    Whoever needs a function imports the file it is in, so the imports say
    what a file depends on.
@@ -69,7 +70,7 @@ Each step is a commit, and `npm run check` passes after each.
 4. The documents.
 
 Merge open branches that change `src/store.ts` first. Git follows a file that
-is renamed whole, and not one that is cut in six.
+is renamed whole, and not one that is cut in seven.
 
 ## Tests
 

@@ -11,7 +11,7 @@ test("a short key is the start and the end of the key", () => {
 test("a connection is called by its alias, else the handle recorded, else the start of its key", () => {
   const view = connection(BRIAN, "brian", {
     // What a profile claims is never the name.
-    profile: { publicKey: BRIAN, handle: "someone-else", updated: "", connections: [], bio: "", others: [] },
+    profile: { publicKey: BRIAN, handle: "someone-else", updated: "", connections: [], bio: "", format: 1, others: [] },
   });
   const unnamed = connection(BRIAN).connection;
   expect(connectionName({ ...view, connection: { ...view.connection, handle: "brianKantor" } })).toBe("brian");

@@ -1,0 +1,2 @@
+# Signed files, and the image one of them names. Git must never change a byte.
+test/formats/** -text

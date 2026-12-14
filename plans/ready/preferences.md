@@ -11,8 +11,8 @@ own.
 
 1. The page is at `#/preferences`, with "Preferences" at the end of the
    header as its link. Both are there at every setup step, because some of
-   what the page will hold, such as updating the app, may be what gets a user
-   past the step they are stuck on.
+   what the page will hold, such as how the app looks, matters before the
+   steps are done.
 2. "Ask before publishing" moves here from the profile page, under the
    heading "Publishing". The profile is who the user is and is public. This
    choice is neither.

@@ -91,6 +91,7 @@ test("names are your handle, an alias, else the handle in your connection line, 
     updated: "2026-12-01T00:00:00Z",
     bio: "",
     others: [],
+    format: 1,
     connections: [
       { publicKey: brian.publicKey, type: "pull", location: "x", handle: "brianKantor", alias: "Bri", others: [] },
       { publicKey: phil.publicKey, type: "pull", location: "y", handle: "philLapsley", others: [] },
