@@ -1,0 +1,153 @@
+/**
+ * The user's own content repository: cloning it, and how far its setup has come.
+ * Takes every path as an argument. See `src/config.ts` for where they are.
+ */
+import fs from "node:fs/promises";
+import path from "node:path";
+import { exists, isMissing } from "../files.ts";
+import {
+  checkoutBranch,
+  clone,
+  committedBytes,
+  committedTopLevel,
+  hasCommits,
+  isRepository,
+  remoteUrl,
+} from "../git.ts";
+import { PUBLIC_KEY } from "../keys.ts";
+import { readProfile } from "../profile.ts";
+import { NewerFormat } from "../signed.ts";
+import type { Status } from "../views.ts";
+import { keepBytesOf } from "./bytes.ts";
+import { ignoreKeyFile, loadKeyFile } from "./keyfile.ts";
+import { readOwnProfile } from "./profile.ts";
+
+/**
+ * Clones the user's content repository from `url` into `meDir`, then makes
+ * git ignore the key file. Running it again with the same URL only does the
+ * second part. Refuses when `meDir` holds anything else, and never deletes
+ * or overwrites it. Refuses a repository that is not a content repository,
+ * such as this code repository pasted by mistake. A failed clone leaves
+ * nothing behind that it made.
+ *
+ * With `branch`, a new clone is put on that branch, made from the default
+ * branch if `url` does not have it. Refuses a repository with nothing
+ * published: the first branch pushed to an empty GitHub repository becomes
+ * its default branch, which everyone reads and GitHub will not delete.
+ */
+export async function initRepository(meDir: string, keyFile: string, url: string, branch?: string): Promise<Status> {
+  const made = await claimDir(meDir, url);
+  if (made === "cloned already") {
+    checkContentRepository(meDir, url);
+  } else {
+    try {
+      await clone(url, meDir);
+      if (branch !== undefined) {
+        if (!hasCommits(meDir)) {
+          throw new Error(`${url} has nothing published yet. Publish it without a branch first, then start ${branch}.`);
+        }
+        await checkoutBranch(meDir, branch);
+      }
+      checkContentRepository(meDir, url);
+    } catch (e) {
+      if (made === "created") await fs.rm(meDir, { recursive: true, force: true });
+      else await emptyDir(meDir);
+      throw e;
+    }
+  }
+  await keepBytesOf(meDir, keyFile);
+  await ignoreKeyFile(meDir, keyFile);
+  return ownStatus(meDir, keyFile);
+}
+
+/**
+ * Throws unless what is committed in the clone at `meDir` could be a content
+ * repository: nothing yet, or at most one `<public key>/` directory and a
+ * `.gitignore`. See "Content repositories" in docs/format.md.
+ */
+function checkContentRepository(meDir: string, url: string): void {
+  const names = committedTopLevel(meDir);
+  const others = names.filter((n) => n !== ".gitignore" && !PUBLIC_KEY.test(n));
+  const trees = names.filter((n) => PUBLIC_KEY.test(n));
+  if (others.length === 0 && trees.length <= 1) return;
+  const what =
+    others.length > 0
+      ? `it holds ${others.slice(0, 5).join(", ")}${others.length > 5 ? ", …" : ""}`
+      : `it holds ${trees.length} users' trees`;
+  throw new Error(
+    `${url} is not a content repository: ${what}. Give the URL of your own <handle>-nntp2 repository, ` +
+      "created empty on GitHub with no README, license or .gitignore.",
+  );
+}
+
+/**
+ * Checks that `meDir` can take a clone of `url`. Says whether it is missing
+ * ("created", as the clone will make it), an empty directory ("empty"), or
+ * already a clone of `url`. Throws for anything else.
+ */
+export async function claimDir(meDir: string, url: string): Promise<"created" | "empty" | "cloned already"> {
+  let stat;
+  try {
+    stat = await fs.lstat(meDir);
+  } catch (e) {
+    if (isMissing(e)) return "created";
+    throw e;
+  }
+  if (!stat.isDirectory()) throw new Error(`${meDir} is a file, not a directory. Move it out of the way first.`);
+  if (isRepository(meDir)) {
+    const origin = remoteUrl(meDir);
+    if (origin === url) return "cloned already";
+    const has = origin === undefined ? "with no origin" : `whose origin is ${origin}`;
+    throw new Error(`${meDir} is already a git repository ${has}. Not touching it.`);
+  }
+  const entries = await fs.readdir(meDir);
+  if (entries.length > 0) {
+    throw new Error(
+      `${meDir} is not empty and is not a git repository. It holds: ${entries.slice(0, 5).join(", ")}${entries.length > 5 ? ", …" : ""}. Not touching it.`,
+    );
+  }
+  return "empty";
+}
+
+/** Removes everything inside `dir`, which `claimDir` found empty. */
+async function emptyDir(dir: string): Promise<void> {
+  for (const entry of await fs.readdir(dir)) await fs.rm(path.join(dir, entry), { recursive: true, force: true });
+}
+
+/**
+ * Works out who the user is, and the first setup step not done yet. Throws
+ * if the key file or the profile is there but cannot be used: that needs a
+ * person to look at it, not a fresh start.
+ */
+export async function ownStatus(meDir: string, keyFile: string): Promise<Status> {
+  if (!(await exists(meDir)) || !isRepository(meDir)) return { stage: "no-repo", meDir, keyFile };
+  const location = remoteUrl(meDir);
+  const base = { meDir, keyFile, ...(location === undefined ? {} : { location }) };
+  if (!(await exists(keyFile))) return { stage: "no-key", ...base };
+  const { publicKey } = await loadKeyFile(keyFile);
+  const profile = await readOwnProfile(meDir, publicKey);
+  if (profile === undefined) return { stage: "no-profile", ...base, publicKey };
+  const otherProfiles = await otherCommittedProfiles(meDir, publicKey);
+  return { stage: "ready", ...base, publicKey, profile, ...(otherProfiles.length === 0 ? {} : { otherProfiles }) };
+}
+
+/**
+ * The public keys other than `publicKey` with a valid profile committed at
+ * `HEAD`, in this format or a newer one. `connect` refuses a repository that has any. It reads what is
+ * committed, not the disk: a publish leaves other users' trees alone, so one
+ * deleted only from the disk is still there for everyone else.
+ */
+async function otherCommittedProfiles(meDir: string, publicKey: string): Promise<string[]> {
+  const found: string[] = [];
+  for (const name of committedTopLevel(meDir)) {
+    if (name === publicKey || !PUBLIC_KEY.test(name)) continue;
+    try {
+      await readProfile(committedBytes(meDir, `${name}/profile.txt`), name);
+      found.push(name);
+    } catch (e) {
+      // Missing or invalid: `connect` ignores it too.
+      if (e instanceof NewerFormat) found.push(name);
+    }
+  }
+  return found;
+}

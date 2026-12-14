@@ -1,7 +1,9 @@
 /** The user's content repository as a whole: cloning it, checking it and publishing it. */
 import { verifyConnections } from "../connections.ts";
 import { createRepository, findRepository, GitHubError, inYourAccount } from "../github.ts";
-import { claimDir, initRepository, publish, PublishError, publishState, UpgradeError, upgradeOwn } from "../store.ts";
+import { publish, PublishError, publishState } from "../own/publish.ts";
+import { claimDir, initRepository } from "../own/repository.ts";
+import { UpgradeError, upgradeOwn } from "../own/upgrade.ts";
 import { readTree } from "../tree.ts";
 import type { CreatedRepository, PublishState, Status, Upgraded, Verified } from "../views.ts";
 import { field, nothing, trimmedField } from "./input.ts";

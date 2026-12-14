@@ -15,7 +15,7 @@ import {
 import { writeItem } from "../src/item.ts";
 import { newIdentity } from "../src/keys.ts";
 import { type Connection, writeProfile } from "../src/profile.ts";
-import { profilePath, readOwnProfile, writeOwnProfile } from "../src/store.ts";
+import { profilePath, readOwnProfile, writeOwnProfile } from "../src/own/profile.ts";
 import { FORMAT } from "../src/signed.ts";
 import {
   git,

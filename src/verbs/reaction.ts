@@ -1,7 +1,7 @@
 /** Reactions: one emoji on one piece of content. */
 import { isEmoji } from "../item.ts";
 import { formatRef, type Ref } from "../ref.ts";
-import { react, unreact } from "../store.ts";
+import { react, unreact } from "../own/items.ts";
 import type { Reacted, Unreacted } from "../views.ts";
 import { feedOf } from "./feed.ts";
 import { refField, stringField } from "./input.ts";

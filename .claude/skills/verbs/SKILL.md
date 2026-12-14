@@ -36,7 +36,7 @@ the local app's API are two ways to call them, and a script is a third.
    written once for the command and once for the route drifts, and then
    the same input is accepted one way and refused the other.
 2. Put in the verb everything that decides what happens: the checks on its
-   input, the checks on the user's state, and the calls to `src/store.ts`,
+   input, the checks on the user's state, and the calls to `src/own/`,
    `src/connections.ts` and `src/tree.ts`. A verb takes its paths as an
    argument, as those files do.
 3. A verb's input and result are plain data that can be written as JSON.

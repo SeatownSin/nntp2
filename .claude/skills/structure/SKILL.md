@@ -106,7 +106,7 @@ different tool altogether, and their content repository keeps working.
 
 A changeset takes one file from one format version to the next. `readSigned`
 in `src/signed.ts` runs the ones an older file needs, in memory, so the rest
-of the code knows only the newest format. `upgradeOwn` in `src/store.ts`
+of the code knows only the newest format. `upgradeOwn` in `src/own/upgrade.ts`
 writes the result, when the user asks.
 
 1. Each is a file in `src/changesets/` named for the version it leads to:

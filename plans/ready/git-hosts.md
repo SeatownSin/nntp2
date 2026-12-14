@@ -64,8 +64,9 @@ URL already.
 1. A failed push that says git is not signed in names the host in the
    `location` and what signs in there: `gh auth login` for GitHub, and a
    token or an SSH key for any other.
-2. The messages in `src/store.ts` that name GitHub, about an empty repository
-   and about the size of one, say "your git host" instead.
+2. The messages that name GitHub, about an empty repository in
+   `src/own/repository.ts` and about the size of one in
+   `src/own/publish.ts`, say "your git host" instead.
 3. The installer asks whether the posts will be on GitHub before it signs in
    to it. With another host it skips that, and says that the app explains
    the rest. `gh` is installed either way, because the list of tools is one

@@ -1,0 +1,230 @@
+/**
+ * The user's own items: posts, replies, edits, reactions and removals.
+ * Takes every path as an argument. See `src/config.ts` for where they are.
+ */
+import fs from "node:fs/promises";
+import path from "node:path";
+import { exists } from "../files.ts";
+import { cleanImage, filesIn, ImageError, imageMarkdown, MAX_IMAGES } from "../image.ts";
+import {
+  isEmoji,
+  isReaction,
+  type Item,
+  type ItemKey,
+  type NewItem,
+  REACTION_TYPE,
+  reactionEmoji,
+  writeItem,
+} from "../item.ts";
+import type { Identity } from "../keys.ts";
+import { ID, type Ref } from "../ref.ts";
+import { readTree } from "../tree.ts";
+import { keepOwnBytes } from "./bytes.ts";
+import { readOwnProfile } from "./profile.ts";
+
+/**
+ * Signs a new item and writes it into the user's tree, at its key with
+ * `.txt` added. Never writes over a file that is already there. Throws if
+ * the user has no profile, so that readers have a name to show.
+ */
+export async function writeOwnItem(meDir: string, identity: Identity, item: NewItem): Promise<ItemKey> {
+  await keepOwnBytes(meDir, identity.publicKey);
+  if ((await readOwnProfile(meDir, identity.publicKey)) === undefined) {
+    throw new Error(`you have no profile yet. Run "nntp2 identity set --handle <h>" first.`);
+  }
+  const { raw, key } = await writeItem(identity, item);
+  const file = path.join(meDir, key.author, key.id, `${key.version}.txt`);
+  await fs.mkdir(path.dirname(file), { recursive: true });
+  // "wx" fails if the file is there: an item is never rewritten.
+  await fs.writeFile(file, raw, { flag: "wx" });
+  return key;
+}
+
+/** An image to put in a post, as the user's file has it. */
+export interface NewImage {
+  readonly bytes: Uint8Array<ArrayBuffer>;
+  /** What the image shows, for someone who cannot see it. */
+  readonly alt: string;
+}
+
+/**
+ * Signs a new post with images after its text, and writes the images just
+ * before it. Each image is cleaned first, as `src/image.ts` says, so there is
+ * no way to post one with what the camera wrote in it. If anything fails,
+ * nothing is left behind that this call wrote. Throws `ImageError` for an
+ * image that cannot be used.
+ */
+export async function writeOwnPost(
+  meDir: string,
+  identity: Identity,
+  post: { readonly title?: string; readonly text: string; readonly images?: readonly NewImage[] },
+): Promise<ItemKey> {
+  const images = post.images ?? [];
+  if (images.length > MAX_IMAGES) throw new ImageError(`a post can have at most ${MAX_IMAGES} images`);
+  const cleaned = new Map<string, Uint8Array>();
+  const shown: string[] = [];
+  for (const [i, image] of images.entries()) {
+    try {
+      const { name, bytes } = await cleanImage(image.bytes);
+      cleaned.set(name, bytes);
+      shown.push(imageMarkdown(name, image.alt));
+    } catch (e) {
+      if (e instanceof ImageError && images.length > 1) throw new ImageError(`image ${i + 1}: ${e.message}`);
+      throw e;
+    }
+  }
+  const body =
+    shown.length === 0 ? post.text : [post.text.trimEnd(), ...shown].filter((t) => t !== "").join("\n\n") + "\n";
+
+  await keepOwnBytes(meDir, identity.publicKey);
+  const dir = path.join(meDir, identity.publicKey, "files");
+  const written: string[] = [];
+  try {
+    if (cleaned.size > 0) await fs.mkdir(dir, { recursive: true });
+    for (const [name, bytes] of cleaned) {
+      const file = path.join(dir, name);
+      // The name is the hash of the bytes, so a file already there is this image.
+      if (!(await exists(file))) written.push(file);
+      await fs.writeFile(file, bytes);
+    }
+    return await writeOwnItem(meDir, identity, {
+      ...(post.title === undefined ? {} : { title: post.title }),
+      files: [...cleaned.keys()],
+      body: new TextEncoder().encode(body),
+    });
+  } catch (e) {
+    for (const file of written) await fs.rm(file, { force: true });
+    throw e;
+  }
+}
+
+/**
+ * Runs `remove`, which deletes versions of the user's own content, then
+ * deletes the images those versions named and nothing left in the tree does.
+ */
+async function removingFiles(meDir: string, publicKey: string, remove: () => Promise<void>): Promise<void> {
+  const named = async () => new Set((await readTree(meDir, publicKey)).items.flatMap((item) => item.files));
+  const before = await named();
+  await remove();
+  if (before.size === 0) return;
+  const after = await named();
+  for (const name of before) {
+    if (!after.has(name)) await fs.rm(path.join(meDir, publicKey, "files", name), { force: true });
+  }
+}
+
+/**
+ * Deletes one piece of content, every version of it, from the user's own
+ * tree, and its images that nothing else there uses. Deletes nothing outside
+ * `<meDir>/<public key>/`. Copies other
+ * people fetched, and the repository's git history, are not touched.
+ * Returns whether there was anything to delete.
+ */
+export async function removeOwnItem(meDir: string, publicKey: string, id: string): Promise<boolean> {
+  if (!ID.test(id)) throw new Error(`bad content id ${JSON.stringify(id)}`);
+  await keepOwnBytes(meDir, publicKey);
+  const dir = path.join(meDir, publicKey, id);
+  if (!(await exists(dir))) return false;
+  await removingFiles(meDir, publicKey, () => fs.rm(dir, { recursive: true, force: true }));
+  return true;
+}
+
+/**
+ * Deletes one version of one piece of content from the user's own tree, and
+ * the content id's directory when no file is left in it. Images that only
+ * this version used go too. Returns whether the
+ * version was there.
+ */
+export async function removeOwnVersion(
+  meDir: string,
+  publicKey: string,
+  id: string,
+  version: number,
+): Promise<boolean> {
+  if (!ID.test(id)) throw new Error(`bad content id ${JSON.stringify(id)}`);
+  if (!Number.isSafeInteger(version) || version < 1) throw new Error(`bad version ${version}`);
+  await keepOwnBytes(meDir, publicKey);
+  const dir = path.join(meDir, publicKey, id);
+  const file = path.join(dir, `${version}.txt`);
+  if (!(await exists(file))) return false;
+  await removingFiles(meDir, publicKey, () => fs.rm(file));
+  if ((await fs.readdir(dir)).length === 0) await fs.rmdir(dir);
+  return true;
+}
+
+export interface ItemChange {
+  /** The new title. Omit to keep the title; `null` removes it. */
+  readonly title?: string | null;
+  readonly body: Uint8Array<ArrayBuffer>;
+}
+
+/**
+ * Signs the next version of one piece of the user's own content, keeping its
+ * `type` and every `ref`, and keeping earlier versions. Throws if the user
+ * has no content with that id, or if it is a reaction. An image stays in the
+ * new version if the new text still shows it.
+ */
+export async function editOwnItem(meDir: string, identity: Identity, id: string, change: ItemChange): Promise<ItemKey> {
+  if (!ID.test(id)) throw new Error(`bad content id ${JSON.stringify(id)}`);
+  await keepOwnBytes(meDir, identity.publicKey);
+  const versions = (await readTree(meDir, identity.publicKey)).items.filter((item) => item.key.id === id);
+  if (versions.length === 0) throw new Error(`you have no content ${id}`);
+  const latest = versions.reduce((a, b) => (b.key.version > a.key.version ? b : a));
+  if (isReaction(latest)) throw new Error("a reaction cannot be edited. Remove it and react again.");
+  const known = new Set(versions.flatMap((item) => item.files));
+  const title = change.title === undefined ? latest.title : (change.title ?? undefined);
+  return writeOwnItem(meDir, identity, {
+    id,
+    version: latest.key.version + 1,
+    type: latest.type,
+    refs: latest.refs,
+    files: filesIn(new TextDecoder().decode(change.body)).filter((name) => known.has(name)),
+    ...(title === undefined ? {} : { title }),
+    body: change.body,
+  });
+}
+
+/** What to say after an edit. See "Published is permanent" in the content skill. */
+export function edited(version: number): string {
+  return `Signed and saved as version ${version}. Earlier versions stay in your repository, and anyone who fetched them may keep them.`;
+}
+
+/** The user's reactions with `emoji` to the content `ref` names, whichever version. */
+async function ownReactions(meDir: string, publicKey: string, ref: Ref, emoji: string): Promise<Item[]> {
+  const { items } = await readTree(meDir, publicKey);
+  return items.filter(
+    (item) =>
+      isReaction(item) &&
+      item.refs[0]!.author === ref.author &&
+      item.refs[0]!.id === ref.id &&
+      reactionEmoji(item) === emoji,
+  );
+}
+
+/**
+ * Adds the user's reaction `emoji` to the content `ref` names. If they already
+ * have that emoji on that content, in any version, writes nothing and returns
+ * undefined. See "Reactions" in docs/format.md.
+ */
+export async function react(meDir: string, identity: Identity, ref: Ref, emoji: string): Promise<ItemKey | undefined> {
+  if (!isEmoji(emoji)) throw new Error(`${JSON.stringify(emoji)} is not one emoji`);
+  await keepOwnBytes(meDir, identity.publicKey);
+  if ((await ownReactions(meDir, identity.publicKey, ref, emoji)).length > 0) return undefined;
+  return writeOwnItem(meDir, identity, { type: REACTION_TYPE, refs: [ref], body: new TextEncoder().encode(emoji) });
+}
+
+/**
+ * Removes every one of the user's reactions `emoji` to the content `ref`
+ * names, from their own tree. Returns how many it removed. Copies may remain.
+ */
+export async function unreact(meDir: string, identity: Identity, ref: Ref, emoji: string): Promise<number> {
+  if (!isEmoji(emoji)) throw new Error(`${JSON.stringify(emoji)} is not one emoji`);
+  await keepOwnBytes(meDir, identity.publicKey);
+  const found = await ownReactions(meDir, identity.publicKey, ref, emoji);
+  const ids = new Set(found.map((item) => item.key.id));
+  for (const id of ids) await removeOwnItem(meDir, identity.publicKey, id);
+  return ids.size;
+}
+
+/** What to say after a reaction is taken back. See "Published is permanent" in the content skill. */
+export const REMOVED = "Removed from your repository. If you had published it, copies may remain.";

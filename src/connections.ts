@@ -13,7 +13,8 @@ import { contentRepositories } from "./github.ts";
 import { type Bytes, type Identity, PUBLIC_KEY } from "./keys.ts";
 import { type Connection, dirName, HANDLE, type Profile, readProfile } from "./profile.ts";
 import { NewerFormat } from "./signed.ts";
-import { addOwnConnection, keepOwnBytes, profilePath, readOwnProfile, removeOwnConnection } from "./store.ts";
+import { keepOwnBytes } from "./own/bytes.ts";
+import { addOwnConnection, profilePath, readOwnProfile, removeOwnConnection } from "./own/profile.ts";
 import { readTree } from "./tree.ts";
 import type {
   ConnectionView,

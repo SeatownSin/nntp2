@@ -3,18 +3,9 @@ import fs from "node:fs";
 import path from "node:path";
 import { test } from "node:test";
 import { readItem } from "../src/item.ts";
-import {
-  editOwnItem,
-  ownStatus,
-  publish,
-  publishState,
-  removeOwnItem,
-  removeOwnVersion,
-  writeOwnItem,
-  writeOwnPost,
-} from "../src/store.ts";
-import { FORMAT } from "../src/signed.ts";
-import { git, newUser, type NewUser, remoteFiles, signedAt } from "./helpers.ts";
+import { editOwnItem, removeOwnItem, removeOwnVersion, writeOwnItem, writeOwnPost } from "../src/own/items.ts";
+import { publish, publishState } from "../src/own/publish.ts";
+import { files, newUser, remoteFiles } from "./helpers.ts";
 import { IMAGES, SECRET, SVG, TAGGED } from "./images.ts";
 
 const text = (s: string) => new TextEncoder().encode(s);
@@ -41,12 +32,6 @@ test("removing the last version removes the content's directory", async () => {
   assert.equal(fs.existsSync(path.join(user.me, user.identity.publicKey, key.id)), false);
   await assert.rejects(editOwnItem(user.me, user.identity, key.id, { body: text("x") }), /no content/);
 });
-
-/** The names in a user's `files/`. */
-function files(user: NewUser): string[] {
-  const dir = path.join(user.me, user.identity.publicKey, "files");
-  return fs.existsSync(dir) ? fs.readdirSync(dir).sort() : [];
-}
 
 test("a post with images names them, shows them after its text, and holds nothing the camera wrote", async () => {
   const user = await newUser("philLapsley");
@@ -125,55 +110,4 @@ test("an edit keeps the images its text still shows, and the file stays while an
   await removeOwnVersion(user.me, pk, id, 2);
   assert.deepEqual(files(user), []);
   assert.deepEqual((await publishState(user.me, user.keyFile)).problems, []);
-});
-
-test("publish refuses a changed image and one no post uses, and warns about a very large tree", async () => {
-  const user = await newUser("philLapsley");
-  const dir = path.join(user.me, user.identity.publicKey, "files");
-  await writeOwnPost(user.me, user.identity, { text: "x", images: [{ bytes: IMAGES.png, alt: "" }] });
-  const [name] = files(user);
-  const file = path.join(dir, name!);
-  fs.appendFileSync(file, "x");
-  await assert.rejects(publish(user.me, user.keyFile), /do not match its name/);
-  fs.writeFileSync(file, IMAGES.png);
-  assert.deepEqual((await publishState(user.me, user.keyFile)).warnings, []);
-
-  const loose = path.join(dir, `${"0".repeat(64)}.png`);
-  fs.writeFileSync(loose, "");
-  fs.truncateSync(loose, 500_000_001);
-  const state = await publishState(user.me, user.keyFile);
-  assert.ok(state.problems.some((p) => p.includes("no post of yours uses this image")));
-  assert.match(state.warnings.join(), /comes to 500\.1 MB/);
-  fs.rmSync(loose);
-  await publish(user.me, user.keyFile);
-});
-
-test("the status names other profiles that are committed, until their removal is committed", async () => {
-  const user = await newUser("brianKantor");
-  const other = await newUser("philLapsley");
-  const key = other.identity.publicKey;
-  const others = async () => (await ownStatus(user.me, user.keyFile)).otherProfiles;
-  await publish(user.me, user.keyFile);
-  assert.equal(await others(), undefined);
-
-  fs.cpSync(path.join(other.me, key), path.join(user.me, key), { recursive: true });
-  const invalid = "a".repeat(64);
-  fs.mkdirSync(path.join(user.me, invalid));
-  fs.writeFileSync(path.join(user.me, invalid, "profile.txt"), "not a profile");
-  assert.equal(await others(), undefined, "what is not committed is not published");
-
-  git(user.me, "add", key, invalid);
-  git(user.me, "commit", "-qm", "another user");
-  assert.deepEqual(await others(), [key], "an invalid profile stops no one");
-  fs.writeFileSync(path.join(user.me, key, "profile.txt"), await signedAt(other.identity, FORMAT + 1, []));
-  git(user.me, "commit", "-qam", "upgraded");
-  assert.deepEqual(await others(), [key], "one in a newer format does");
-
-  fs.rmSync(path.join(user.me, key), { recursive: true });
-  await publish(user.me, user.keyFile);
-  assert.deepEqual(await others(), [key], "a publish does not commit the removal");
-
-  git(user.me, "rm", "-rq", key);
-  git(user.me, "commit", "-qm", "remove");
-  assert.equal(await others(), undefined);
 });

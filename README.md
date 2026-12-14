@@ -225,7 +225,15 @@ src/githubaddress.ts the addresses of repositories on GitHub, and what someone t
 src/config.ts    configuration, and the secrets in .env (command-line tool only)
 src/github.ts    what only GitHub can do: making your content repository, listing an account's (Node only)
 src/git.ts       git: is the key file ignored, commit, push, clone, fetch (Node only)
-src/store.ts     cloning me/, the key file, your status, your profile, new items, images, edits, removals, reactions, publishing (Node only; index.json not written)
+src/files.ts     whether a file is there (Node only)
+src/own/         your own content, one file for each part of it (Node only)
+src/own/keyfile.ts the key file, and keeping it out of git
+src/own/bytes.ts keeping the exact bytes of your signed files, whatever git is set up to do
+src/own/profile.ts your profile and its connections
+src/own/repository.ts cloning me/, and your status
+src/own/items.ts new items, images, edits, removals, reactions
+src/own/upgrade.ts signing your files again in the newest format
+src/own/publish.ts what is not published yet, and publishing (index.json not written)
 src/tree.ts      reads and verifies one user's tree, or yours and your connections' (Node only)
 src/feed.ts      builds the feed from verified items: threads, placeholders, reactions, names
 src/connections.ts copies of your connections: find, connect, disconnect, list, clone, fetch, verify (Node only)

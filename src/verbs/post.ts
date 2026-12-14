@@ -1,7 +1,7 @@
 /** Posts. */
 import { ImageError } from "../image.ts";
 import { formatRef } from "../ref.ts";
-import { type NewImage, writeOwnPost } from "../store.ts";
+import { type NewImage, writeOwnPost } from "../own/items.ts";
 import type { Signed } from "../views.ts";
 import { feedOf } from "./feed.ts";
 import { field, stringField, textField, titleField } from "./input.ts";

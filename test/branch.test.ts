@@ -7,7 +7,10 @@ import { test } from "node:test";
 import { branchName, root } from "../src/config.ts";
 import { connect, refreshConnections } from "../src/connections.ts";
 import { currentBranch, deleteRemoteBranch } from "../src/git.ts";
-import { initRepository, loadKeyFile, publish, publishState, readOwnProfile, updateOwnProfile } from "../src/store.ts";
+import { loadKeyFile } from "../src/own/keyfile.ts";
+import { readOwnProfile, updateOwnProfile } from "../src/own/profile.ts";
+import { publish, publishState } from "../src/own/publish.ts";
+import { initRepository } from "../src/own/repository.ts";
 import { git, newUser, type NewUser, tempDir } from "./helpers.ts";
 
 /** A user with a profile published on `main`. */

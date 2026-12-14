@@ -7,7 +7,10 @@ import { isRepository } from "../git.ts";
 import type { Identity } from "../keys.ts";
 import type { Profile } from "../profile.ts";
 import { NewerFormat } from "../signed.ts";
-import { keepBytesOf, loadKeyFile, ownStatus, readOwnProfile } from "../store.ts";
+import { keepBytesOf } from "../own/bytes.ts";
+import { loadKeyFile } from "../own/keyfile.ts";
+import { readOwnProfile } from "../own/profile.ts";
+import { ownStatus } from "../own/repository.ts";
 import type { Stage, Status } from "../views.ts";
 
 /** Where the user's files are. */

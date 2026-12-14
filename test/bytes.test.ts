@@ -12,15 +12,11 @@ import { after, test } from "node:test";
 import { handleApi } from "../app/api.ts";
 import { root } from "../src/config.ts";
 import { connect, refreshConnections } from "../src/connections.ts";
-import {
-  initRepository,
-  keepBytesOf,
-  publish,
-  publishState,
-  readOwnProfile,
-  updateOwnProfile,
-  writeOwnPost,
-} from "../src/store.ts";
+import { keepBytesOf } from "../src/own/bytes.ts";
+import { writeOwnPost } from "../src/own/items.ts";
+import { readOwnProfile, updateOwnProfile } from "../src/own/profile.ts";
+import { publish, publishState } from "../src/own/publish.ts";
+import { initRepository } from "../src/own/repository.ts";
 import { readTree } from "../src/tree.ts";
 import { FORMAT } from "../src/signed.ts";
 import { git, newUser, type NewUser, publishedUser, signedAt, tempDir } from "./helpers.ts";

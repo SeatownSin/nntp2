@@ -9,7 +9,8 @@ import { createInterface } from "node:readline/promises";
 import { parseArgs } from "node:util";
 import { config } from "./config.ts";
 import { DISCONNECTED } from "./connections.ts";
-import { edited, keepBytesOf, REMOVED } from "./store.ts";
+import { keepBytesOf } from "./own/bytes.ts";
+import { edited, REMOVED } from "./own/items.ts";
 import {
   connectionCreate,
   connectionFind,

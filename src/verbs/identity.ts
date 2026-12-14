@@ -1,5 +1,6 @@
 /** Who the user is: the key, the handle and the bio, and how far setting them up has got. */
-import { createKeyFile, updateOwnProfile } from "../store.ts";
+import { createKeyFile } from "../own/keyfile.ts";
+import { updateOwnProfile } from "../own/profile.ts";
 import type { Status } from "../views.ts";
 import { nothing, stringField } from "./input.ts";
 import { defineVerb, identityOf, Refused, refusing, SETUP, statusOf } from "./verb.ts";
