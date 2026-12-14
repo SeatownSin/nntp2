@@ -69,6 +69,7 @@ export const THEMES: Readonly<Record<string, string>> = {
   "encryption-explainers": "Privacy",
 
   "conversation-view": "Groups and community",
+  "group-keys": "Groups and community",
   "group-votes": "Groups and community",
   "ranked-choice": "Groups and community",
   "secret-ballots": "Groups and community",

@@ -112,6 +112,6 @@ not lost.
 6. Whether every plan that adds a private action must list what an
    onlooker learns from it, as a section of the plan and a rule in the
    plans skill.
-7. Whether private-posts waits for these answers, or is built as planned
-   and changed after. What is published before a change keeps its signal
-   for good.
+
+Private posts do not wait for these answers. What is published before a
+change keeps its signal for good, and we accept that.

@@ -86,14 +86,15 @@ Nothing below exists in the code. Follow it when you build it.
    Never accept an encryption key from anywhere else.
 4. Encrypt content once with a random key, then encrypt that key separately
    to each reader. Include the author as a reader, or they cannot read their
-   own content.
+   own content. Use `MLKEM768-X25519` for the readers, because what is
+   published now will still be there when X25519 alone can be broken.
 5. Keep old encryption keys derivable. Content encrypted to an old key stays
    in the repository and the user still expects to read it.
 
 Encryption hides the body and nothing else. Never tell a user it does more.
 
 1. Anyone can see that the author published something, when, how large it
-   is, and which keys can open it.
+   is, and how many keys can open it, though not whose they are.
 2. Content repositories keep their history. If an encryption key leaks,
    everything ever encrypted to it can be read, including content the author
    has since removed.

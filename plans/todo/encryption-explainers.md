@@ -21,6 +21,9 @@ A first list, each tied to what the user meets:
 | A stranger's handle is not shown | A handle proves nothing. A key does |
 | "Publishing is permanent" | A signed file stays valid in every copy, whoever holds it |
 | Choosing who can read a private post | Encrypting once with a random key, and that key once for each reader |
+| The app says whom the author says a private post is for | Slots have no names on them, so who else can read it is the author's word |
+| Upgrading old private posts keeps their readers | The same content key, with a new salt, so the slots stay as they are |
+| Choosing different readers from now on: [group-keys](group-keys.md) | A new key locks what comes next, and nothing takes back what they could read |
 | Others can see that a private post exists, when, and how large | What encryption hides and what it leaves in view |
 | Someone must sign their profile again before you can choose them | A separate key for encryption, published in the profile |
 
