@@ -16,7 +16,7 @@ The [README](../README.md) explains the ideas and the exact rules.
 | [3. Reply and react](#3-brian-responds-and-phil-sees-it) | Brian, Phil | Phil |
 | [4. Join a conversation](#4-facetcounter-test-finds-the-conversation) | facetcounter-test | facetcounter-test |
 | [5. Be seen by some and not others](#5-facetcounter-test-joins-in) | facetcounter-test, Brian | Brian, not Phil |
-| [6. Edit a post](#6-phil-edits-the-post) | Phil | Brian, facetcounter-test |
+| [6. Edit a post and its title](#6-phil-edits-the-post) | Phil | Brian, facetcounter-test |
 | [7. Take back a reaction](#7-brian-takes-back-a-reaction) | Brian | Phil |
 | [8. Change a profile](#8-brian-changes-their-profile) | Brian | facetcounter-test |
 | [9. Remove a post](#9-phil-removes-the-post) | Phil | Brian, facetcounter-test |
@@ -30,7 +30,11 @@ The [README](../README.md) explains the ideas and the exact rules.
 | [17. Be stopped from adding the wrong person](#17-brian-adds-facetcounter-test-again-and-makes-mistakes) | Brian | Brian |
 | [18. Read one person at a time](#18-facetcounter-test-reads-one-person-at-a-time) | facetcounter-test | facetcounter-test |
 | [19. Fetch and publish at once](#19-facetcounter-test-fetches-and-publishes-at-once) | Phil, facetcounter-test | facetcounter-test |
-| [20. Move content to a newer format](#20-phil-moves-to-a-newer-format) | Phil, then everyone | All three |
+| [20. Find someone by their GitHub username](#20-phil-finds-facetcounter-test-by-a-github-username) | Phil | Phil |
+| [21. Find out why an address cannot be read](#21-phil-types-a-wrong-address-and-troubleshoots) | Phil | Phil |
+| [22. Publish without being asked](#22-phil-publishes-without-being-asked) | Phil | Brian |
+| [23. Change how the app looks](#23-brian-changes-how-the-app-looks) | Brian | Brian |
+| [24. Move content to a newer format](#24-phil-moves-to-a-newer-format) | Phil, then everyone | All three |
 
 Two actions come up in every scenario:
 
@@ -41,7 +45,8 @@ Two actions come up in every scenario:
    meantime. The bar then says "Everything is published". Pressing those words, or "1 change not published", shows the
    same list at any time.
    "Don't show this again" makes "Publish" publish at once from then on.
-   Leave it alone here: the steps below say what each question shows.
+   Leave it alone until scenario 22: the steps before it say what each
+   question shows.
 2. **Fetch** gets what others published. In the same bar, press "Fetch". The
    app does not fetch by itself. The box says when it is done, and whom it
    could not reach.
@@ -70,7 +75,7 @@ When you are done, stop the app and run `npm run experiment -- reset try-1`
 to delete the branch. See "Experiments on a branch" in the
 [README](../README.md#experiments-on-a-branch).
 
-`npm run walkthrough` runs scenarios 2 to 20 in Chrome by itself. It checks
+`npm run walkthrough` runs scenarios 2 to 24 in Chrome by itself. It checks
 that scenario 1 is done, and does not do it.
 
 ## 1. Everyone publishes their profile
@@ -80,11 +85,14 @@ the first one, with `npm run sim` and no branch. If it is done,
 go on to scenario 2.
 
 The app opens on the profile page, and stays there until these steps are done.
+Only "Preferences", at the top of the page, opens before then.
 
 1. Each person types a handle and presses "Make my repository". The app makes
    a public repository on GitHub, named `<handle>-nntp2`, or uses the one that
    is there. Someone who made their own opens "Use a repository you made
-   yourself", pastes its git URL into "Git URL", and presses "Clone".
+   yourself", pastes its git URL into "Git URL", and presses "Clone". Or they
+   run the commands shown under "Or clone it yourself" in a terminal, and press
+   "Check again".
 2. Each person presses "Create a new identity". Someone who has a key from
    another computer copies the key file into place instead, as the page says,
    and presses "Check again".
@@ -115,8 +123,7 @@ one, so each person keeps a copy somewhere safe.
 4. **Brian** presses "Add" under "Connections" and pastes the line into
    "Connection". The
    "Location", "Display name" and "Their public key" boxes fill in. Changing a
-   box changes the line too. Brian could also type Phil's GitHub username, or
-   paste the address of Phil's repository, in the first box, and press "Find".
+   box changes the line too. Scenario 20 adds someone without a line from them.
 5. **Brian** presses "Add connection", checks that the public key shown is
    the one Phil gave, and presses "OK".
 
@@ -147,11 +154,11 @@ one, so each person keeps a copy somewhere safe.
    key. facetcounter-test has no connection to Phil, so has no post and no
    name.
 4. **Phil** gives facetcounter-test the line from "Copy my connection info".
-5. **facetcounter-test** adds Phil, with "phil" as the alias, then publishes.
+5. **facetcounter-test** adds Phil, with "phil" as the display name, then publishes.
 
 **facetcounter-test sees** Phil's post in place of the placeholder, with
-Brian's reply under it and 👍 1. The names are "phil" and "brian", the aliases
-facetcounter-test chose.
+Brian's reply under it and 👍 1. The names are "phil" and "brian", the display
+names facetcounter-test chose.
 
 ## 5. facetcounter-test joins in
 
@@ -171,12 +178,12 @@ follow write.
 
 ## 6. Phil edits the post
 
-1. **Phil** presses "Edit" under the post, changes the text, and presses
-   "Save".
+1. **Phil** presses "Edit" under the post, changes the title and the text, and
+   presses "Save".
 2. **Phil** publishes.
 3. **Brian** and **facetcounter-test** press "Fetch".
 
-**Brian and facetcounter-test see** the new text, marked "edited". Brian's
+**Brian and facetcounter-test see** the new title and text, marked "edited". Brian's
 reply says "to an earlier version", because it was written before the edit.
 Neither has "Edit" under the post: only its author can change it.
 
@@ -193,13 +200,17 @@ facetcounter-test's.
 ## 8. Brian changes their profile
 
 1. **Brian** presses their own name at the top of the page, which
-   opens their profile, then presses "Edit", changes "About you", and
-   presses "Sign and save".
+   opens their profile, then presses "Edit", changes "Handle" to "brianK" and
+   also changes "About you", and presses "Sign and save". The top of the page
+   has the new handle.
 2. **Brian** publishes.
 3. **facetcounter-test** presses "Fetch", then "⋯" beside brian in
    "Connections".
+4. **Phil** presses "Fetch", then "⋯" beside brianKantor.
 
-**facetcounter-test sees** "Calls themselves brianKantor" and the new text.
+**facetcounter-test and Phil see** "Calls themselves brianK" and the new text.
+The names in their own lists stay as they were: "brian", which
+facetcounter-test chose, and "brianKantor", Brian's handle when Phil added them.
 
 ## 9. Phil removes the post
 
@@ -321,7 +332,7 @@ the feed. Neither mistake changed Brian's profile.
 4. **facetcounter-test** presses "phil" too. The threads that either Brian or
    Phil has a part in show.
 5. **facetcounter-test** presses "brian" again, which leaves Phil's, then
-   "phil" again.
+   "Show all" above the feed. Pressing "phil" again would do the same.
 
 **facetcounter-test sees** every thread again. Choosing someone changes only
 what facetcounter-test's page shows. Nothing is saved, and reloading the page
@@ -337,7 +348,78 @@ shows everything.
 **facetcounter-test sees** Phil's new post and "Everything is published". The
 time after "Last fetched" is now.
 
-## 20. Phil moves to a newer format
+## 20. Phil finds facetcounter-test by a GitHub username
+
+Phil has followed only Brian so far, and adds facetcounter-test without
+getting a line from them.
+
+1. **Phil** presses "Add", types the name of the GitHub account that
+   facetcounter-test's repository is in into "GitHub address or username", and
+   presses "Find". The account is the part before the `/` in an address such as
+   `github.com/<account>/facetcounter-test-nntp2`. The whole address
+   works there too, and so does a connection line.
+2. The three people's repositories are in one account, so there are several to
+   choose from. Phil's own says "this is your own repository", and Brian's says
+   that Phil already has a connection to them. **Phil** chooses
+   facetcounter-test. "Location", "Display name" and "Their public key" fill in.
+3. **Phil** presses "Add connection". Nobody gave Phil a public key this time,
+   so Phil asks facetcounter-test for it and compares, then presses "OK".
+4. **Phil** publishes.
+
+**Phil sees** what facetcounter-test wrote: their post from scenario 18, the 🎉
+under the photo, and the answer to Brian that Phil could not see in scenario 5.
+
+## 21. Phil types a wrong address, and troubleshoots
+
+1. **Phil** presses "Add", types the address of facetcounter-test's repository
+   with a mistake in its name, and presses "Find". The app says that it could
+   not read it.
+2. **Phil** presses "Troubleshoot". The app tests one thing at a time, such as
+   whether git is installed and whether GitHub can be reached. "Something
+   stops a fetch", and what to do is under the tests that failed. "Test again"
+   runs them again, for after something was put right.
+3. **Phil** presses "Close", then "Cancel". Nobody was added.
+4. **Phil** chooses "CLI" under "Git mode" at the top of the page. Git now
+   signs in to GitHub with its command-line tool, `gh`, which a private
+   repository needs. **Phil** presses "Fetch", which works as before: if one way
+   fails, the app tries the others.
+5. **Phil** chooses "HTTPS" again.
+
+**Phil sees** the same connections and the same feed as before. "Troubleshoot"
+is also beside a connection that "Fetch" could not reach. The git mode
+is kept in the browser, and nobody else is told.
+
+## 22. Phil publishes without being asked
+
+1. **Phil** posts something, presses "Publish", ticks "Don't show this again",
+   and presses "Publish now".
+2. **Phil** posts something else and presses "Publish". It is published at
+   once, with no question.
+3. **Phil** presses "Preferences" at the top of the page, and ticks "Ask before
+   publishing, and show what will be published." Then Phil presses "Back to the
+   feed".
+4. **Phil** posts a third time and presses "Publish". The question is back.
+   **Phil** presses "Cancel", and the top of the page still says "1 change not
+   published".
+5. **Phil** publishes, and **Brian** presses "Fetch".
+
+**Brian sees** all three posts. The choice is for this browser, and for Phil on
+this branch: it does not turn the question off for Phil's real repository.
+
+## 23. Brian changes how the app looks
+
+1. **Brian** presses "Preferences" and chooses "Dark" under "Look". The page
+   turns dark at once.
+2. **Brian** opens "More themes" and chooses "TokyoNight Night" under "Dark
+   theme". The page says "Showing now: TokyoNight Night".
+3. **Brian** reloads the page. It looks the same.
+4. **Brian** chooses "Match the system", then presses "Back to the feed". The
+   page is light or dark as the computer is, and uses the theme chosen for that.
+
+**Brian sees** "Everything is published". How the app looks is kept in the
+browser and is not content. Phil and facetcounter-test see no change.
+
+## 24. Phil moves to a newer format
 
 Now and then a new version of nntp2 changes the format of the files. This
 shows what happens to people who update and to people who have not yet. The
@@ -375,7 +457,8 @@ for this. Their profiles offer it, and they can do it whenever they like.
 
 ## From the command line
 
-Everything above can be done without the app. Run each command with
+Everything above that is not only about the app's own page, such as its look,
+can be done without the app. Run each command with
 `node src/cli.ts`, as the user that the [README](../README.md#simulating-several-users)
 says how to choose.
 
@@ -388,7 +471,7 @@ says how to choose.
 | "Post", with "Add image" | `post create --title <t> -m <text> --image <file> --alt <description>` |
 | "Reply" | `reply create <ref> -m <text>` |
 | A reaction, and taking it back | `reaction create <ref> <emoji>`, `reaction remove <ref> <emoji>` |
-| "Edit" | `item edit <content> -m <text>` |
+| "Edit" | `item edit <content> --title <t> -m <text>` |
 | "Remove" | `item remove <content>` |
 | "Find", in "Add connection" | `connection find <GitHub username or address>` |
 | "Add connection" | `connection create <location> --alias <display name> --key <public key>` |
@@ -398,15 +481,18 @@ says how to choose.
 | "Git mode" | `--git https` or `--git cli`, on the commands that reach GitHub |
 | "Publish" | `repository publish` |
 | "Upgrade", on the profile page when the format has changed | `repository upgrade` |
+| Your profile page | `identity show` |
 | The feed | `feed show` |
 | The connections | `connection list` |
 | The list of what is not published | `repository changes` |
 
-Two things are only there:
+Three things are only there:
 
 1. `repository verify` checks every file of yours and of your connections, and names each
    one that fails.
 2. `item remove <content>/<version>` removes one version and keeps the others.
+3. `file get <public key> <name> --out <path>` writes an image from a post to a
+   file.
 
 ## If something looks wrong
 
@@ -419,9 +505,11 @@ Two things are only there:
 | "Something stops a publish" at the top | Press it, fix the problems listed there, then publish |
 | "the profile there is for …" when adding a connection | The key and the location do not belong together. Ask the person for their line again |
 | "could not copy …" when adding a connection | Press "Troubleshoot" under the error |
+| "… has no repository on GitHub whose name ends in -nntp2" after "Find" | Ask them for the address of their repository, and find that |
 | "this repository has no profile yet" | Ask its owner to publish |
 | A name under "Not in your profile" | Nothing is read from it, and "Fetch" deletes it |
 | A connection with an old "fetched" time and a warning | Their repository could not be reached. You still see the last copy. Press "Troubleshoot" beside it |
+| "No one can add you as a connection" on your profile page | Your repository also holds someone else's profile. Run the commands shown there, then press "Check again" |
 | "no post of yours uses this image" in the list at the top | Delete the file it names |
 | "They publish with a newer version of nntp2" beside a connection | Update nntp2. What you can read of theirs still shows |
 | A warning beside a connection | Read it. If it says the public key is different, ask them before you trust it |
