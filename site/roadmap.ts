@@ -95,7 +95,6 @@ export const THEMES: Readonly<Record<string, string>> = {
   "update-app": "The app",
   themes: "The app",
   accessibility: "The app",
-  "voiceover-check": "The app",
   "image-sizes": "The app",
   localization: "The app",
 

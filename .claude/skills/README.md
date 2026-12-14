@@ -11,6 +11,7 @@ task matches its `description`. People can read them here.
 | Skill                                              | Read it when you touch                              |
 |----------------------------------------------------|-----------------------------------------------------|
 | [accessibility](accessibility/SKILL.md)            | Anything a person sees, presses or types in in `app/web/`: labels, focus, messages, contrast, test ids |
+| [adversarial-review](adversarial-review/SKILL.md) | Nothing: it is for finding faults in code that is already written |
 | [app](app/SKILL.md)                                | The local app in `app/`: server, API, React front end |
 | [branches-and-worktrees](branches-and-worktrees/SKILL.md) | Starting work, branches, commits, pull requests, worktrees |
 | [commands](commands/SKILL.md)                      | `src/cli.ts`, `src/own/`, `src/tree.ts`, `src/git.ts`: writing, publishing and removing content |

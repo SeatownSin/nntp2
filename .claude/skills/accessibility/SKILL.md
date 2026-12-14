@@ -53,5 +53,4 @@ person can check.
 
 ## Not built yet
 
-1. Nobody has gone through the app with a screen reader:
-   [voiceover-check](../../../plans/todo/voiceover-check.md).
+1. Nobody has gone through the app with a screen reader.

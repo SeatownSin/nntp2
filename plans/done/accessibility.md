@@ -199,4 +199,4 @@ their own, [accessibility](../../.claude/skills/accessibility/SKILL.md), because
 that one had grown too long.
 
 What is left: nobody has gone through the list with VoiceOver, which takes a
-person. That is [voiceover-check](../todo/voiceover-check.md).
+person.
