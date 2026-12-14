@@ -7,6 +7,8 @@
 # its server answers, unless you pass --no-open. Ctrl-C stops them all.
 # With --branch, everyone works on that branch of their content repository,
 # in a checkout of its own that "npm run experiment -- reset" deletes.
+# With --newer, which needs --branch, that user runs a trial nntp2 whose format
+# is one version newer. Give it once for each such user.
 # See "Simulating several users" in the README.
 set -euo pipefail
 
@@ -40,17 +42,25 @@ port_of() {
 
 open_pages=1
 branch=
+newer=()
+trial=
 wanted=()
-usage="usage: scripts/sim.sh [--no-open] [--branch <name>] [me | <simulated user>]..."
+usage="usage: scripts/sim.sh [--no-open] [--branch <name> [--newer <user>]...] [me | <simulated user>]..."
 while [ $# -gt 0 ]; do
   case "$1" in
     --no-open) open_pages=0 ;;
     --branch) [ -n "${2:-}" ] || { echo "$usage" >&2; exit 2; }; branch=$2; shift ;;
+    --newer) [ -n "${2:-}" ] || { echo "$usage" >&2; exit 2; }; newer+=("$2"); shift ;;
     -*) echo "$usage" >&2; exit 2 ;;
     *) wanted+=("$1") ;;
   esac
   shift
 done
+# Nobody's real nntp2 can read the trial format, so it never goes on a default branch.
+if [ ${#newer[@]} -gt 0 ] && [ -z "$branch" ]; then
+  echo "--newer needs --branch: what it publishes is only for trying out" >&2
+  exit 2
+fi
 node=(node)
 command -v mise >/dev/null && node=(mise exec -C "$here" -- node)
 
@@ -81,6 +91,13 @@ for name in "${wanted[@]}"; do
   port_of "$name" >/dev/null || { echo "no simulated user $name in $sim" >&2; exit 2; }
 done
 
+for name in ${newer[@]+"${newer[@]}"}; do
+  case " ${wanted[*]} " in
+    *" $name "*) ;;
+    *) echo "--newer $name: no such user is being started" >&2; exit 2 ;;
+  esac
+done
+
 # Refuse ports already in use, such as by another run of this script, before
 # starting anything. curl exits 7 when nothing is listening.
 for name in "${wanted[@]}"; do
@@ -100,13 +117,22 @@ if [ -n "$branch" ]; then
 fi
 
 # Stop every server when the script ends, however it ends.
-trap 'trap - INT TERM EXIT; kill 0 2>/dev/null' INT TERM EXIT
+trap 'trap - INT TERM EXIT; [ -z "$trial" ] || rm -rf "$trial"; kill 0 2>/dev/null' INT TERM EXIT
+
+if [ ${#newer[@]} -gt 0 ]; then
+  trial=$(mktemp -d "${TMPDIR:-/tmp}/nntp2-trial-XXXXXX")
+  "${node[@]}" "$here/scripts/trial-format.ts" "$trial"
+fi
 
 # Runs one server, with each line of its output marked with the user's name.
 run() {
-  local name=$1 port=$2
+  local name=$1 port=$2 server=(app/server.ts)
   shift 2
-  ( cd "$here" && env "$@" PORT="$port" "${node[@]}" app/server.ts 2>&1 ) |
+  # The copy has no .env, so it is given this one's.
+  case " ${newer[*]-} " in
+    *" $name "*) server=(--env-file-if-exists="$here/.env" "$trial/app/server.ts") ;;
+  esac
+  ( cd "$here" && env "$@" PORT="$port" "${node[@]}" "${server[@]}" 2>&1 ) |
     while IFS= read -r line; do printf '[%s] %s\n' "$name" "$line"; done &
 }
 

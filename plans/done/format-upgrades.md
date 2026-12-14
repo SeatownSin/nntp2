@@ -257,6 +257,10 @@ What differs from the plan:
 5. `scripts/format-fixtures.ts` writes the files in `test/formats/`, so that
    the next version gets the same ones. `.gitattributes` stops git from
    changing their bytes.
+6. `npm run sim -- --branch <name> --newer <user>` runs someone on a copy of
+   the checkout with a trial format one version newer. Scenario 20 of the
+   walkthrough uses it to show an upgrade before there is a real one. It is
+   `scripts/trial-format.ts` and `scripts/trial-changeset.ts`.
 
 "Done when" was run by hand, with copies of the checkout in which one had a
 changeset and one did not.

@@ -245,6 +245,7 @@ scripts/sim.sh       runs the app for several users
 scripts/experiment.ts starts and resets a branch of everyone's content repository
 scripts/walkthrough.ts runs docs/walkthrough.md in Chrome, on a branch
 scripts/format-fixtures.ts writes the files in test/formats/, once for each version of the format
+scripts/trial-format.ts copies this checkout with a newer format in it, to try an upgrade with
 scripts/web-guides.ts  copies the guides of Modern Web Guidance into the web-platform skill
 scripts/site.ts        serves or builds the site in site/
 test/
@@ -704,6 +705,8 @@ and then throw it away, work on a branch of the content repositories:
 
 ```
 npm run sim -- --branch try-1            everyone's app, on the branch try-1
+npm run sim -- --branch try-1 --newer philLapsley
+                                         the same, with a trial nntp2 for Phil whose format is newer
 npm run experiment -- reset try-1        delete the branch and the checkouts
 npm run experiment -- list               the experiments on this machine
 npm run walkthrough                      run docs/walkthrough.md in Chrome on a branch, then reset
@@ -732,6 +735,10 @@ npm run walkthrough                      run docs/walkthrough.md in Chrome on a 
    has to be `facetcounter-test`, and everyone has to start with no posts and
    no connections. A run that fails keeps the branch to look at, as `--keep`
    does.
+8. `--newer` shows what an upgrade to a newer format is like, when there is
+   none yet. It runs the user it names, and can be given more than once, on a
+   copy of this checkout with one more version of the format in it. Only such
+   a copy can read what it signs, so it refuses to run without `--branch`.
 
 `npm test` uses temporary repositories and never the network.
 
