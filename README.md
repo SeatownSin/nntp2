@@ -21,18 +21,18 @@ reader that runs in a browser with nothing installed is not written yet.
 You need a Mac or Linux. You do not need to have used a terminal, Homebrew or
 GitHub before.
 
-1. Open a terminal. On a Mac it is the app called Terminal. Paste these
-   lines into it, and press Return:
+1. Open a terminal. On a Mac it is the app called Terminal. Paste this
+   line into it, and press Return:
 
    ```
-   git clone https://github.com/facetcounter/nntp2.git
-   cd nntp2
-   install/install.sh
+   bash -c "$(curl -fsSL https://raw.githubusercontent.com/facetcounter/nntp2/main/install/get.sh)"
    ```
 
-   A Mac that has no `git` yet offers to install the "command line developer
-   tools". Accept, wait until it is done, then paste the lines again. On
-   Linux, install `git` and `curl` first, with your system's package manager.
+   It puts nntp2 in a folder called `nntp2` in your home folder. A Mac that
+   has no `git` yet opens a window that offers the "command line developer
+   tools". Press "Install" there, and the script goes on when they are ready.
+   On Linux, install `git` and `curl` first, with your system's package
+   manager.
 2. The script says what it does as it goes, and asks before each thing that
    matters. Return means yes.
    1. It installs the tools nntp2 uses. They come from
@@ -46,7 +46,9 @@ GitHub before.
       free.
    4. It starts the app.
 
-   It is safe to run again, and it lists anything that is left to do.
+   It lists anything that is left to do. It is safe to paste the line again:
+   it then gets the newest version of nntp2, and leaves your posts and your
+   key alone. Stop the app first, with Ctrl-C.
 3. Open <http://localhost:4000>. The app asks for a handle, makes a public
    repository on GitHub for your posts, and creates your identity.
 4. Back up `me/identity.key` somewhere private. It is your identity, and
@@ -54,8 +56,17 @@ GitHub before.
 5. Write a post and press "Publish". Publishing is permanent: you can remove
    your own copy later, but not the copies other people made.
 
-To start the app another day, open a terminal, go to the directory with `cd`,
-and run `npm start`.
+To start the app another day, open a terminal and run:
+
+```
+cd ~/nntp2
+npm start
+```
+
+To put nntp2 somewhere else, run `export NNTP2_DIR=<folder>` before you paste
+the line. To read the script before you run it, it is
+[install/get.sh](install/get.sh). You can also clone this repository yourself
+and run `install/install.sh` in it, which is all that the line does.
 
 ### The names you will meet
 
@@ -247,6 +258,7 @@ app/api.ts       the local app's JSON API: a route for each verb
 app/web/         the local app's React front end
 web/             static reader: verifies items, shows threads     (not written)
 site/            the pages on GitHub Pages: overview, verbs, cryptography, groups, roadmap
+install/get.sh       what the line in "Getting started" runs: gets the code, then runs install.sh
 install/install.sh   installs what nntp2 needs, sets up your terminal, and signs you in to GitHub
 install/Brewfile     the tools Homebrew installs
 docs/accessibility.md  what to check by hand in the app, with the keyboard and with a screen reader

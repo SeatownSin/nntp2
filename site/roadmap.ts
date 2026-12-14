@@ -87,6 +87,7 @@ export const THEMES: Readonly<Record<string, string>> = {
   site: "Hosting and reach",
   "simpler-overview": "Hosting and reach",
   "getting-started": "Hosting and reach",
+  "one-line-install": "Hosting and reach",
   windows: "Hosting and reach",
 
   "local-app": "The app",

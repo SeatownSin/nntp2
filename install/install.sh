@@ -8,6 +8,8 @@
 set -euo pipefail
 
 root=$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)
+# How to run this again, from any directory.
+self=$(printf '%q' "$root/install/install.sh")
 todo=""
 new_terminal=""
 have() { printf '  ok       %s\n' "$1"; }
@@ -71,13 +73,13 @@ install_brew() {
   echo "its tools. Its installer asks for the password you log in to this computer with,"
   echo "and shows nothing while you type it. It can take several minutes."
   if ! ask "Install Homebrew from https://brew.sh now?"; then
-    echo "Install Homebrew from https://brew.sh, then run this again:  install/install.sh" >&2
+    echo "Install Homebrew from https://brew.sh, then run this again:  $self" >&2
     exit 1
   fi
   if ! script=$(curl -fsSL "$url") || ! /bin/bash -c "$script" || ! find_brew; then
     echo >&2
     echo "Homebrew was not installed. What it says above is the reason. On a Mac, your" >&2
-    echo "account has to be an administrator. Then run this again:  install/install.sh" >&2
+    echo "account has to be an administrator. Then run this again:  $self" >&2
     exit 1
   fi
 }
