@@ -1,0 +1,24 @@
+# Small faults in the app
+
+Level: low
+Confirmed: no
+
+## Where
+
+`app/web/`.
+
+## What happens
+
+1. When a reply has been saved, the focus jumps to the "Reply" button, even if
+   the user has started to type elsewhere (`focus.ts`, `usePanelFocus`).
+2. On a slow page, a double click on "Post" makes two posts (`useCompose.ts`).
+   With the processor slowed 6 times, clicks 30 to 90 ms apart did it.
+3. An edit that was opened on version 1 replaces version 2 with no warning
+   (`itemEdit` in `src/verbs/item.ts`). Version 2 stays on disk.
+4. A handle typed during setup is lost after a look at "Preferences"
+   (`App.tsx`).
+5. "This browser could not make it smaller." is not read out (`Images.tsx`).
+   Rule 4 of the accessibility skill asks for `ErrorText`.
+6. No test fails when nine buttons stay enabled while their work runs, such as
+   "Publish", "Remove" and "Add connection", when the error under "Create a
+   new identity" is removed, or when the focus does not move after "Upgrade".

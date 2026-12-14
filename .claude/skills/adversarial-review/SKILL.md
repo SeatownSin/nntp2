@@ -146,7 +146,7 @@ it, and the app has to match both.
 3. This repository is public. Tell the user about a high finding directly, and
    never put it in a plan, a commit or a pull request before its fix is ready.
 4. Fix nothing until the user has chosen what to fix. Each fix then has a test
-   that fails without it. A low one that is not fixed gets a stub, as the
-   [plans skill](../plans/SKILL.md) says.
+   that fails without it. One that is not fixed yet gets a file in
+   `issues/open/`, as the [plans skill](../plans/SKILL.md) says.
 5. When the same fault could be made again, propose the rule that would have
    prevented it, and the skill it belongs in.

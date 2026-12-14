@@ -19,7 +19,7 @@ task matches its `description`. People can read them here.
 | [content](content/SKILL.md)                        | Kinds of content, what a content repository holds, reading other people's content |
 | [front-end](front-end/SKILL.md)                    | React components and hooks in `app/web/`: state, tests, text, colours and themes |
 | [keys-and-encryption](keys-and-encryption/SKILL.md) | Keys, signing, verifying, encryption, key files    |
-| [plans](plans/SKILL.md)                            | Anything in `plans/`: adding work, planning it, finishing it |
+| [plans](plans/SKILL.md)                            | Anything in `plans/` or `issues/`: adding work or a fault, planning it, finishing it |
 | [site](site/SKILL.md)                              | The pages on GitHub Pages in `site/`, and what they may say |
 | [structure](structure/SKILL.md)                    | Where a file, setting or piece of state belongs; changes to the file format |
 | [verbs](verbs/SKILL.md)                            | Anything the user can do: its name, its one definition, its command and its route |
