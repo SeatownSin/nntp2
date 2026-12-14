@@ -101,4 +101,5 @@ first: a guide that says to sanitize HTML does not make it safe to accept.
    emoji picker is a row of buttons. Neither is a `dialog` or a `popover`.
 3. Images in a post have no size, so the feed jumps as they arrive.
 
-The work for 2 and 3 is in [accessibility](../../../plans/todo/accessibility.md).
+The work for 2 is in [accessibility](../../../plans/ready/accessibility.md), and
+for 3 in [image-sizes](../../../plans/todo/image-sizes.md).

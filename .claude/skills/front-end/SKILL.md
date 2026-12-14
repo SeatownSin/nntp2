@@ -144,9 +144,9 @@ There are three places for state. Choose by where the state comes from.
 
 1. Most logic is inside components:
    [component-hooks](../../../plans/todo/component-hooks.md).
-2. There is no way to choose another look: [themes](../../../plans/todo/themes.md).
+2. There is no way to choose another look: [themes](../../../plans/ready/themes.md).
 3. All text is English, written in the markup:
    [localization](../../../plans/todo/localization.md).
 4. The boxes for an edit, a reply and an image's description have no
    label, and the button that adds a reaction has no `aria-label`:
-   [accessibility](../../../plans/todo/accessibility.md).
+   [accessibility](../../../plans/ready/accessibility.md).
