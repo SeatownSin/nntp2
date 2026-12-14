@@ -47,14 +47,14 @@ test("only whole web and mail addresses become links", () => {
     " java\nscript:alert(1)",
     "data:text/html,x",
     "file:///etc/passwd",
-    "/api/status",
+    "/api/identity/show",
     "//a.example",
     "#x",
     "vbscript:x",
   ]) {
     assert.equal(safeUrl(bad), "", bad);
   }
-  assert.doesNotMatch(render("[x](javascript:alert(1)) [y](/api/status) [z](&#106;avascript:alert(1))"), /<a\b/);
+  assert.doesNotMatch(render("[x](javascript:alert(1)) [y](/api/identity/show) [z](&#106;avascript:alert(1))"), /<a\b/);
 });
 
 test("an image is a link to it, and is not loaded", () => {
@@ -75,12 +75,12 @@ test("an image is loaded only from this app, and only when the item names its fi
   const item = { author, files: [name] };
   assert.match(
     render(`![a cat](files/${name})`, item),
-    new RegExp(`<img src="/api/files/${author}/${name}" alt="a cat"`),
+    new RegExp(`<img src="/api/file/get/${author}/${name}" alt="a cat"`),
   );
 
   for (const url of [
     `files/${other}`,
-    `/api/files/${author}/${name}`,
+    `/api/file/get/${author}/${name}`,
     `files/../${name}`,
     `https://a.example/files/${name}`,
     `//a.example/${name}`,

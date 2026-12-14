@@ -26,8 +26,7 @@ page it makes.
 | `app update` | changes | `commit` | `AppState` | `app update` | `POST /api/app/update` |
 
 1. The names are the ones the [verbs skill](../../.claude/skills/verbs/SKILL.md)
-   asks for, so they are right whether or not [verbs](verbs.md) is built
-   yet. If it is, define them in `src/verbs/app.ts`.
+   asks for. Define the three in `src/verbs/app.ts`.
 2. `app show` reads only from disk: what is checked out, and what
    `origin/main` was when it was last fetched.
 3. `app check` runs `git fetch origin main` and changes no file the user
@@ -168,13 +167,14 @@ because an update may fix the step the user is stuck on.
 1. `src/git.ts` and `src/update.ts`: `appState` and `checkForUpdate`, with
    each reason for `blocked`.
 2. `prepareUpdate` and `applyUpdate`, and `/.update/` in `.gitignore`.
-3. `src/cli.ts`: `app show`, `app check` and `app update`, with their lines
-   in `USAGE`.
-4. The routes in `app/api.ts`. Refuse a second update while one runs.
+3. `src/verbs/app.ts`, the list in `src/verbs/index.ts`, and the commands
+   `app show`, `app check` and `app update` in `src/cli.ts`.
+4. What `app/api.ts` needs beyond the routes, which the list gives. Refuse a
+   second update while one runs.
 5. `startEnv`, and `restart` in `app/server.ts`.
 6. The section on the Preferences page, and the notice for `stale`.
-7. The three rows in the table in the verbs plan, in whichever folder it is,
-   and the same three in `site/verbs.ts`. `test/site.test.ts` compares them.
+7. The three verbs in `site/verbs.ts`. `test/site.test.ts` compares it with
+   `src/verbs/index.ts`.
 
 ## Tests
 

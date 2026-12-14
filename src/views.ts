@@ -19,6 +19,12 @@ export interface Status {
   readonly location?: string;
 }
 
+/** What `repository create` gives: the user's status, and whether the repository had to be made. */
+export interface CreatedRepository extends Status {
+  /** False when GitHub had it already, and it was only cloned. */
+  readonly created: boolean;
+}
+
 export interface ConnectionView {
   /** The directory its copy lives in, inside the connections directory. */
   readonly dir: string;
@@ -41,6 +47,47 @@ export interface Connections {
    * Names in the connections directory that no connection in your profile
    * accounts for. Nothing is read from them, and the next fetch deletes them.
    */
+  readonly strays: readonly string[];
+}
+
+/** What removing a connection gives: the connections left, and the one removed. */
+export interface Disconnected extends Connections {
+  readonly removed: {
+    /** The name of the directory its copy was in. */
+    readonly name: string;
+    readonly publicKey: string;
+    /** Whether its copy was deleted. False when there was none, or another connection uses its directory. */
+    readonly copyRemoved: boolean;
+    /** Set when deleting the copy failed. The copy is then a stray. */
+    readonly copyProblem?: string;
+  };
+}
+
+/** A file in a tree that is not what the format allows. */
+export interface Problem {
+  /** Relative to the directory the tree was looked for in, with `/` between parts. */
+  readonly path: string;
+  readonly reason: string;
+}
+
+export interface VerifiedConnection {
+  readonly view: ConnectionView;
+  /** Items in their tree that verify. */
+  readonly items: number;
+  /** Files in their tree that fail, with paths relative to the connections directory. */
+  readonly problems: readonly Problem[];
+}
+
+/** What verifying every file found, in your own tree and in each connection's. */
+export interface Verified {
+  readonly own: {
+    /** Items in your tree that verify. */
+    readonly items: number;
+    /** Files that fail, and anything else that would stop a publish. */
+    readonly problems: readonly string[];
+  };
+  readonly connections: readonly VerifiedConnection[];
+  /** As in `Connections`. */
   readonly strays: readonly string[];
 }
 
@@ -130,4 +177,19 @@ export interface ThreadView {
 export interface Feed {
   /** Each post, or placeholder, with its replies under it, the latest activity first. */
   readonly threads: readonly ThreadView[];
+}
+
+/** What signing an item gives. */
+export interface Signed {
+  /** `<public key>/<contentid>/<version>` of the new item. */
+  readonly key: string;
+  readonly feed: Feed;
+}
+
+/** What reacting gives. There is no `key` when you already had that emoji there, and nothing was written. */
+export type Reacted = Partial<Pick<Signed, "key">> & Pick<Signed, "feed">;
+
+/** What taking a reaction back gives: the feed, and how many reactions were removed. */
+export interface Unreacted extends Feed {
+  readonly removed: number;
 }

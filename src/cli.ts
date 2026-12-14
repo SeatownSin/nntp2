@@ -1,446 +1,536 @@
 #!/usr/bin/env node
-/** The nntp2 command. */
+/**
+ * The nntp2 command: `nntp2 <thing> <action>` for each verb in `src/verbs/`.
+ * For each verb, this says how to read its arguments and how to print its
+ * result for a person. What a verb does is in the verb.
+ */
 import fs from "node:fs/promises";
 import { createInterface } from "node:readline/promises";
 import { parseArgs } from "node:util";
 import { config } from "./config.ts";
+import { DISCONNECTED } from "./connections.ts";
+import { edited, keepBytesOf, REMOVED } from "./store.ts";
+import { connectionCreate, connectionList, connectionPull, connectionRemove } from "./verbs/connection.ts";
+import { feedShow } from "./verbs/feed.ts";
+import { fileGet } from "./verbs/file.ts";
+import { identityCreate, identitySet, identityShow } from "./verbs/identity.ts";
+import { itemEdit, itemRemove } from "./verbs/item.ts";
+import { postCreate } from "./verbs/post.ts";
+import { reactionCreate, reactionRemove } from "./verbs/reaction.ts";
+import { replyCreate } from "./verbs/reply.ts";
 import {
-  connect as addConnection,
-  type Connections,
-  disconnect as removeConnection,
-  DISCONNECTED,
-  dirName,
-  refreshConnections,
-  verifyConnections,
-} from "./connections.ts";
-import type { Profile } from "./profile.ts";
-import { isEmoji } from "./item.ts";
-import { formatRef, ID, parseRef, type Ref, VERSION } from "./ref.ts";
-import { readTree } from "./tree.ts";
-import {
-  createKeyFile,
-  edited,
-  editOwnItem,
-  initRepository,
-  keepBytesOf,
-  loadKeyFile,
-  publish as publishRepository,
-  publishState,
-  react as addReaction,
-  readOwnProfile,
-  REMOVED,
-  removeOwnItem,
-  removeOwnVersion,
-  unreact,
-  updateOwnProfile,
-  writeOwnItem,
-  writeOwnPost,
-} from "./store.ts";
+  repositoryChanges,
+  repositoryCreate,
+  repositoryInit,
+  repositoryPublish,
+  repositoryVerify,
+} from "./verbs/repository.ts";
+import { Refused, SETUP, type Verb } from "./verbs/verb.ts";
+import type { Connections, ConnectionView, PublishState, Status, ThreadView } from "./views.ts";
 
-const USAGE = `usage:
-  nntp2 init <git-url>                          clone your content repository into me/
-  nntp2 keygen                                  create an identity
-  nntp2 profile [--handle <h>] [--bio <text>]   show your profile, or change and sign it
-  nntp2 connect <location> [--alias <a>] [--key <public key>]
-                                                add a pull connection and copy their repository
-  nntp2 disconnect <name>                       remove a connection and its copy
-  nntp2 pull                                    fetch every connection, resetting each copy to theirs
-  nntp2 post [--title <t>] [-m <text>] [--image <file> --alt <description>]...
-                                                sign a new post; the text is read from stdin without -m
-  nntp2 reply <ref> [-m <text>]                 sign a reply to <public key>/<contentid>[/<version>]
-  nntp2 react [--remove] <ref> <emoji>          add a reaction, or remove yours
-  nntp2 edit <content> [--title <t>] [-m <text>]
-                                                sign the next version of your own content
-  nntp2 remove <content>[/<version>]            delete your own content, or one version of it
-  nntp2 verify                                  check every file in your tree and your connections' copies
-  nntp2 publish [--yes]                         verify, commit and push your content repository`;
+/** A mistake in how the command was called. Exits with 2 and prints how to call it. */
+class UsageError extends Error {}
+
+interface Option {
+  readonly type: "string" | "boolean";
+  readonly short?: string;
+  readonly multiple?: boolean;
+}
+type Options = Readonly<Record<string, Option>>;
+
+/** What was given on the command line: each argument by its name, and each option. */
+type Given<Arg extends string, O extends Options> = { readonly [K in Arg]: string } & {
+  readonly [K in keyof O]?: O[K] extends { type: "boolean" }
+    ? boolean
+    : O[K] extends { multiple: true }
+      ? string[]
+      : string;
+};
+
+interface Command {
+  readonly verb: Verb;
+  /** How to call it, after `nntp2`. */
+  readonly usage: string;
+  /** What it does, in a few words. */
+  readonly does: string;
+  run(args: string[], json: boolean): Promise<void>;
+}
+
+/**
+ * Makes the command of `verb`. The arguments and options have the names of
+ * the fields of the verb's input, unless `read` turns them into one.
+ */
+function command<Input, Result, const Arg extends string = never, const O extends Options = Record<never, never>>(
+  verb: Verb<Input, Result>,
+  how: {
+    readonly does: string;
+    /** The arguments, which are all required. */
+    readonly args?: readonly Arg[];
+    readonly options?: O;
+    /** The arguments and options as the usage shows them. */
+    readonly usage?: string;
+    /** Makes the verb's input. Undefined: there is nothing to do, and the user was told. */
+    readonly read?: (given: Given<Arg, O>, json: boolean) => Promise<object | undefined>;
+    readonly print: (result: Result, given: Given<Arg, O>) => void | Promise<void>;
+    /** Why the command fails although the verb gave a result. */
+    readonly failed?: (result: Result) => string | undefined;
+  },
+): Command {
+  const name = `${verb.thing} ${verb.action}`;
+  return {
+    verb,
+    usage: how.usage === undefined ? name : `${name} ${how.usage}`,
+    does: how.does,
+    async run(args, json) {
+      const given = parse<Arg, O>(args, how.args ?? [], how.options);
+      const input = how.read === undefined ? given : await how.read(given, json);
+      if (input === undefined) return;
+      const result = await verb.run(config, check(verb, input));
+      // The bytes of an image are the one result that is not JSON.
+      if (json && !(result instanceof Uint8Array)) console.log(JSON.stringify(result));
+      else await how.print(result, given);
+      const failure = how.failed?.(result);
+      if (failure !== undefined) throw new Error(failure);
+    },
+  };
+}
+
+/** The arguments and options, or a `UsageError` if they are not the ones the command takes. */
+function parse<Arg extends string, O extends Options>(
+  args: string[],
+  names: readonly Arg[],
+  options: O | undefined,
+): Given<Arg, O> {
+  let parsed;
+  try {
+    parsed = parseArgs({ args, options: { ...options, json: { type: "boolean" } }, allowPositionals: true });
+  } catch (e) {
+    throw new UsageError(e instanceof Error ? e.message : String(e));
+  }
+  const { values, positionals } = parsed;
+  if (positionals.length !== names.length) {
+    throw new UsageError(
+      names.length === 0 ? "it takes no arguments, only options" : `give exactly: ${names.join(", ")}`,
+    );
+  }
+  return { ...values, ...Object.fromEntries(names.map((name, i) => [name, positionals[i]])) } as Given<Arg, O>;
+}
+
+/** The verb's own check of its input. What it refuses is a mistake in the arguments. */
+function check<Input>(verb: Verb<Input>, given: object): Input {
+  try {
+    return verb.input(given);
+  } catch (e) {
+    if (e instanceof Refused) throw new UsageError(e.message);
+    throw e;
+  }
+}
+
+/** Text a person writes: after `-m`, or on standard input. */
+const MESSAGE = { message: { type: "string", short: "m" } } as const;
+
+/**
+ * Adds the `text` to the rest of a verb's input: `message`, else standard
+ * input. Checks the rest first, so that nobody types a text for nothing.
+ */
+async function withText(verb: Verb, rest: object, message: string | undefined): Promise<object> {
+  if (message !== undefined) return { ...rest, text: message };
+  check(verb, { ...rest, text: "-" });
+  if (process.stdin.isTTY) console.error("Type the text, then press Ctrl-D on a line of its own.");
+  const chunks: Buffer[] = [];
+  for await (const chunk of process.stdin) chunks.push(chunk as Buffer);
+  return { ...rest, text: Buffer.concat(chunks).toString("utf8") };
+}
+
+/**
+ * Takes out the characters that control a terminal. What is printed can be
+ * other people's text, and an escape sequence in it could hide or forge what
+ * the terminal shows.
+ */
+function clean(text: string): string {
+  return text.replace(/\r\n/g, "\n").replace(/[^\P{Cc}\n\t]/gu, "�");
+}
+
+/** Prints text for a person. Everything but JSON and the bytes of an image goes through here. */
+function say(text: string): void {
+  console.log(clean(text));
+}
+
+const count = (n: number, what: string) => `${n} ${what}${n === 1 ? "" : "s"}`;
+
+const NOT_PUBLISHED = `Nothing is published until you run "nntp2 repository publish".`;
+const SIGNED = `Signed and saved. ${NOT_PUBLISHED}`;
 
 /** Shown before every publish. See "Published is permanent" in the content skill. */
 const WARNING = `Publishing is permanent. Anyone can copy what you publish, and you
 cannot take those copies back. Removing something later only changes
 what your own repository serves from then on.`;
 
-/** A mistake in how the command was called. Exits with 2 and prints the usage. */
-class UsageError extends Error {}
-
-async function init(args: string[]): Promise<void> {
-  const { positionals } = parseArgs({ args, options: {}, allowPositionals: true });
-  const [url] = positionals;
-  if (url === undefined || positionals.length !== 1) throw new UsageError("give exactly one git URL");
-  const status = await initRepository(config.meDir, config.keyFile, url, config.branch);
-  console.log(`${config.meDir} is a clone of ${url}, and git ignores ${config.keyFile} there.`);
-  console.log(`Nothing is published until you run "nntp2 publish".`);
-  if (status.stage === "no-key") console.log(`Next, run "nntp2 keygen" to create your identity.`);
-  else if (status.stage === "no-profile") console.log(`Next, run "nntp2 profile --handle <h>" to make your profile.`);
-}
-
-async function keygen(args: string[]): Promise<void> {
-  parseArgs({ args, options: {}, allowPositionals: false });
-  const identity = await createKeyFile(config.meDir, config.keyFile);
-  console.log(`Created ${config.keyFile}. Keep it safe: it is your identity, and nothing can recover it.`);
-  console.log(`Your public key: ${identity.publicKey}`);
-}
-
-async function profile(args: string[]): Promise<void> {
-  const { values } = parseArgs({
-    args,
-    options: { handle: { type: "string" }, bio: { type: "string" } },
-    allowPositionals: false,
-  });
-  const identity = await loadKeyFile(config.keyFile);
-
-  if (values.handle === undefined && values.bio === undefined) {
-    const current = await readOwnProfile(config.meDir, identity.publicKey);
-    if (current === undefined) {
-      console.log(`public key: ${identity.publicKey}\nNo profile yet. Make one with "nntp2 profile --handle <h>".`);
-    } else {
-      show(current);
-    }
-    return;
-  }
-
-  const file = await updateOwnProfile(config.meDir, identity, {
-    ...(values.handle === undefined ? {} : { handle: values.handle }),
-    ...(values.bio === undefined ? {} : { bio: values.bio }),
-  });
-  console.log(`Wrote ${file}. Run "nntp2 publish" to publish it.`);
-}
-
-async function connect(args: string[]): Promise<void> {
-  const { values, positionals } = parseArgs({
-    args,
-    options: { alias: { type: "string" }, key: { type: "string" } },
-    allowPositionals: true,
-  });
-  const [location] = positionals;
-  if (location === undefined || positionals.length !== 1) throw new UsageError("give exactly one location");
-  const identity = await loadKeyFile(config.keyFile);
-  const view = await addConnection(
-    config.meDir,
-    identity,
-    config.connectionsDir,
-    {
-      location,
-      ...(values.alias === undefined ? {} : { alias: values.alias }),
-      ...(values.key === undefined ? {} : { key: values.key }),
-    },
-    config.branch,
-  );
-  const c = view.connection;
-  console.log(`Connected to ${c.alias ?? c.handle ?? c.publicKey.slice(0, 16)}.`);
-  console.log(`public key: ${c.publicKey}`);
-  console.log(`handle:     ${c.handle ?? "(none)"}`);
-  console.log(`copy:       ${config.connectionsDir}/${view.dir}`);
-  console.log(`\n${CONNECT_NOTES}`);
-}
-
-async function post(args: string[]): Promise<void> {
-  const { values } = parseArgs({
-    args,
-    options: {
-      title: { type: "string" },
-      message: { type: "string", short: "m" },
-      image: { type: "string", multiple: true },
-      alt: { type: "string", multiple: true },
-    },
-    allowPositionals: false,
-  });
-  const files = values.image ?? [];
-  const alts = values.alt ?? [];
-  if (files.length !== alts.length) {
-    throw new UsageError("give --alt once for each --image, in the same order, to say what the image shows");
-  }
-  const title = values.title?.trim() || undefined;
-  if (title !== undefined && /[\r\n]/.test(title)) throw new UsageError("a title is one line");
-  const images = await Promise.all(
-    files.map(async (file, i) => ({ bytes: new Uint8Array(await fs.readFile(file)), alt: alts[i]! })),
-  );
-  const text = await bodyText(values.message, "post", images.length > 0);
-  const identity = await loadKeyFile(config.keyFile);
-  const key = await writeOwnPost(config.meDir, identity, { ...(title === undefined ? {} : { title }), text, images });
-  console.log(formatRef(key));
-  console.log(`Signed and saved. Nothing is published until you run "nntp2 publish".`);
-}
-
-async function reply(args: string[]): Promise<void> {
-  const { values, positionals } = parseArgs({
-    args,
-    options: { message: { type: "string", short: "m" } },
-    allowPositionals: true,
-  });
-  if (positionals.length !== 1) throw new UsageError("give exactly one reference");
-  const ref = reference(positionals[0]!);
-  const text = await bodyText(values.message, "reply");
-  const identity = await loadKeyFile(config.keyFile);
-  const key = await writeOwnItem(config.meDir, identity, { refs: [ref], body: new TextEncoder().encode(text) });
-  console.log(formatRef(key));
-  console.log(`Signed and saved. Nothing is published until you run "nntp2 publish".`);
-}
-
-async function react(args: string[]): Promise<void> {
-  const { values, positionals } = parseArgs({
-    args,
-    options: { remove: { type: "boolean" } },
-    allowPositionals: true,
-  });
-  if (positionals.length !== 2) throw new UsageError("give a reference and one emoji");
-  const ref = reference(positionals[0]!);
-  const emoji = positionals[1]!;
-  if (!isEmoji(emoji)) throw new UsageError(`${JSON.stringify(emoji)} is not one emoji`);
-  const identity = await loadKeyFile(config.keyFile);
-  if (values.remove === true) {
-    const removed = await unreact(config.meDir, identity, ref, emoji);
-    if (removed === 0) {
-      console.log(`You have no ${emoji} on that. Nothing was removed.`);
-      return;
-    }
-    console.log(REMOVED);
-    console.log(`Run "nntp2 publish" to publish the change.`);
-    return;
-  }
-  const key = await addReaction(config.meDir, identity, ref, emoji);
-  if (key === undefined) {
-    console.log(`You already have ${emoji} on that. Nothing was written.`);
-    return;
-  }
-  console.log(formatRef(key));
-  console.log(`Signed and saved. Nothing is published until you run "nntp2 publish".`);
-}
-
-async function disconnect(args: string[]): Promise<void> {
-  const { positionals } = parseArgs({ args, options: {}, allowPositionals: true });
-  if (positionals.length !== 1) throw new UsageError("give exactly one connection: its name or public key");
-  const identity = await loadKeyFile(config.keyFile);
-  const done = await removeConnection(config.meDir, identity, config.connectionsDir, positionals[0]!);
-  const name = dirName(done.connection);
-  if (done.copyRemoved) console.log(`Removed ${name} from your profile and deleted its copy.`);
-  else if (done.copyProblem !== undefined) {
-    console.log(
-      `Removed ${name} from your profile. Its copy could not be deleted, and now shows as a stray: ${done.copyProblem}`,
-    );
-  } else console.log(`Removed ${name} from your profile.`);
-  console.log(DISCONNECTED);
-  console.log(`Nothing is published until you run "nntp2 publish".`);
-}
-
-async function pull(args: string[]): Promise<void> {
-  parseArgs({ args, options: {}, allowPositionals: false });
-  await keepBytesOf(config.meDir, config.keyFile);
-  const profile = await ownProfile();
-  const listed = await refreshConnections(config.connectionsDir, profile.connections, config.branch);
-  if (profile.connections.length === 0) {
-    console.log(`You have no connections. Add one with "nntp2 connect <location>".`);
-  }
-  showConnections(listed, (v) => (v.fetchedAt === undefined ? "not fetched" : `fetched ${v.fetchedAt}`));
-}
-
-async function verify(args: string[]): Promise<void> {
-  parseArgs({ args, options: {}, allowPositionals: false });
-  const profile = await ownProfile();
-  let failed = false;
-
-  const own = await publishState(config.meDir, config.keyFile, config.branch);
-  const tree = await readTree(config.meDir, profile.publicKey);
-  console.log(`you: ${tree.items.length} item${tree.items.length === 1 ? "" : "s"} verify`);
-  for (const p of own.problems) console.log(`  ${p}`);
-  if (own.problems.length > 0) failed = true;
-
-  const checked = await verifyConnections(config.connectionsDir, profile.connections);
-  const byKey = new Map(checked.connections.map((c) => [c.view.connection.publicKey, c]));
-  showConnections(
-    { connections: checked.connections.map((c) => c.view), strays: checked.strays },
-    (v) => {
-      const c = byKey.get(v.connection.publicKey)!;
-      return v.cloned ? `${c.items} item${c.items === 1 ? "" : "s"} verify` : "no copy";
-    },
-    (v) => byKey.get(v.connection.publicKey)!.problems.map((p) => `${p.path}: ${p.reason}`),
-  );
-  if (checked.connections.some((c) => c.problems.length > 0)) failed = true;
-
-  if (failed) throw new Error("some files fail verification. A reader treats them as missing.");
-  console.log("\nEvery file verifies.");
-}
-
-/** Prints each connection with a summary, its problems and its warnings, then the strays. */
-function showConnections(
-  listed: Connections,
-  summary: (v: Connections["connections"][number]) => string,
-  problems: (v: Connections["connections"][number]) => string[] = () => [],
-): void {
-  for (const v of listed.connections) {
-    console.log(`${v.dir}: ${summary(v)}`);
-    for (const p of problems(v)) console.log(`  ${p}`);
-    for (const w of v.warnings) console.log(`  warning: ${w}`);
-  }
-  if (listed.strays.length > 0) {
-    console.log(`Not in your profile, not read, and deleted by the next "nntp2 pull": ${listed.strays.join(", ")}`);
-  }
-}
-
-async function edit(args: string[]): Promise<void> {
-  const { values, positionals } = parseArgs({
-    args,
-    options: { title: { type: "string" }, message: { type: "string", short: "m" } },
-    allowPositionals: true,
-  });
-  if (positionals.length !== 1) throw new UsageError("give exactly one content id");
-  const identity = await loadKeyFile(config.keyFile);
-  const { id } = ownContent(positionals[0]!, identity.publicKey);
-  const title = values.title?.trim();
-  if (title !== undefined && /[\r\n]/.test(title)) throw new UsageError("a title is one line");
-  const text = await bodyText(values.message, "edit");
-  const key = await editOwnItem(config.meDir, identity, id, {
-    ...(title === undefined ? {} : { title: title === "" ? null : title }),
-    body: new TextEncoder().encode(text),
-  });
-  console.log(formatRef(key));
-  console.log(edited(key.version));
-  console.log(`Nothing is published until you run "nntp2 publish".`);
-}
-
-async function remove(args: string[]): Promise<void> {
-  const { positionals } = parseArgs({ args, options: {}, allowPositionals: true });
-  if (positionals.length !== 1) throw new UsageError("give exactly one content id, with a version or without");
-  const identity = await loadKeyFile(config.keyFile);
-  const { id, version } = ownContent(positionals[0]!, identity.publicKey);
-  const found =
-    version === undefined
-      ? await removeOwnItem(config.meDir, identity.publicKey, id)
-      : await removeOwnVersion(config.meDir, identity.publicKey, id, version);
-  if (!found) throw new Error(`you have no content ${version === undefined ? id : `${id}/${version}`}`);
-  console.log(REMOVED);
-  console.log(`Run "nntp2 publish" to publish the change.`);
-}
-
-/**
- * Parses content of the user's own: `<contentid>[/<version>]`, or a
- * reference whose public key is theirs. Someone else's is an error, not a
- * usage error: the argument was well formed.
- */
-function ownContent(text: string, publicKey: string): { id: string; version?: number } {
-  const [first, second, ...rest] = text.split("/");
-  if (first !== undefined && ID.test(first) && rest.length === 0) {
-    if (second === undefined) return { id: first };
-    if (VERSION.test(second)) return { id: first, version: Number(second) };
-  }
-  const ref = reference(text);
-  if (ref.author !== publicKey) throw new Error(`that is ${ref.author}'s content. You can change only your own.`);
-  return { id: ref.id, ...(ref.version === undefined ? {} : { version: ref.version }) };
-}
-
-/** The user's own profile, or an error that says to make one. */
-async function ownProfile(): Promise<Profile> {
-  const identity = await loadKeyFile(config.keyFile);
-  const profile = await readOwnProfile(config.meDir, identity.publicKey);
-  if (profile === undefined) throw new Error(`you have no profile yet. Run "nntp2 profile --handle <h>" first.`);
-  return profile;
-}
-
-/** Parses a reference given on the command line. */
-function reference(text: string): Ref {
-  const ref = parseRef(text);
-  if (ref === undefined) {
-    throw new UsageError(`${JSON.stringify(text)} is not a reference: <public key>/<contentid>[/<version>]`);
-  }
-  return ref;
-}
-
-/** The text after -m, else standard input. Refuses empty text unless `mayBeEmpty`. */
-async function bodyText(message: string | undefined, what: string, mayBeEmpty = false): Promise<string> {
-  let text = message;
-  if (text === undefined) {
-    if (process.stdin.isTTY) console.error(`Type your ${what}, then press Ctrl-D on a line of its own.`);
-    const chunks: Buffer[] = [];
-    for await (const chunk of process.stdin) chunks.push(chunk as Buffer);
-    text = Buffer.concat(chunks).toString("utf8");
-  }
-  if (text.trim() === "" && !mayBeEmpty)
-    throw new UsageError(`the ${what} is empty. Give its text after -m, or on standard input.`);
-  return text;
-}
-
 /** Shown after every new connection. See "Trust" in the README. */
 const CONNECT_NOTES = `Check that this is the public key they gave you.
 A connection is public once published: anyone who reads your profile can
-see whom you pull from. Nothing is published until you run "nntp2 publish".`;
+see whom you pull from. ${NOT_PUBLISHED}`;
 
-async function publish(args: string[]): Promise<void> {
-  const { values } = parseArgs({ args, options: { yes: { type: "boolean" } }, allowPositionals: false });
-  await keepBytesOf(config.meDir, config.keyFile);
-  const state = await publishState(config.meDir, config.keyFile, config.branch);
-  if (state.problems.length > 0) {
-    throw new Error(`nothing was published:\n  ${state.problems.join("\n  ")}`);
+/** Says what to run next, until the user is set up. */
+function sayNext({ stage }: Status): void {
+  if (stage !== "ready") say(`Next, run "${SETUP[stage]}".`);
+}
+
+/** Says where the new clone is, and what is next. */
+function sayCloned(status: Status): void {
+  say(`${status.meDir} is a clone of ${status.location}, and git ignores your key file there.`);
+  say(NOT_PUBLISHED);
+  sayNext(status);
+}
+
+function sayStatus(status: Status): void {
+  const { publicKey, profile, location, branch, meDir } = status;
+  say(`public key: ${publicKey ?? "(none)"}`);
+  say(`handle:     ${profile?.handle ?? "(none)"}`);
+  if (status.stage !== "no-repo") say(`repository: ${meDir}, published to ${location ?? "nowhere: it has no origin"}`);
+  if (branch !== undefined) say(`branch:     ${branch}`);
+  if (profile !== undefined) say(`updated:    ${profile.updated}`);
+  if (profile !== undefined && profile.bio !== "") say(`\n${profile.bio}`);
+  sayNext(status);
+}
+
+/** Prints each connection with a summary, its problems and its warnings, then the strays. */
+function sayConnections(
+  listed: Connections,
+  summary: (v: ConnectionView) => string = (v) =>
+    v.fetchedAt === undefined ? "not fetched" : `fetched ${v.fetchedAt}`,
+  problems: (v: ConnectionView) => string[] = () => [],
+): void {
+  for (const v of listed.connections) {
+    say(`${v.dir}: ${summary(v)}`);
+    for (const p of problems(v)) say(`  ${p}`);
+    for (const w of v.warnings) say(`  warning: ${w}`);
   }
-  if (state.changes.length === 0 && state.unpushed === 0) {
-    console.log("Nothing to publish.");
+  if (listed.strays.length > 0) {
+    say(`Not in your profile, not read, and deleted by the next "nntp2 connection pull": ${listed.strays.join(", ")}`);
+  }
+}
+
+/** Prints your connections, or how to add one. */
+function sayYourConnections(listed: Connections): void {
+  if (listed.connections.length === 0) {
+    say(`You have no connections. Add one with "nntp2 connection create <location>".`);
+  }
+  sayConnections(listed);
+}
+
+const isPublished = (state: PublishState) => state.changes.length === 0 && state.unpushed === 0;
+
+/** Prints what is not published, and what to know before publishing it. */
+function sayChanges(state: PublishState): void {
+  if (isPublished(state)) say("Nothing to publish.");
+  if (state.changes.length > 0) {
+    say(`To publish, from ${config.meDir}:`);
+    for (const c of state.changes) say(`  ${c.kind.padEnd(7)}  ${c.path}  (${c.what})`);
+  }
+  if (config.branch !== undefined) say(`On the branch ${config.branch}.`);
+  if (state.unpushed > 0) say(`${count(state.unpushed, "commit")} not pushed yet.`);
+  for (const w of state.warnings) say(`warning: ${w}`);
+}
+
+/**
+ * The lines of one thread: who wrote it, when, and its key, then the text,
+ * with the replies indented under it. The text has a bar before each line,
+ * so that no text can pass for the line that says who wrote something.
+ */
+function threadLines({ item, missing, toVersion, reactions, replies }: ThreadView): string[] {
+  const { name, author } = (item ?? missing)!;
+  const who = name ?? `${author.slice(0, 16)}…`;
+  const lines: string[] = [];
+  if (item === undefined) {
+    lines.push(`${who}  ${missing!.ref}  not here: removed, not fetched, or from someone you have no connection to`);
+  } else {
+    const notes = [item.edited ? "edited" : "", toVersion === undefined ? "" : `to version ${toVersion}`];
+    const marks = notes.filter((n) => n !== "").map((n) => `  (${n})`);
+    lines.push(`${who}  ${item.created}  ${item.key}${marks.join("")}`);
+    const shown = [...(item.title === undefined ? [] : [item.title]), item.text?.trimEnd() ?? `[${item.type}]`];
+    lines.push(
+      ...clean(shown.join("\n"))
+        .split("\n")
+        .map((line) => `| ${line}`.trimEnd()),
+    );
+  }
+  if (reactions.length > 0) lines.push(reactions.map((r) => `${r.emoji} ${r.count}`).join("  "));
+  for (const reply of replies) lines.push(...threadLines(reply).map((line) => `    ${line}`));
+  return lines;
+}
+
+/**
+ * Shows what a publish would publish, and asks. Returns the input of the
+ * verb, or undefined when there is nothing to publish or the answer is no.
+ */
+async function confirmPublish(yes: boolean, json: boolean): Promise<{ confirm: true } | undefined> {
+  if (json) {
+    if (!yes) throw new UsageError("--json does not ask. Pass --yes to publish.");
+    return { confirm: true };
+  }
+  // Before the files are checked: one that git changed would stop the publish.
+  await keepBytesOf(config.meDir, config.keyFile);
+  const state = await repositoryChanges.run(config);
+  if (state.problems.length > 0) throw new Error(`nothing was published:\n  ${state.problems.join("\n  ")}`);
+  sayChanges(state);
+  if (isPublished(state)) return undefined;
+  say(`\n${WARNING}\n`);
+  if (yes) return { confirm: true };
+  if (!process.stdin.isTTY) throw new UsageError("not asking without a terminal. Pass --yes to publish.");
+  const rl = createInterface({ input: process.stdin, output: process.stdout });
+  const answer = await rl.question("Publish? [y/N] ");
+  rl.close();
+  if (/^y(es)?$/i.test(answer.trim())) return { confirm: true };
+  say("Nothing was published.");
+  return undefined;
+}
+
+const REF = "<public key>/<contentid>[/<version>]";
+
+const COMMANDS: readonly Command[] = [
+  command(identityCreate, {
+    does: "create your key",
+    print(status) {
+      say(`Created ${status.keyFile}. Keep it safe: it is your identity, and nothing can recover it.`);
+      say(`Your public key: ${status.publicKey}`);
+      sayNext(status);
+    },
+  }),
+  command(identityShow, { does: "show who you are, and the next step of setting up", print: sayStatus }),
+  command(identitySet, {
+    does: "change your handle or your bio, and sign your profile",
+    options: { handle: { type: "string" }, bio: { type: "string" } },
+    usage: "[--handle <h>] [--bio <text>]",
+    print(status) {
+      sayStatus(status);
+      say(`\n${SIGNED}`);
+    },
+  }),
+
+  command(repositoryCreate, {
+    does: "make your content repository on GitHub, if it is not there, and clone it into me/",
+    args: ["name"],
+    usage: "<name>",
+    print(status) {
+      say(
+        status.created
+          ? `Made ${status.location}, public and empty.`
+          : `GitHub has ${status.location} already, so nothing was made there.`,
+      );
+      sayCloned(status);
+    },
+  }),
+  command(repositoryInit, {
+    does: "clone a content repository that you made yourself into me/",
+    args: ["location"],
+    usage: "<git-url>",
+    print: sayCloned,
+  }),
+  command(repositoryVerify, {
+    does: "check every file in your tree and your connections' copies",
+    print({ own, connections, strays }) {
+      say(`you: ${count(own.items, "item")} verify`);
+      for (const p of own.problems) say(`  ${p}`);
+      const of = new Map(connections.map((c) => [c.view, c]));
+      sayConnections(
+        { connections: connections.map((c) => c.view), strays },
+        (v) => (v.cloned ? `${count(of.get(v)!.items, "item")} verify` : "no copy"),
+        (v) => of.get(v)!.problems.map((p) => `${p.path}: ${p.reason}`),
+      );
+      if (own.problems.length === 0 && connections.every((c) => c.problems.length === 0)) {
+        say("\nEvery file verifies.");
+      }
+    },
+    failed: ({ own, connections }) =>
+      own.problems.length > 0 || connections.some((c) => c.problems.length > 0)
+        ? "some files fail verification. A reader treats them as missing."
+        : undefined,
+  }),
+  command(repositoryChanges, {
+    does: "list what is not published yet",
+    print(state) {
+      sayChanges(state);
+      if (state.problems.length > 0) say(`This stops a publish:\n  ${state.problems.join("\n  ")}`);
+    },
+  }),
+  command(repositoryPublish, {
+    does: "verify, commit and push your content repository",
+    options: { yes: { type: "boolean" } },
+    usage: "[--yes]",
+    read: ({ yes }, json) => confirmPublish(yes === true, json),
+    print: () => say("Pushed. It is published."),
+  }),
+
+  command(connectionList, { does: "list your connections and their copies", print: sayYourConnections }),
+  command(connectionCreate, {
+    does: "add a pull connection and copy their repository",
+    args: ["location"],
+    options: { alias: { type: "string" }, key: { type: "string" } },
+    usage: "<location> [--alias <a>] [--key <public key>]",
+    print({ connections }) {
+      const { connection: c, dir } = connections.at(-1)!;
+      say(`Connected to ${c.alias ?? c.handle ?? c.publicKey.slice(0, 16)}.`);
+      say(`public key: ${c.publicKey}`);
+      say(`handle:     ${c.handle ?? "(none)"}`);
+      say(`copy:       ${config.connectionsDir}/${dir}`);
+      say(`\n${CONNECT_NOTES}`);
+    },
+  }),
+  command(connectionRemove, {
+    does: "remove a connection and its copy",
+    args: ["name"],
+    usage: "<name or public key>",
+    print({ removed }) {
+      const { name, copyRemoved, copyProblem } = removed;
+      if (copyRemoved) say(`Removed ${name} from your profile and deleted its copy.`);
+      else if (copyProblem === undefined) say(`Removed ${name} from your profile.`);
+      else {
+        say(
+          `Removed ${name} from your profile. Its copy could not be deleted, and now shows as a stray: ${copyProblem}`,
+        );
+      }
+      say(DISCONNECTED);
+      say(NOT_PUBLISHED);
+    },
+  }),
+  command(connectionPull, {
+    does: "fetch every connection, resetting each copy to theirs",
+    print: sayYourConnections,
+  }),
+
+  command(feedShow, {
+    does: "show what you and your connections wrote",
+    print({ threads }) {
+      if (threads.length === 0) say(`Nothing here yet. Write something with "nntp2 post create".`);
+      else say(threads.map((t) => threadLines(t).join("\n")).join("\n\n"));
+    },
+  }),
+
+  command(postCreate, {
+    does: "sign a new post; the text is read from stdin without -m",
+    options: {
+      title: { type: "string" },
+      ...MESSAGE,
+      image: { type: "string", multiple: true },
+      alt: { type: "string", multiple: true },
+    },
+    usage: "[--title <t>] [-m <text>] [--image <file> --alt <description>]...",
+    async read({ message, image = [], alt = [], title }) {
+      if (image.length !== alt.length) {
+        throw new UsageError("give --alt once for each --image, in the same order, to say what the image shows");
+      }
+      const images = await Promise.all(
+        image.map(async (file, i) => ({ data: (await fs.readFile(file)).toString("base64"), alt: alt[i] })),
+      );
+      return withText(postCreate, { title, images }, message);
+    },
+    print({ key }) {
+      say(key);
+      say(SIGNED);
+    },
+  }),
+  command(replyCreate, {
+    does: `sign a reply to ${REF}`,
+    args: ["ref"],
+    options: MESSAGE,
+    usage: "<ref> [-m <text>]",
+    read: ({ ref, message }) => withText(replyCreate, { ref }, message),
+    print({ key }) {
+      say(key);
+      say(SIGNED);
+    },
+  }),
+  command(reactionCreate, {
+    does: "add a reaction",
+    args: ["ref", "emoji"],
+    usage: "<ref> <emoji>",
+    print({ key }, { emoji }) {
+      if (key === undefined) {
+        say(`You already have ${emoji} on that. Nothing was written.`);
+        return;
+      }
+      say(key);
+      say(SIGNED);
+    },
+  }),
+  command(reactionRemove, {
+    does: "take back a reaction of yours",
+    args: ["ref", "emoji"],
+    usage: "<ref> <emoji>",
+    print({ removed }, { emoji }) {
+      if (removed === 0) {
+        say(`You have no ${emoji} on that. Nothing was removed.`);
+        return;
+      }
+      say(REMOVED);
+      say(`Run "nntp2 repository publish" to publish the change.`);
+    },
+  }),
+
+  command(itemEdit, {
+    does: "sign the next version of your own content",
+    args: ["ref"],
+    options: { title: { type: "string" }, ...MESSAGE },
+    usage: "<content> [--title <t>] [-m <text>]",
+    read: ({ ref, title, message }) => withText(itemEdit, { ref, title }, message),
+    print({ key }) {
+      say(key);
+      say(edited(Number(key.split("/")[2])));
+      say(NOT_PUBLISHED);
+    },
+  }),
+  command(itemRemove, {
+    does: "delete your own content, or one version of it",
+    args: ["ref"],
+    usage: "<content>[/<version>]",
+    print() {
+      say(REMOVED);
+      say(`Run "nntp2 repository publish" to publish the change.`);
+    },
+  }),
+
+  command(fileGet, {
+    does: "write an image from a post to stdout, or to a file",
+    args: ["author", "name"],
+    options: { out: { type: "string" } },
+    usage: "<public key> <name> [--out <path>]",
+    async print(bytes, { out }) {
+      if (out === undefined) process.stdout.write(bytes);
+      else await fs.writeFile(out, bytes);
+    },
+  }),
+];
+
+/** How to call `commands`. */
+function usageOf(commands: readonly Command[]): string {
+  const lines = commands.map(({ usage, does }) =>
+    usage.length > 40 ? `  nntp2 ${usage}\n${" ".repeat(49)}${does}` : `  nntp2 ${usage.padEnd(41)}${does}`,
+  );
+  return `usage:\n${lines.join("\n")}\nEach takes --json, to print its result as JSON.`;
+}
+
+async function main([thing, action, ...args]: string[]): Promise<void> {
+  const ofThing = COMMANDS.filter((c) => c.verb.thing === thing);
+  const found = ofThing.find((c) => c.verb.action === action);
+  if (found === undefined) {
+    console.error(usageOf(ofThing.length > 0 ? ofThing : COMMANDS));
+    process.exitCode = 2;
     return;
   }
-  if (state.changes.length > 0) {
-    console.log(`To publish, from ${config.meDir}:`);
-    for (const c of state.changes) console.log(`  ${c.kind.padEnd(7)}  ${c.path}  (${c.what})`);
-  }
-  if (config.branch !== undefined) console.log(`On the branch ${config.branch}.`);
-  if (state.unpushed > 0) console.log(`${state.unpushed} commit${state.unpushed === 1 ? "" : "s"} not pushed yet.`);
-  for (const w of state.warnings) console.log(`warning: ${w}`);
-  console.log(`\n${WARNING}\n`);
-  if (values.yes !== true) {
-    if (!process.stdin.isTTY) throw new UsageError("not asking without a terminal. Pass --yes to publish.");
-    const rl = createInterface({ input: process.stdin, output: process.stdout });
-    const answer = await rl.question("Publish? [y/N] ");
-    rl.close();
-    if (!/^y(es)?$/i.test(answer.trim())) {
-      console.log("Nothing was published.");
+  const json = args.includes("--json");
+  try {
+    await found.run(args, json);
+  } catch (e) {
+    const message = e instanceof Error ? e.message : String(e);
+    process.exitCode = e instanceof UsageError ? 2 : 1;
+    if (json) {
+      console.error(JSON.stringify({ error: message }));
       return;
     }
-  }
-  const done = await publishRepository(config.meDir, config.keyFile, config.branch);
-  if (done.committed.length > 0)
-    console.log(`Committed ${done.committed.length} file${done.committed.length === 1 ? "" : "s"}.`);
-  console.log(done.pushed ? "Pushed. It is published." : "Nothing to push.");
-}
-
-function show(p: Profile): void {
-  console.log(`public key: ${p.publicKey}`);
-  console.log(`handle:     ${p.handle ?? "(none)"}`);
-  console.log(`updated:    ${p.updated}`);
-  for (const c of p.connections) {
-    const name = c.alias ?? c.handle ?? "";
-    console.log(`connection: ${c.type} ${name} ${c.publicKey} ${c.location}`);
-  }
-  if (p.bio !== "") console.log(`\n${p.bio}`);
-}
-
-const commands: Record<string, (args: string[]) => Promise<void>> = {
-  init,
-  keygen,
-  profile,
-  connect,
-  disconnect,
-  pull,
-  post,
-  reply,
-  react,
-  edit,
-  remove,
-  verify,
-  publish,
-};
-
-const [name, ...rest] = process.argv.slice(2);
-const command = name === undefined ? undefined : commands[name];
-if (command === undefined) {
-  console.error(USAGE);
-  process.exitCode = 2;
-} else {
-  try {
-    await command(rest);
-  } catch (e) {
-    console.error(`nntp2 ${name}: ${e instanceof Error ? e.message : String(e)}`);
-    if (e instanceof UsageError) {
-      console.error(USAGE);
-      process.exitCode = 2;
-    } else {
-      process.exitCode = 1;
-    }
+    console.error(clean(`nntp2 ${thing} ${action}: ${message}`));
+    if (e instanceof UsageError) console.error(usageOf([found]));
   }
 }
+
+await main(process.argv.slice(2));

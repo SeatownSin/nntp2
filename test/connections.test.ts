@@ -364,7 +364,7 @@ test("connect needs a profile", async () => {
   fs.rmSync(profilePath(me.me, me.identity.publicKey));
   const phil = await publishedUser("philLapsley");
   const dir = tempDir("connections");
-  await assert.rejects(connectTo(me, dir, phil.url), /nntp2 profile --handle/);
+  await assert.rejects(connectTo(me, dir, phil.url), /nntp2 identity set --handle/);
   assert.deepEqual(fs.readdirSync(dir), []);
 });
 

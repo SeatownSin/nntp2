@@ -6,6 +6,7 @@ import {
   useConnect,
   useConnections,
   useConnectionsBusy,
+  useCreateRepository,
   useDisconnect,
   useEdit,
   useFeed,
@@ -101,14 +102,16 @@ describe("reading", () => {
 
 /**
  * One kind of change: the hook that makes it, the call it makes with `input`,
- * and the part of the disk whose new state that call returns.
+ * the part of the disk whose new state that call returns, and what it returns
+ * when that is not the state alone.
  */
-function change<Input, Sent, Key extends keyof Disk>(
+function change<Input, Sent, Answer, Key extends keyof Disk>(
   name: string,
   useIt: () => UseMutationResult<Disk[Key], Error, Input>,
-  call: (sent: Sent) => Promise<Disk[Key]>,
+  call: (sent: Sent) => Promise<Answer>,
   input: Input,
   own: Key,
+  answer: unknown = after[own],
 ) {
   const mock = vi.mocked(call);
   return {
@@ -116,7 +119,7 @@ function change<Input, Sent, Key extends keyof Disk>(
     own,
     input,
     call: mock,
-    works: () => mock.mockResolvedValue(after[own] as Awaited<Disk[Key]>),
+    works: () => mock.mockResolvedValue(answer as Awaited<Answer>),
     fails: () => mock.mockRejectedValue(new Error("refused")),
     useChange: () => {
       const { mutate, isPending, error } = useIt();
@@ -126,18 +129,22 @@ function change<Input, Sent, Key extends keyof Disk>(
   };
 }
 
+/** What the calls that sign an item return. */
+const SIGNED = { key: `${ME}/after/1`, feed: after.feed };
+
 const CHANGES = [
+  change("useCreateRepository", useCreateRepository, api.createRepository, "facetcounter-test-nntp2", "status"),
   change("useInit", useInit, api.init, "git@example.com:me.git", "status"),
   change("useKeygen", useKeygen, api.keygen, undefined, "status"),
   change("useSetProfile", useSetProfile, api.profile, { handle: "facetcounter-test", bio: "" }, "status"),
   change("useConnect", useConnect, api.connect, { location: "https://example.com/phil.git" }, "connections"),
   change("useDisconnect", useDisconnect, api.disconnect, BRIAN, "connections"),
   change("useFetchAll", useFetchAll, api.refresh, undefined, "connections"),
-  change("usePost", usePost, api.post, { title: "Hello", text: "All", images: [] }, "feed"),
-  change("useReply", useReply, api.reply, { ref: `${BRIAN}/1/1`, text: "Yes" }, "feed"),
-  change("useReact", useReact, api.react, { ref: `${BRIAN}/1/1`, emoji: "👍" }, "feed"),
+  change("usePost", usePost, api.post, { title: "Hello", text: "All", images: [] }, "feed", SIGNED),
+  change("useReply", useReply, api.reply, { ref: `${BRIAN}/1/1`, text: "Yes" }, "feed", SIGNED),
+  change("useReact", useReact, api.react, { ref: `${BRIAN}/1/1`, emoji: "👍" }, "feed", SIGNED),
   change("useUnreact", useUnreact, api.unreact, { ref: `${BRIAN}/1/1`, emoji: "👍" }, "feed"),
-  change("useEdit", useEdit, api.edit, { ref: `${ME}/1/1`, text: "Better" }, "feed"),
+  change("useEdit", useEdit, api.edit, { ref: `${ME}/1/1`, text: "Better" }, "feed", SIGNED),
   change("useRemove", useRemove, api.remove, `${ME}/1/1`, "feed"),
   change("usePublish", usePublish, api.publish, undefined, "publish"),
 ];
@@ -207,7 +214,7 @@ describe("changing", () => {
 });
 
 test("a post's images are sent in base64, each with its description", async () => {
-  vi.mocked(api.post).mockResolvedValue(after.feed);
+  vi.mocked(api.post).mockResolvedValue(SIGNED);
   const { result } = run(usePost);
   const images = [
     { id: 1, file: new Blob(["one"]), alt: "The first" },

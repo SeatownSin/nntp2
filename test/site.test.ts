@@ -11,6 +11,7 @@ import * as sim from "../site/sim.ts";
 import { HANDLES, play, STEPS } from "../site/steps.ts";
 import { VERBS } from "../site/verbs.ts";
 import { newIdentity } from "../src/keys.ts";
+import { VERBS as BUILT } from "../src/verbs/index.ts";
 import type { ThreadView } from "../src/views.ts";
 
 const [ME, BRIAN, PHIL] = HANDLES;
@@ -175,21 +176,10 @@ test("a copy of a signed file checks with the signed words and with no others", 
   assert.equal(await check(forged, "Lunch on Friday?"), false, "another key cannot claim it");
 });
 
-test("the verbs page names the verbs of the verbs plan, with the commands they have now", () => {
-  const dir = path.resolve(import.meta.dirname, "../plans");
-  const file = ["ready", "done"].map((state) => path.join(dir, state, "verbs.md")).find((f) => fs.existsSync(f))!;
-  const rows = [
-    ...fs.readFileSync(file, "utf8").matchAll(/^\| `([a-z]+ [a-z]+)` \| (reads|changes) \|[^|]*\|[^|]*\| ([^|]*) \|/gm),
-  ];
-  const planned = rows.map(([, name, kind, command]) => {
-    const now = command!.trim().replaceAll("`", "");
-    return `${name} ${kind} ${now === "none" ? "" : now}`.trim();
-  });
-  assert.ok(planned.length > 10, "the table in the verbs plan was not found");
-  assert.deepEqual(
-    VERBS.map((v) => `${v.name} ${v.changes ? "changes" : "reads"} ${v.command ?? ""}`.trim()),
-    planned,
-  );
+test("the verbs page names every verb there is, and says which of them change something", () => {
+  const named = (verbs: readonly { name: string; changes: boolean }[]) =>
+    verbs.map((v) => `${v.name} ${v.changes ? "changes" : "reads"}`);
+  assert.deepEqual(named(VERBS), named(BUILT.map((v) => ({ name: `${v.thing} ${v.action}`, changes: v.changes }))));
 });
 
 test("a plan becomes an entry of the roadmap", () => {

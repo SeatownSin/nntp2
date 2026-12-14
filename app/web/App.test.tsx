@@ -11,6 +11,7 @@ import {
   ME,
   PHIL,
   serve,
+  signed,
   show,
   status,
   thread,
@@ -21,7 +22,7 @@ vi.mock("./api.ts");
 
 describe("before you are set up", () => {
   test.each([
-    ["no-repo", "Clone your content repository"],
+    ["no-repo", "Choose a handle"],
     ["no-key", "Set up your key"],
     ["no-profile", "Make your profile"],
   ] as const)("at %s every page is the profile page, with the first step that is not done", async (stage, step) => {
@@ -83,7 +84,7 @@ describe("once you are", () => {
     expect(await screen.findByText("The text of theirs")).toBeDefined();
     expect(screen.queryByText("The text of other")).toBeNull();
 
-    vi.mocked(api.post).mockResolvedValue(feed(thread(item(ME, "new")), ...all));
+    vi.mocked(api.post).mockResolvedValue(signed(thread(item(ME, "new")), ...all));
     await user.type(post, "Hi");
     await user.click(within(screen.getByTestId("compose")).getByRole("button", { name: "Post" }));
     expect(await screen.findByText("The text of new")).toBeDefined();

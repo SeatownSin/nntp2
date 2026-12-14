@@ -48,7 +48,7 @@ and exit, is in the [commands skill](../commands/SKILL.md).
 8. Pass the `branch` setting to `clone` and `update`. They read that branch if
    the repository has it and the default branch if not, so a connection who
    is not in the experiment still shows.
-9. `verify` and every `GET` read copies from disk and never fetch.
+9. `repository verify` and every `GET` read copies from disk and never fetch.
 10. Take the time of the last fetch from git's own files, `.git/FETCH_HEAD`
    or `.git`. Git changes the first when a fetch fails too, so
    `refreshConnections` puts its time back. Do not keep a record of

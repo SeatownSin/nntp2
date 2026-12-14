@@ -1,15 +1,18 @@
 ---
 name: commands
-description: Read this when you change `src/cli.ts`, `src/store.ts`, `src/tree.ts` or `src/git.ts`, or add a command to the `nntp2` tool.
+description: Read this when you change `src/cli.ts`, `src/store.ts`, `src/tree.ts` or `src/git.ts`, or how the `nntp2` tool writes, publishes or removes content.
 ---
 
 # Commands
 
+What a command is called, what it takes and how it prints are in the
+[verbs skill](../verbs/SKILL.md). This is about the code under the verbs.
+
 ## Where code goes
 
-1. `src/cli.ts` parses arguments, reads `config`, calls `src/store.ts`, and
-   prints. Keep the work out of it, so the same steps can be tested and
-   reused without a process. The local app calls the same functions.
+1. `src/verbs/` decides what each verb does, by calling the files below.
+   `src/cli.ts` reads `config` and arguments, calls a verb, and prints. The
+   local app calls the same verbs.
 2. `src/store.ts` sets up and reads and writes the user's own content
    repository: cloning it with `initRepository`, the key file, `ownStatus`,
    the profile and its `connection` lines, new items with `writeOwnItem`,
@@ -21,35 +24,40 @@ description: Read this when you change `src/cli.ts`, `src/store.ts`, `src/tree.t
    three take every path as an argument and never import `src/config.ts`.
    Tests then point them anywhere, and simulated users need nothing more
    than different paths.
-3. `src/git.ts` is the only file that runs git. Pass it paths relative to
+3. `src/github.ts` is the only file that runs `gh`, and only to make the
+   user's repository. Everything else works with any git host, so do not
+   build on GitHub anywhere else. A test never reaches GitHub: put a
+   stand-in for `gh` on `PATH`, as `withGitHub` in `test/verbs.test.ts` does.
+4. `src/git.ts` is the only file that runs git. Pass it paths relative to
    the repository. Git resolves symlinks, and on macOS the temp directory is
    one, so absolute paths can look like they are outside the repository.
-4. Make a clone only with `clone` in `src/git.ts`. It runs `keepBytes`
+5. Make a clone only with `clone` in `src/git.ts`. It runs `keepBytes`
    before git writes any file, so git never changes the bytes a signature
    covers, whatever the user's settings say. Do not pass
    `-c core.autocrlf=false` instead: it does nothing about attributes
    files.
-5. A function that changes the user's content repository calls
+6. A function that changes the user's content repository calls
    `keepOwnBytes` before it reads the tree. It repairs a `me/` that the user
-   cloned by hand. A command or a route that reads the profile or the tree
-   before it calls such a function calls `keepBytesOf` first, or the files
-   git changed stop it. A `GET` route only reads, so it calls neither.
-   The app's server also calls `keepBytesOf` when it starts.
-6. `keepOwnBytes` restores a file only when it fails verification and the
+   cloned by hand. Every verb that changes something calls `keepBytesOf`
+   first, through `defineVerb`, or the files git changed stop it when it
+   reads the profile. A verb that only reads calls neither. The app's server
+   also calls `keepBytesOf` when it starts, and the command
+   `repository publish` before it shows what it will publish.
+7. `keepOwnBytes` restores a file only when it fails verification and the
    committed one verifies. Anything else may be work that is not published,
    so never reset `me/`.
-7. Git must never wait for input. `clone`, `update` and `push` set
+8. Git must never wait for input. `clone`, `update` and `push` set
    `GIT_TERMINAL_PROMPT=0` and SSH batch mode, so an unreachable connection
    fails at once with a message instead of hanging the server.
-8. Give git a secret only through the environment, as `quietEnv` does with
+9. Give git a secret only through the environment, as `quietEnv` does with
    the GitHub token. Never put one in a URL, an argument or git's
    configuration files: git prints URLs in its errors, and other programs
    can read the rest.
-9. Put any shape that the local app's front end also needs in
+10. Put any shape that the local app's front end also needs in
    `src/views.ts`, as types only. The front end cannot load a file that
    imports Node modules, even for its types.
-10. Only `src/cli.ts`, `src/store.ts`, `src/connections.ts`, `src/tree.ts` and
-   `src/git.ts` use Node modules. The format code, and `src/feed.ts`, which
+11. Only `src/cli.ts`, `src/verbs/`, `src/store.ts`, `src/connections.ts`, `src/tree.ts`,
+   `src/github.ts` and `src/git.ts` use Node modules. The format code, and `src/feed.ts`, which
    builds the feed from items already read, must still run in a browser. See the
    [structure skill](../structure/SKILL.md).
 
@@ -61,7 +69,7 @@ description: Read this when you change `src/cli.ts`, `src/store.ts`, `src/tree.t
    several users" in the [README](../../../README.md).
 2. A command writes content only under `config.meDir`. In
    `config.connectionsDir` it only clones, fetches, resets, renames and,
-   for `disconnect`, deletes whole copies. It never creates, edits or
+   for `connection remove`, deletes whole copies. It never creates, edits or
    commits a file inside one. See "The owner controls it" in the
    [content skill](../content/SKILL.md) and the
    [connections skill](../connections/SKILL.md).
@@ -94,16 +102,16 @@ description: Read this when you change `src/cli.ts`, `src/store.ts`, `src/tree.t
 
 ## Removing items
 
-1. `remove` and `react --remove` delete content. They go through
+1. `item remove` and `reaction remove` delete content. They go through
    `removeOwnItem` and `removeOwnVersion` in `src/store.ts`, which delete
    inside the user's own tree and nothing outside it, and then delete images
    that no other version names. Add any other removal
-   the same way, never with a path built in `src/cli.ts` or `app/`.
+   the same way, never with a path built in `src/verbs/`, `src/cli.ts` or `app/`.
 2. After a removal, say: "Removed from your repository. If you had
    published it, copies may remain." That is `REMOVED` in `src/store.ts`.
    Never say the content is gone. See "Published is permanent" in the
    [content skill](../content/SKILL.md).
-3. `edit` writes the next version with `editOwnItem` and keeps the earlier
+3. `item edit` writes the next version with `editOwnItem` and keeps the earlier
    ones. It says that anyone who fetched them may keep them.
 
 ## Reading for the reader
@@ -135,28 +143,31 @@ description: Read this when you change `src/cli.ts`, `src/store.ts`, `src/tree.t
    email may be private, and the content repository is public. Identity is
    the public key.
 4. Never pull, merge or force in a publish. A push that fails leaves the
-   commit in place, and the message says to run `nntp2 publish` again.
+   commit in place, and the message says to run
+   `nntp2 repository publish` again.
 
 5. With the `branch` setting, refuse to publish from a checkout on any other
    branch. Switching it would mix an experiment with real content.
 
-## Messages and exit codes
+## Messages
 
-1. Exit with `2` for a usage error and `1` for a failed command. Print the
-   error to stderr as `nntp2 <command>: <message>`.
+1. Print an error to stderr as `nntp2 <thing> <action>: <message>`. The
+   [verbs skill](../verbs/SKILL.md) says which exit code it has.
 2. Say in the message what to do next, such as which command to run first.
 3. A command that writes into the content repository and does not publish
-   says that nothing is published until you run `nntp2 publish`.
-4. `publish` shows the files it will publish and the warning from
+   says that nothing is published until you run `nntp2 repository publish`.
+4. `repository publish` shows the files it will publish and the warning from
    "Published is permanent" in the [content skill](../content/SKILL.md),
    then asks. Without `--yes` and with no terminal it exits with `2` and
    publishes nothing.
-5. Never print the secret. `keygen` prints the public key and the key file's
+5. Never print the secret. `identity create` prints the public key and the key file's
    path, and nothing else about the key.
 
 ## Tests
 
-1. Test commands in `test/cli.test.ts` by running `src/cli.ts` in a new
+1. Test what a verb does in `test/verbs.test.ts`, with no process. Test what
+   belongs to the command, such as its exit codes, what it prints and that it
+   asks before a publish, in `test/cli.test.ts` by running `src/cli.ts` in a new
    process against a fresh git repository in a temp directory, with
    `NNTP2_ME_DIR` set. Never point a test at the real `me/`. A test that
    `npm test` runs never uses the network. `npm run walkthrough` is the one

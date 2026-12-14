@@ -10,13 +10,13 @@ does is in "The local app" in the [README](../../../README.md).
 
 ## Where code goes
 
-1. `app/api.ts` holds the routes. It takes the paths as an argument, so
+1. `app/api.ts` answers each route by running the verb it names. It takes the paths as an argument, so
    tests run it against a temp content repository. `app/server.ts` only
    reads `config`, checks the origin, and hands everything else to Vite.
-2. A route does its work by calling `src/store.ts`, `src/connections.ts`,
-   `src/tree.ts`, `src/feed.ts` or `src/git.ts`. Do not write files or run git in `app/`. A feature built
-   that way is one the command-line tool cannot reach, and it is tested
-   only through HTTP.
+2. Add something the app can do as a verb in `src/verbs/`, as the
+   [verbs skill](../verbs/SKILL.md) says. Do not write files, run git or check
+   an input in `app/`. A feature built that way is one the command-line tool
+   cannot reach, and it is tested only through HTTP.
 3. `app/web/` is the React front end. It talks to the server only through
    `app/web/api.ts`, and keeps no state besides what the server last
    returned. Reload must always show the truth on disk. What the user
@@ -52,23 +52,24 @@ does is in "The local app" in the [README](../../../README.md).
 
 ## The API
 
-1. Every route returns JSON, except `GET /api/files/<public key>/<name>`,
-   which returns an image. An error is `{ "error": "<message>" }`, with
-   400 for something the user can fix and 500 for anything else. Throw
-   `BadRequest` for a 400.
-2. A route that changes something returns the new state, such as the new
-   `Status`, so the front end never needs a second request to catch up.
+1. The routes are the verbs, at `/api/<thing>/<action>`. The
+   [verbs skill](../verbs/SKILL.md) says what each takes, returns and refuses.
+   `app/api.ts` adds only what HTTP needs: the method, the limit on the
+   body, the status code, and the headers on an image.
+2. Every route returns JSON, except `GET /api/file/get/<public key>/<name>`,
+   which returns an image. An error is `{ "error": "<message>" }`, with 400
+   for `Refused`, 404 for `NotFound` and 500 for anything else.
 3. `GET` routes read only from disk and never use the network. Fetching
    from connections happens only on an explicit `POST`, such as
-   `/api/connections/refresh`.
-4. A route that publishes refuses unless the body has `"confirm": true`.
-   Publishing is permanent, so a stray or repeated request must never
-   publish without the user pressing a button that publishes.
-5. Serve an image only through `readFileOf`, for the user or someone in their
-   profile, and keep every header `sendFile` sets. A stranger made the file,
+   `/api/connection/pull`.
+4. `POST /api/repository/publish` refuses unless the body has
+   `"confirm": true`. Publishing is permanent, so a stray or repeated request
+   must never publish without the user pressing a button that publishes.
+5. Serve an image only through `file get`, which gives one only for the user
+   or someone in their profile, and keep every header `sendFile` sets. A stranger made the file,
    and the headers stop a browser from running it or another site from
    loading it.
-6. Only `POST /api/posts` takes a large body, for its images. Keep the small
+6. Only `POST /api/post/create` takes a large body, for its images. Keep the small
    limit on every other route.
 
 ## The front end
@@ -101,7 +102,8 @@ does is in "The local app" in the [README](../../../README.md).
    "Reading other people's content" in the [content skill](../content/SKILL.md).
 8. Respond to the version the user was looking at: send `item.key`, which
    is versioned, as the `ref`. A placeholder has only the unversioned
-   `missing.ref`.
+   `missing.ref`. To remove an item, leave the version out: `item remove`
+   with a version removes that one, and the one before it then shows.
 9. Show a connection to copy or paste as the `connection` line in the
    [format](../../../docs/format.md), not as a command. In "Add connection"
    the line is the only state, and the boxes read and write its fields
@@ -120,9 +122,13 @@ does is in "The local app" in the [README](../../../README.md).
    by public key and never by name: two people can have the same name. Show
    a thread whole or not at all, so that a reply keeps what it answers, and
    say above the feed that it is filtered.
-13. Keep a chosen image in the page until the post is sent. `publish` commits
+13. Keep a chosen image in the page until the post is sent. A publish commits
    everything in `me/`, so an image saved there and then dropped could be
    published.
+14. Do not take the handle to match the name of the repository or of the
+   GitHub account, and say so wherever the page shows two of them together.
+   `handleIn` reads a handle out of a repository's name only to fill in the
+   box when the profile is made.
 
 ## Tests
 

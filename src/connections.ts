@@ -11,8 +11,8 @@ import { clone, isRepository, remoteUrl, update } from "./git.ts";
 import { type Identity, PUBLIC_KEY } from "./keys.ts";
 import { type Connection, dirName, HANDLE, type Profile, readProfile } from "./profile.ts";
 import { addOwnConnection, keepOwnBytes, profilePath, readOwnProfile, removeOwnConnection } from "./store.ts";
-import { type Problem, readTree } from "./tree.ts";
-import type { ConnectionView, Connections } from "./views.ts";
+import { readTree } from "./tree.ts";
+import type { ConnectionView, Connections, Disconnected, Problem, VerifiedConnection } from "./views.ts";
 
 export type { ConnectionView, Connections };
 export { dirName };
@@ -127,7 +127,8 @@ export async function connect(
   if (key !== undefined && !PUBLIC_KEY.test(key)) throw new ConnectError("a public key is 64 lowercase hex digits");
   await keepOwnBytes(meDir, identity.publicKey);
   const own = await readOwnProfile(meDir, identity.publicKey);
-  if (own === undefined) throw new ConnectError(`you have no profile yet. Run "nntp2 profile --handle <h>" first.`);
+  if (own === undefined)
+    throw new ConnectError(`you have no profile yet. Run "nntp2 identity set --handle <h>" first.`);
 
   await fs.mkdir(dir, { recursive: true });
   const incoming = await fs.mkdtemp(path.join(dir, ".incoming-"));
@@ -194,13 +195,11 @@ export class DisconnectError extends Error {}
 export const DISCONNECTED =
   "Your profile listed this connection publicly while the line was there, and copies of that profile may remain.";
 
-export interface Disconnected {
-  readonly connection: Connection;
-  /** Whether its copy was deleted. False when there was none, or another connection uses its folder. */
-  readonly copyRemoved: boolean;
-  /** Set when deleting the copy failed. The copy is then a stray. */
-  readonly copyProblem?: string;
-}
+/** What `disconnect` did: the line it took out, and what became of the copy. */
+export type Removal = { readonly connection: Connection } & Pick<
+  Disconnected["removed"],
+  "copyRemoved" | "copyProblem"
+>;
 
 /**
  * Removes a connection: takes its line out of the user's profile, then
@@ -208,10 +207,11 @@ export interface Disconnected {
  * folder. `name` is the connection's public key, or its folder's name,
  * compared without case.
  */
-export async function disconnect(meDir: string, identity: Identity, dir: string, name: string): Promise<Disconnected> {
+export async function disconnect(meDir: string, identity: Identity, dir: string, name: string): Promise<Removal> {
   await keepOwnBytes(meDir, identity.publicKey);
   const own = await readOwnProfile(meDir, identity.publicKey);
-  if (own === undefined) throw new DisconnectError(`you have no profile yet. Run "nntp2 profile --handle <h>" first.`);
+  if (own === undefined)
+    throw new DisconnectError(`you have no profile yet. Run "nntp2 identity set --handle <h>" first.`);
   const byKey = own.connections.filter((c) => c.publicKey === name);
   const matches =
     byKey.length > 0 ? byKey : own.connections.filter((c) => dirName(c).toLowerCase() === name.toLowerCase());
@@ -233,14 +233,6 @@ export async function disconnect(meDir: string, identity: Identity, dir: string,
   } catch (e) {
     return { connection, copyRemoved: false, copyProblem: e instanceof Error ? e.message : String(e) };
   }
-}
-
-export interface VerifiedConnection {
-  readonly view: ConnectionView;
-  /** Items in their tree that verify. */
-  readonly items: number;
-  /** Files in their tree that fail, with paths relative to the connections directory. */
-  readonly problems: readonly Problem[];
 }
 
 /**
@@ -311,7 +303,7 @@ async function view(copy: string, name: string, c: Connection): Promise<Connecti
   if (problems.length > 0) {
     const n = problems.length;
     warnings.push(
-      `${n} file${n === 1 ? "" : "s"} in their tree fail${n === 1 ? "s" : ""} verification. Run "nntp2 verify" to see them.`,
+      `${n} file${n === 1 ? "" : "s"} in their tree fail${n === 1 ? "s" : ""} verification. Run "nntp2 repository verify" to see them.`,
     );
   }
   const fetchedAt = await lastFetch(copy);

@@ -130,7 +130,7 @@ done
 open_page() {
   local url=$1 i
   for i in $(seq 1 120); do
-    if curl -s -o /dev/null "$url/api/status"; then
+    if curl -s -o /dev/null "$url/api/identity/show"; then
       if command -v open >/dev/null; then open "$url"; else xdg-open "$url" >/dev/null 2>&1; fi
       return
     fi

@@ -43,8 +43,10 @@ A `.cmd` file does not have that limit. So:
    it is missing. Then `mise trust`, `mise install` and
    `mise exec -- npm.cmd ci`. It reads `PATH` again after winget, because a
    new program is not on the `PATH` of a window that was already open. With
-   no winget it names the three programs and where to get them. It changes
-   no settings, signs in to nothing, and ends with what is left to do. It
+   no winget it names the three programs and where to get them. It explains
+   GitHub and offers to sign in, as `install.sh` does. It changes no
+   settings, because `start.cmd` needs none, and ends with what is left to
+   do. It
    has to run in Windows PowerShell 5.1, the one that comes with Windows.
 3. `start.cmd` at the root changes to its own directory and runs
    `mise exec -- node app/server.ts`. It can be double-clicked. If mise is
@@ -53,7 +55,7 @@ A `.cmd` file does not have that limit. So:
    it was given.
 
 The README's steps for Windows are then `winget install Git.Git`, a new
-window, `git clone`, `install\install.cmd`, `gh auth login` and `start.cmd`.
+window, `git clone`, `install\install.cmd` and `start.cmd`.
 
 ### The key file
 

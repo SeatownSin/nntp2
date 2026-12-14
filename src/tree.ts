@@ -10,13 +10,7 @@ import { type Item, readItem } from "./item.ts";
 import type { Bytes } from "./keys.ts";
 import { type Connection, dirName, type Profile, readProfile } from "./profile.ts";
 import { ID, VERSION } from "./ref.ts";
-
-/** A file in a tree that is not what the format allows. */
-export interface Problem {
-  /** Relative to the repository, with `/` between parts. */
-  readonly path: string;
-  readonly reason: string;
-}
+import type { Problem } from "./views.ts";
 
 export interface Tree {
   readonly profile?: Profile;

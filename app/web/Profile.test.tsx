@@ -1,7 +1,7 @@
 import { screen, waitFor } from "@testing-library/react";
 import { describe, expect, test, vi } from "vitest";
 import { api } from "./api.ts";
-import { base, parent, Profile, Setup } from "./Profile.tsx";
+import { base, handleIn, parent, Profile, repositoryName, Setup } from "./Profile.tsx";
 import { useStatus } from "./queries.ts";
 import { ME, serve, show, status, unready } from "./testing.tsx";
 
@@ -12,16 +12,48 @@ test("the directory and the last name of a path", () => {
   expect([parent("/me"), base("/me")]).toEqual(["/", "me"]);
 });
 
+test("a repository is named after a handle, and the handle is found in its address", () => {
+  for (const handle of ["brianKantor", "a.b_c-nntp2", "x"]) {
+    const name = repositoryName(handle);
+    for (const location of [`git@github.com:someone/${name}.git`, `https://example.com/${name}`, `/tmp/${name}/`]) {
+      expect(handleIn(location), location).toBe(handle);
+    }
+  }
+  for (const other of [undefined, "", "https://example.com/blog.git", "https://example.com/-nntp2.git"]) {
+    expect(handleIn(other), String(other)).toBeUndefined();
+  }
+});
+
 describe("setting up", () => {
   const step = (container: HTMLElement) => container.querySelector(".steps .now")!.textContent;
 
-  test("without a repository, it asks for one to clone", async () => {
+  test("without a repository, it asks for a handle, and makes one named after it", async () => {
     serve({ status: unready("no-repo") });
     const { user, container } = show(<Setup status={unready("no-repo")} />);
-    expect(step(container)).toBe("Content repository");
-    expect(screen.getByRole("heading", { level: 2 }).textContent).toBe("Clone your content repository");
-    expect(container.querySelector("pre")!.textContent, "the command starts where it has to run").toMatch(
-      /^cd \/home\/facet\/nntp2\ngit clone \S+ me$/,
+    expect(step(container)).toBe("Handle and repository");
+    const make = screen.getByRole("button", { name: "Make my repository" });
+    expect(screen.getByText("<handle>-nntp2")).toBeDefined();
+
+    await user.type(screen.getByLabelText("Handle"), "brian kantor");
+    await user.click(make);
+    expect(api.createRepository, "a handle has no spaces in it").not.toHaveBeenCalled();
+
+    vi.mocked(api.createRepository).mockRejectedValue(new Error("not signed in to GitHub"));
+    await user.clear(screen.getByLabelText("Handle"));
+    await user.type(screen.getByLabelText("Handle"), "brianKantor ");
+    expect(screen.getByText("brianKantor-nntp2"), "it says what it will make").toBeDefined();
+    await user.click(make);
+    expect(api.createRepository).toHaveBeenCalledExactlyOnceWith("brianKantor-nntp2");
+    expect((await screen.findByRole("alert")).textContent).toBe("not signed in to GitHub");
+  });
+
+  test("a repository that the user made can be cloned instead", async () => {
+    serve({ status: unready("no-repo") });
+    const { user, container } = show(<Setup status={unready("no-repo")} />);
+    expect(container.querySelector("details")!.open).toBe(false);
+    await user.click(screen.getByText("Use a repository you made yourself"));
+    expect(container.querySelector("pre")!.textContent, "the command starts where it has to run").toBe(
+      "cd /home/facet/nntp2\ngit clone <git URL> me",
     );
 
     vi.mocked(api.init).mockRejectedValue(new Error("no such repository"));
@@ -58,6 +90,18 @@ describe("setting up", () => {
     expect(api.profile).toHaveBeenCalledWith({ handle: "facetcounter-test", bio: "" });
   });
 
+  test("the handle chosen for the repository is filled in, and can be another", async () => {
+    const location = "git@github.com:someone/brianKantor-nntp2.git";
+    const { user } = show(<Setup status={{ ...unready("no-profile"), location }} />);
+    const handle = screen.getByLabelText<HTMLInputElement>("Handle");
+    expect(handle.value).toBe("brianKantor");
+    vi.mocked(api.profile).mockResolvedValue(status());
+    await user.clear(handle);
+    await user.type(handle, "brian");
+    await user.click(screen.getByRole("button", { name: "Sign and save" }));
+    expect(api.profile).toHaveBeenCalledWith({ handle: "brian", bio: "" });
+  });
+
   test('"Check again" reads the disk again', async () => {
     serve({ status: unready("no-repo") });
     function Page() {
@@ -65,7 +109,8 @@ describe("setting up", () => {
       return data === undefined ? null : <Setup status={data} />;
     }
     const { user } = show(<Page />);
-    await screen.findByRole("heading", { name: "Clone your content repository" });
+    await screen.findByRole("heading", { name: "Choose a handle" });
+    await user.click(screen.getByText("Use a repository you made yourself"));
     serve({ status: unready("no-key") });
     await user.click(screen.getByRole("button", { name: "Check again" }));
     expect(await screen.findByRole("heading", { name: "Set up your key" })).toBeDefined();

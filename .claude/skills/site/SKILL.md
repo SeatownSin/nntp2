@@ -41,7 +41,7 @@ how to serve and build it.
    `site/contexts.ts`, which says what each key does for each thing a user
    does. A wrong explanation is worse than none.
 3. When a verb is added or renamed, change `site/verbs.ts`. A test holds it
-   to the table in the verbs plan.
+   to the list in `src/verbs/index.ts`.
 4. When a plan is added, give it a heading in `THEMES` in
    `site/roadmap.ts` if a visitor would care about it. A plan with no
    heading goes under "Under the hood".

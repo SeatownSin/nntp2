@@ -28,7 +28,7 @@ export function safeUrl(url: string): string {
 }
 
 /** Where the server has the images in one person's `files/`. */
-const FILES = "/api/files/";
+const FILES = "/api/file/get/";
 
 /**
  * Where to load an image from: this app's own server, and only when the item

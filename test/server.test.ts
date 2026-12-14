@@ -39,21 +39,21 @@ test("status walks from no repository to ready, and never returns the secret", a
   const paths = { meDir, keyFile: path.join(meDir, "identity.key"), connectionsDir: tempDir("connections") };
   const app = await serve(paths);
   try {
-    assert.equal((await call(app.url, "GET", "/api/status")).json["stage"], "no-repo");
+    assert.equal((await call(app.url, "GET", "/api/identity/show")).json["stage"], "no-repo");
 
     fs.mkdirSync(meDir);
     git(meDir, "init", "-q");
-    assert.equal((await call(app.url, "GET", "/api/status")).json["stage"], "no-key");
+    assert.equal((await call(app.url, "GET", "/api/identity/show")).json["stage"], "no-key");
 
-    const made = await call(app.url, "POST", "/api/keygen");
+    const made = await call(app.url, "POST", "/api/identity/create");
     assert.equal(made.json["stage"], "no-profile");
     const secret = fs.readFileSync(paths.keyFile, "utf8").trim();
     assert.ok(!made.text.includes(secret));
 
-    assert.equal((await call(app.url, "POST", "/api/keygen")).code, 400, "a second keygen is refused");
-    assert.equal((await call(app.url, "POST", "/api/profile", { handle: ".bad" })).code, 400);
+    assert.equal((await call(app.url, "POST", "/api/identity/create")).code, 400, "a second keygen is refused");
+    assert.equal((await call(app.url, "POST", "/api/identity/set", { handle: ".bad" })).code, 400);
 
-    const ready = await call(app.url, "POST", "/api/profile", { handle: "facetcounter-test", bio: "Hi." });
+    const ready = await call(app.url, "POST", "/api/identity/set", { handle: "facetcounter-test", bio: "Hi." });
     assert.equal(ready.json["stage"], "ready");
     assert.equal(ready.json["location"], undefined, "a repository with no origin has no location");
     assert.ok(!ready.text.includes(secret));
@@ -70,16 +70,16 @@ test("init clones the content repository and moves on to the key", async () => {
   git(url, "init", "-q", "--bare");
   const app = await serve(paths);
   try {
-    assert.equal((await call(app.url, "POST", "/api/init", {})).code, 400, "a location is needed");
-    assert.equal((await call(app.url, "POST", "/api/init", { location: path.join(url, "nope") })).code, 400);
+    assert.equal((await call(app.url, "POST", "/api/repository/init", {})).code, 400, "a location is needed");
+    assert.equal((await call(app.url, "POST", "/api/repository/init", { location: path.join(url, "nope") })).code, 400);
     assert.ok(!fs.existsSync(meDir), "a failed clone leaves nothing behind");
 
-    const cloned = await call(app.url, "POST", "/api/init", { location: url });
+    const cloned = await call(app.url, "POST", "/api/repository/init", { location: url });
     assert.equal(cloned.code, 200, cloned.text);
     assert.equal(cloned.json["stage"], "no-key");
     assert.equal(cloned.json["location"], url, 'the status says where the repository publishes, for "Add me"');
 
-    assert.equal((await call(app.url, "POST", "/api/init", { location: url })).code, 400, "only at no-repo");
+    assert.equal((await call(app.url, "POST", "/api/repository/init", { location: url })).code, 400, "only at no-repo");
   } finally {
     app.close();
   }
@@ -92,9 +92,9 @@ test("connections are fetched for a ready user, and strays are named, then delet
   git(paths.connectionsDir, "clone", "-q", brian.url, "someone");
   const app = await serve(paths);
   try {
-    assert.equal((await call(app.url, "GET", "/api/connections")).code, 400, "no profile yet");
-    await call(app.url, "POST", "/api/keygen");
-    await call(app.url, "POST", "/api/profile", { handle: "facetcounter-test" });
+    assert.equal((await call(app.url, "GET", "/api/connection/list")).code, 400, "no profile yet");
+    await call(app.url, "POST", "/api/identity/create");
+    await call(app.url, "POST", "/api/identity/set", { handle: "facetcounter-test" });
 
     // Add brian as a connection by writing the profile directly, so that no copy is made yet.
     const identity = await loadKeyFile(paths.keyFile);
@@ -107,9 +107,9 @@ test("connections are fetched for a ready user, and strays are named, then delet
     };
     await writeOwnProfile(meDir, identity, { handle: "facetcounter-test", connections: [connection] });
 
-    const before = await call(app.url, "GET", "/api/connections");
+    const before = await call(app.url, "GET", "/api/connection/list");
     assert.deepEqual(before.json["strays"], ["someone"]);
-    const { json } = await call(app.url, "POST", "/api/connections/refresh");
+    const { json } = await call(app.url, "POST", "/api/connection/pull");
     const list = json as unknown as { connections: { dir: string; profile?: { handle: string } }[]; strays: string[] };
     assert.deepEqual(
       list.connections.map((c) => [c.dir, c.profile?.handle]),
@@ -127,19 +127,21 @@ test("adding a connection returns it in the list, and a bad request is a 400", a
   const paths = { meDir: user.me, keyFile: user.keyFile, connectionsDir: tempDir("connections") };
   const app = await serve(paths);
   try {
-    assert.equal((await call(app.url, "POST", "/api/connections", {})).code, 400, "a location is needed");
-    const gone = await call(app.url, "POST", "/api/connections", { location: path.join(tempDir("x"), "missing.git") });
+    assert.equal((await call(app.url, "POST", "/api/connection/create", {})).code, 400, "a location is needed");
+    const gone = await call(app.url, "POST", "/api/connection/create", {
+      location: path.join(tempDir("x"), "missing.git"),
+    });
     assert.equal(gone.code, 400, gone.text);
     assert.match(gone.json["error"] as string, /could not copy/);
 
-    const added = await call(app.url, "POST", "/api/connections", { location: phil.url, alias: "", key: "" });
+    const added = await call(app.url, "POST", "/api/connection/create", { location: phil.url, alias: "", key: "" });
     assert.equal(added.code, 200, added.text);
     const list = added.json as unknown as { connections: { dir: string; connection: { publicKey: string } }[] };
     assert.deepEqual(
       list.connections.map((c) => [c.dir, c.connection.publicKey]),
       [["philLapsley", phil.identity.publicKey]],
     );
-    const status = await call(app.url, "GET", "/api/status");
+    const status = await call(app.url, "GET", "/api/identity/show");
     const profile = status.json["profile"] as { connections: unknown[] };
     assert.equal(profile.connections.length, 1);
   } finally {
@@ -151,22 +153,22 @@ test("what is not published says whether each file is new, changed or removed", 
   const user = await newUser("brianKantor");
   const app = await serve({ meDir: user.me, keyFile: user.keyFile, connectionsDir: tempDir("connections") });
   const unpublished = async () =>
-    ((await call(app.url, "GET", "/api/publish")).json["changes"] as Change[])
+    ((await call(app.url, "GET", "/api/repository/changes")).json["changes"] as Change[])
       .map((c) => `${c.kind}: ${c.what}`)
       .sort();
   try {
-    const posted = await call(app.url, "POST", "/api/posts", { text: "x".repeat(80) });
-    const ref = (posted.json as unknown as FeedJson).threads[0]!.item!.key;
+    const posted = await call(app.url, "POST", "/api/post/create", { text: "x".repeat(80) });
+    const ref = feedIn(posted).threads[0]!.item!.key;
     assert.ok((await unpublished()).includes(`new: your post "${"x".repeat(60)}…"`));
-    await call(app.url, "POST", "/api/publish", { confirm: true });
+    await call(app.url, "POST", "/api/repository/publish", { confirm: true });
     assert.deepEqual(await unpublished(), []);
 
-    await call(app.url, "POST", "/api/profile", { bio: "Hello" });
-    await call(app.url, "POST", "/api/items/edit", { ref, text: "shorter" });
+    await call(app.url, "POST", "/api/identity/set", { bio: "Hello" });
+    await call(app.url, "POST", "/api/item/edit", { ref, text: "shorter" });
     assert.deepEqual(await unpublished(), ["changed: your profile", 'new: an edit of your post "shorter"']);
-    await call(app.url, "POST", "/api/publish", { confirm: true });
+    await call(app.url, "POST", "/api/repository/publish", { confirm: true });
 
-    await call(app.url, "POST", "/api/items/remove", { ref });
+    await call(app.url, "POST", "/api/item/remove", { ref: everyVersion(ref) });
     assert.deepEqual(await unpublished(), Array(2).fill("removed: a post, reply or reaction"), "both versions");
   } finally {
     app.close();
@@ -178,7 +180,7 @@ test("publish lists what is not published, needs confirm, then commits and pushe
   const pk = user.identity.publicKey;
   const app = await serve({ meDir: user.me, keyFile: user.keyFile, connectionsDir: tempDir("connections") });
   try {
-    const state = await call(app.url, "GET", "/api/publish");
+    const state = await call(app.url, "GET", "/api/repository/changes");
     assert.equal(state.code, 200, state.text);
     assert.deepEqual(state.json["changes"], [
       { path: ".gitignore", kind: "new", what: "keeps your private key out of git" },
@@ -186,11 +188,11 @@ test("publish lists what is not published, needs confirm, then commits and pushe
     ]);
     assert.deepEqual(state.json["problems"], []);
 
-    assert.equal((await call(app.url, "POST", "/api/publish", {})).code, 400);
-    assert.equal((await call(app.url, "POST", "/api/publish", { confirm: "yes" })).code, 400);
+    assert.equal((await call(app.url, "POST", "/api/repository/publish", {})).code, 400);
+    assert.equal((await call(app.url, "POST", "/api/repository/publish", { confirm: "yes" })).code, 400);
     assert.deepEqual(remoteFiles(user.url, user.me), []);
 
-    const done = await call(app.url, "POST", "/api/publish", { confirm: true });
+    const done = await call(app.url, "POST", "/api/repository/publish", { confirm: true });
     assert.equal(done.code, 200, done.text);
     assert.deepEqual(done.json, { changes: [], unpushed: 0, problems: [], warnings: [] });
     assert.deepEqual(remoteFiles(user.url, user.me).sort(), [".gitignore", `${pk}/profile.txt`]);
@@ -218,6 +220,12 @@ interface FeedJson {
   threads: ThreadJson[];
 }
 
+/** The feed that a route which signs an item returned. */
+const feedIn = (answer: { json: Record<string, unknown> }) => answer.json["feed"] as FeedJson;
+
+/** `<public key>/<contentid>` of an item's key: the content, whatever the version. */
+const everyVersion = (key: string) => key.split("/").slice(0, 2).join("/");
+
 /** The items that start threads, in order. */
 const posts = (feed: FeedJson) => feed.threads.flatMap((t) => (t.item === undefined ? [] : [t.item]));
 
@@ -227,18 +235,18 @@ test("posting returns a feed led by the new post, and a fetched connection's pos
   const paths = { meDir: user.me, keyFile: user.keyFile, connectionsDir: tempDir("connections") };
   const app = await serve(paths);
   try {
-    assert.equal((await call(app.url, "POST", "/api/posts", { text: " " })).code, 400, "empty text");
-    assert.equal((await call(app.url, "POST", "/api/posts", { title: "a\nb", text: "x" })).code, 400);
+    assert.equal((await call(app.url, "POST", "/api/post/create", { text: " " })).code, 400, "empty text");
+    assert.equal((await call(app.url, "POST", "/api/post/create", { title: "a\nb", text: "x" })).code, 400);
 
-    const first = await call(app.url, "POST", "/api/posts", { title: "Hi", text: "From phil." });
+    const first = await call(app.url, "POST", "/api/post/create", { title: "Hi", text: "From phil." });
     assert.equal(first.code, 200, first.text);
-    const feed = posts(first.json as unknown as FeedJson);
+    const feed = posts(feedIn(first));
     assert.equal(feed.length, 1);
     assert.deepEqual(
       [feed[0]!.mine, feed[0]!.name, feed[0]!.title, feed[0]!.text],
       [true, "philLapsley", "Hi", "From phil."],
     );
-    const unpublished = await call(app.url, "GET", "/api/publish");
+    const unpublished = await call(app.url, "GET", "/api/repository/changes");
     assert.ok(
       (unpublished.json["changes"] as Change[]).some(
         (c) => c.path === `${feed[0]!.key}.txt` && c.what === 'your post "Hi"',
@@ -255,10 +263,10 @@ test("posting returns a feed led by the new post, and a fetched connection's pos
     git(brian.work, "add", "-A");
     git(brian.work, "commit", "-qm", "post");
     git(brian.work, "push", "-q", "origin", "main");
-    assert.equal((await call(app.url, "POST", "/api/connections", { location: brian.url })).code, 200);
-    await call(app.url, "POST", "/api/connections/refresh");
+    assert.equal((await call(app.url, "POST", "/api/connection/create", { location: brian.url })).code, 200);
+    await call(app.url, "POST", "/api/connection/pull");
 
-    const both = posts((await call(app.url, "GET", "/api/feed")).json as unknown as FeedJson);
+    const both = posts((await call(app.url, "GET", "/api/feed/show")).json as unknown as FeedJson);
     assert.deepEqual(
       both.map((p) => [p.name, p.mine, p.text]),
       [
@@ -294,20 +302,20 @@ test("a reply and a reaction to a connection's post show under it, and the react
     git(brian.work, "add", "-A");
     git(brian.work, "commit", "-qm", "post");
     git(brian.work, "push", "-q", "origin", "main");
-    assert.equal((await call(app.url, "POST", "/api/connections", { location: brian.url })).code, 200);
+    assert.equal((await call(app.url, "POST", "/api/connection/create", { location: brian.url })).code, 200);
     const before = snapshot(connectionsDir);
     const ref = `${key.author}/${key.id}/1`;
 
-    assert.equal((await call(app.url, "POST", "/api/replies", { ref: "nope", text: "x" })).code, 400, "bad ref");
-    assert.equal((await call(app.url, "POST", "/api/replies", { ref, text: " " })).code, 400, "empty text");
-    assert.equal((await call(app.url, "POST", "/api/reactions", { ref, emoji: "👍🎉" })).code, 400, "two emoji");
-    assert.equal((await call(app.url, "POST", "/api/reactions", { ref })).code, 400, "no emoji");
+    assert.equal((await call(app.url, "POST", "/api/reply/create", { ref: "nope", text: "x" })).code, 400, "bad ref");
+    assert.equal((await call(app.url, "POST", "/api/reply/create", { ref, text: " " })).code, 400, "empty text");
+    assert.equal((await call(app.url, "POST", "/api/reaction/create", { ref, emoji: "👍🎉" })).code, 400, "two emoji");
+    assert.equal((await call(app.url, "POST", "/api/reaction/create", { ref })).code, 400, "no emoji");
 
-    const replied = await call(app.url, "POST", "/api/replies", { ref, text: "Nice." });
+    const replied = await call(app.url, "POST", "/api/reply/create", { ref, text: "Nice." });
     assert.equal(replied.code, 200, replied.text);
-    const reacted = await call(app.url, "POST", "/api/reactions", { ref, emoji: "👍" });
+    const reacted = await call(app.url, "POST", "/api/reaction/create", { ref, emoji: "👍" });
     assert.equal(reacted.code, 200, reacted.text);
-    const [thread] = (reacted.json as unknown as FeedJson).threads;
+    const [thread] = feedIn(reacted).threads;
     assert.equal(thread!.item!.text, "From brian.");
     assert.deepEqual(
       thread!.replies.map((r) => [r.item!.name, r.item!.mine, r.item!.text]),
@@ -316,11 +324,11 @@ test("a reply and a reaction to a connection's post show under it, and the react
     assert.deepEqual(thread!.reactions, [
       { emoji: "👍", count: 1, mine: true, names: ["philLapsley"], people: [user.identity.publicKey] },
     ]);
-    const unpublished = (await call(app.url, "GET", "/api/publish")).json["changes"] as Change[];
+    const unpublished = (await call(app.url, "GET", "/api/repository/changes")).json["changes"] as Change[];
     const items = unpublished.filter((c) => !c.path.endsWith("profile.txt") && c.path !== ".gitignore");
     assert.deepEqual(items.map((c) => c.what).sort(), ["your reaction 👍", 'your reply "Nice."']);
 
-    const removed = await call(app.url, "POST", "/api/reactions/remove", { ref, emoji: "👍" });
+    const removed = await call(app.url, "POST", "/api/reaction/remove", { ref, emoji: "👍" });
     assert.equal(removed.code, 200, removed.text);
     const [after] = (removed.json as unknown as FeedJson).threads;
     assert.deepEqual(after!.reactions, []);
@@ -335,22 +343,21 @@ test("edit and remove change only your own content, and a removed post's reply s
   const user = await newUser("philLapsley");
   const app = await serve({ meDir: user.me, keyFile: user.keyFile, connectionsDir: tempDir("connections") });
   try {
-    const posted = (await call(app.url, "POST", "/api/posts", { title: "Hi", text: "Frist" }))
-      .json as unknown as FeedJson;
+    const posted = feedIn(await call(app.url, "POST", "/api/post/create", { title: "Hi", text: "Frist" }));
     const ref = posted.threads[0]!.item!.key;
     const someone = `${"a".repeat(64)}/${"b".repeat(32)}`;
-    assert.equal((await call(app.url, "POST", "/api/items/edit", { ref: someone, text: "x" })).code, 400, "not mine");
-    assert.equal((await call(app.url, "POST", "/api/items/edit", { ref, text: " " })).code, 400, "empty");
+    assert.equal((await call(app.url, "POST", "/api/item/edit", { ref: someone, text: "x" })).code, 400, "not mine");
+    assert.equal((await call(app.url, "POST", "/api/item/edit", { ref, text: " " })).code, 400, "empty");
 
-    const edited = await call(app.url, "POST", "/api/items/edit", { ref, title: "Hi", text: "First" });
+    const edited = await call(app.url, "POST", "/api/item/edit", { ref, title: "Hi", text: "First" });
     assert.equal(edited.code, 200, edited.text);
-    const [thread] = (edited.json as unknown as FeedJson).threads;
+    const [thread] = feedIn(edited).threads;
     assert.deepEqual([thread!.item!.text, thread!.item!.title, thread!.item!.edited], ["First", "Hi", true]);
 
     const replyTo = thread!.item!.key;
-    await call(app.url, "POST", "/api/replies", { ref: replyTo, text: "A reply." });
-    assert.equal((await call(app.url, "POST", "/api/items/remove", { ref: someone })).code, 400, "not mine");
-    const removed = await call(app.url, "POST", "/api/items/remove", { ref: replyTo });
+    await call(app.url, "POST", "/api/reply/create", { ref: replyTo, text: "A reply." });
+    assert.equal((await call(app.url, "POST", "/api/item/remove", { ref: someone })).code, 400, "not mine");
+    const removed = await call(app.url, "POST", "/api/item/remove", { ref: everyVersion(replyTo) });
     assert.equal(removed.code, 200, removed.text);
     const [left] = (removed.json as unknown as FeedJson).threads;
     assert.equal(left!.item, undefined);
@@ -359,7 +366,11 @@ test("edit and remove change only your own content, and a removed post's reply s
       left!.replies.map((r) => r.item!.text),
       ["A reply."],
     );
-    assert.equal((await call(app.url, "POST", "/api/items/remove", { ref: replyTo })).code, 400, "already gone");
+    assert.equal(
+      (await call(app.url, "POST", "/api/item/remove", { ref: everyVersion(replyTo) })).code,
+      400,
+      "already gone",
+    );
   } finally {
     app.close();
   }
@@ -377,16 +388,17 @@ test("disconnecting removes the connection and its posts from the feed", async (
     git(brian.work, "add", "-A");
     git(brian.work, "commit", "-qm", "post");
     git(brian.work, "push", "-q", "origin", "main");
-    await call(app.url, "POST", "/api/connections", { location: brian.url });
-    assert.equal(((await call(app.url, "GET", "/api/feed")).json as unknown as FeedJson).threads.length, 1);
+    await call(app.url, "POST", "/api/connection/create", { location: brian.url });
+    assert.equal(((await call(app.url, "GET", "/api/feed/show")).json as unknown as FeedJson).threads.length, 1);
 
-    assert.equal((await call(app.url, "POST", "/api/connections/remove", {})).code, 400, "no key");
-    assert.equal((await call(app.url, "POST", "/api/connections/remove", { key: "nobody" })).code, 400);
-    const done = await call(app.url, "POST", "/api/connections/remove", { key: brian.identity.publicKey });
+    assert.equal((await call(app.url, "POST", "/api/connection/remove", {})).code, 400, "no name");
+    assert.equal((await call(app.url, "POST", "/api/connection/remove", { name: "nobody" })).code, 400);
+    const done = await call(app.url, "POST", "/api/connection/remove", { name: brian.identity.publicKey });
     assert.equal(done.code, 200, done.text);
-    assert.deepEqual(done.json, { connections: [], strays: [] });
+    const removed = { name: "brianKantor", publicKey: brian.identity.publicKey, copyRemoved: true };
+    assert.deepEqual(done.json, { connections: [], strays: [], removed });
     assert.deepEqual(fs.readdirSync(connectionsDir), []);
-    assert.equal(((await call(app.url, "GET", "/api/feed")).json as unknown as FeedJson).threads.length, 0);
+    assert.equal(((await call(app.url, "GET", "/api/feed/show")).json as unknown as FeedJson).threads.length, 0);
   } finally {
     app.close();
   }
@@ -403,31 +415,34 @@ test("a post's image is served from your tree and a connection's, and nothing el
   const brian = await newUser("brianKantor");
   const connectionsDir = tempDir("connections");
   const app = await serve({ meDir: brian.me, keyFile: brian.keyFile, connectionsDir });
-  const nameIn = (feed: { json: Record<string, unknown> }, author: string) =>
-    (feed.json as unknown as { threads: { item: { author: string; files: string[]; text: string } }[] }).threads.find(
+  const nameIn = (feed: unknown, author: string) =>
+    (feed as { threads: { item: { author: string; files: string[]; text: string } }[] }).threads.find(
       (t) => t.item.author === author,
     )!.item;
-  const get = (author: string, name: string) => fetch(`${app.url}/api/files/${author}/${name}`);
+  const get = (author: string, name: string) => fetch(`${app.url}/api/file/get/${author}/${name}`);
   try {
-    assert.equal((await call(app.url, "POST", "/api/connections", { location: phil.url })).code, 200);
+    assert.equal((await call(app.url, "POST", "/api/connection/create", { location: phil.url })).code, 200);
     // A stranger's copy, in the connections directory but not in the profile.
     git(connectionsDir, "clone", "-q", stranger.url, "stranger");
 
     const svg = { data: Buffer.from(SVG).toString("base64"), alt: "" };
-    assert.equal((await call(app.url, "POST", "/api/posts", { text: "x", images: [svg] })).code, 400);
-    assert.equal((await call(app.url, "POST", "/api/posts", { text: "x", images: Array(5).fill(image) })).code, 400);
-    assert.equal((await call(app.url, "POST", "/api/posts", { text: "x", images: "no" })).code, 400);
-    assert.equal((await call(app.url, "POST", "/api/posts", { text: "", images: [] })).code, 400);
+    assert.equal((await call(app.url, "POST", "/api/post/create", { text: "x", images: [svg] })).code, 400);
     assert.equal(
-      (await call(app.url, "POST", "/api/replies", { ref: "x", text: "x".repeat(70_000) })).code,
+      (await call(app.url, "POST", "/api/post/create", { text: "x", images: Array(5).fill(image) })).code,
+      400,
+    );
+    assert.equal((await call(app.url, "POST", "/api/post/create", { text: "x", images: "no" })).code, 400);
+    assert.equal((await call(app.url, "POST", "/api/post/create", { text: "", images: [] })).code, 400);
+    assert.equal(
+      (await call(app.url, "POST", "/api/reply/create", { ref: "x", text: "x".repeat(70_000) })).code,
       400,
       "only posts may be large",
     );
 
-    const feed = await call(app.url, "POST", "/api/posts", { text: "", images: [image] });
+    const feed = await call(app.url, "POST", "/api/post/create", { text: "", images: [image] });
     assert.equal(feed.code, 200, feed.text);
-    const mine = nameIn(feed, brian.identity.publicKey);
-    const theirs = nameIn(feed, phil.identity.publicKey).files[0]!;
+    const mine = nameIn(feedIn(feed), brian.identity.publicKey);
+    const theirs = nameIn(feedIn(feed), phil.identity.publicKey).files[0]!;
     assert.equal(mine.text, `![a cat](files/${mine.files[0]})\n`);
 
     const res = await get(brian.identity.publicKey, mine.files[0]!);
@@ -451,8 +466,12 @@ test("a post's image is served from your tree and a connection's, and nothing el
     bytes[60]! ^= 1;
     fs.writeFileSync(file, bytes);
     assert.equal((await get(phil.identity.publicKey, theirs)).status, 404);
-    assert.deepEqual(nameIn(await call(app.url, "GET", "/api/feed"), phil.identity.publicKey).files, [theirs]);
-    const listed = (await call(app.url, "GET", "/api/connections")).json as { connections?: { warnings: string[] }[] };
+    assert.deepEqual(nameIn((await call(app.url, "GET", "/api/feed/show")).json, phil.identity.publicKey).files, [
+      theirs,
+    ]);
+    const listed = (await call(app.url, "GET", "/api/connection/list")).json as {
+      connections?: { warnings: string[] }[];
+    };
     assert.match(listed.connections![0]!.warnings.join(), /1 file in their tree fails/);
   } finally {
     app.close();
@@ -464,7 +483,7 @@ test("a post takes four images of the largest size", async () => {
   const app = await serve({ meDir: user.me, keyFile: user.keyFile, connectionsDir: tempDir("connections") });
   try {
     const images = Array(4).fill({ data: Buffer.alloc(5_000_000).toString("base64"), alt: "" });
-    const sent = await call(app.url, "POST", "/api/posts", { text: "x", images });
+    const sent = await call(app.url, "POST", "/api/post/create", { text: "x", images });
     assert.match(sent.json["error"] as string, /image 1: that is not/, "read in full, then refused for what it holds");
   } finally {
     app.close();
@@ -475,7 +494,7 @@ test("a bad request body is a 400, not a crash", async () => {
   const meDir = emptyRepo();
   const app = await serve({ meDir, keyFile: path.join(meDir, "identity.key"), connectionsDir: tempDir("connections") });
   try {
-    const res = await fetch(app.url + "/api/profile", { method: "POST", body: "not json" });
+    const res = await fetch(app.url + "/api/identity/set", { method: "POST", body: "not json" });
     assert.equal(res.status, 400);
     assert.equal((await call(app.url, "GET", "/api/nothing")).code, 404);
   } finally {
@@ -519,11 +538,11 @@ before(async () => {
 after(() => child?.kill());
 
 test("npm start serves the API and the front end on one port", async () => {
-  const status = await fetch(`${base}/api/status`);
+  const status = await fetch(`${base}/api/identity/show`);
   assert.equal(((await status.json()) as { stage: string }).stage, "no-key");
   const page = await fetch(`${base}/`);
   assert.match(await page.text(), /<div id="root">/);
-  const foreign = await fetch(`${base}/api/status`, { headers: { origin: "https://evil.example" } });
+  const foreign = await fetch(`${base}/api/identity/show`, { headers: { origin: "https://evil.example" } });
   assert.equal(foreign.status, 403);
 });
 

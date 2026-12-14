@@ -40,10 +40,12 @@ the local app's API are two ways to call them, and a script is a third.
    `src/connections.ts` and `src/tree.ts`. A verb takes its paths as an
    argument, as those files do.
 3. A verb's input and result are plain data that can be written as JSON.
-   Their shapes are in `src/views.ts`. The one exception is `file get`,
-   which gives the bytes of an image.
+   Their shapes are in `src/views.ts`. Bytes in an input are base64. The one
+   exception is `file get`, which gives the bytes of an image.
 4. A verb that changes something gives the new state in its result, so a
-   caller never needs a second call to catch up.
+   caller never needs a second call to catch up. It adds what the command has
+   to say about the change and the state does not show, such as the `key` of
+   a new item or what was `removed`.
 
 ## The two ways in
 
@@ -59,23 +61,59 @@ the local app's API are two ways to call them, and a script is a third.
    that a script or the app cannot do.
 4. The command is `nntp2 <thing> <action>`. The action is a word, never an
    option: each action takes its own arguments, and options are for what
-   changes how an action runs, such as `--alias`.
+   changes how an action runs, such as `--alias`. A thing with no action
+   lists its actions and exits with `2`, so a script that left the action out
+   does not look as if it worked.
 5. Every command takes `--json` and then prints the verb's result as JSON,
    the same shape the route sends. Without it, the command prints text for
    a person. A script must never have to read that text.
 6. The route is `/api/<thing>/<action>`, with `GET` for a verb that only
-   reads and `POST` for one that changes something.
+   reads and `POST` for one that changes something. `file get` has its input
+   in the path, `/api/file/get/<public key>/<name>`, so that an `img` can name
+   it.
 7. `repository publish` must have `confirm: true` in its input, and refuses
    without. The route takes it from the body. The command sets it after
    `--yes` or after the user answers at the terminal. Publishing is
    permanent, so no way of calling the verb may publish by default.
 
-## Not built yet
+## Adding a verb
 
-There is no `src/verbs/`. `src/cli.ts` and `app/api.ts` each check their
-own input and call `src/store.ts` themselves. Commands are one word, such
-as `nntp2 connect`, and routes have other names again. Three verbs have no
-command, one has no route, and no command takes `--json`. The work is
-[plans/ready/verbs.md](../../../plans/ready/verbs.md). Until it is built,
-[commands](../commands/SKILL.md) and [app](../app/SKILL.md) say how the two
-sides work.
+1. Write it with `defineVerb` in `src/verbs/<thing>.ts` and add it to the
+   list in `src/verbs/index.ts`. The route then exists.
+2. Say whether it `changes` something. That chooses the method of the route,
+   and a verb that changes something first repairs files that git changed. A
+   verb that only reads must write nothing, because a `GET` runs it.
+3. Give it a command in `src/cli.ts` with `command`: its arguments, its
+   options, and how to print its result.
+4. Add it to the commands in the [README](../../../README.md) and to
+   `site/verbs.ts`.
+5. Test what it gives and what it refuses in `test/verbs.test.ts`. The tests
+   there also fail for a verb with no command, and for one that is not in the
+   test that compares `--json` with the route.
+
+## Refusing
+
+1. Throw `Refused` for anything the user can fix, with a message that says
+   what to do. A route answers it with 400. Any other error is a fault, and
+   is a 500. `NotFound` is a `Refused` that a route answers with 404.
+2. Check what can be checked from the input alone in `input`, and what needs
+   the disk in `run`. A command exits with `2` for the first, because its
+   arguments are wrong, and with `1` for the second.
+3. Start `run` with `readyUser`, or with `identityOf` when the verb works
+   without a profile. They refuse with the command for the next step of
+   setting up, which is in `SETUP`.
+4. Wrap a call in `refusing` to turn an error of the code in `src/` into a
+   `Refused`. Name the kinds of error, unless every one that the call throws
+   tells the user what to do.
+
+## Printing
+
+1. Print text in `src/cli.ts` only through `say`, which takes out the
+   characters that control a terminal. Other people wrote much of what is
+   printed, and an escape sequence could hide or forge what it shows.
+2. `feed show` puts a bar before each line of an item's text. Keep anything
+   a stranger wrote apart from the line that says who wrote it.
+3. With `--json`, print nothing on standard output but the result, and ask
+   nothing. An error is `{ "error": "<message>" }` on standard error, with
+   the same exit code. A result that the command counts as a failure, such as
+   problems found by `repository verify`, is still printed.

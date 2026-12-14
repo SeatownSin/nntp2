@@ -1,9 +1,10 @@
 /** The profile page: who you are, and before that the steps that set you up. */
 import { useState } from "react";
 import { formatConnectionLine } from "../../src/connectionline.ts";
+import { HANDLE } from "../../src/profile.ts";
 import type { Status } from "../types.ts";
 import { ErrorText, when } from "./common.tsx";
-import { useInit, useKeygen, useSetProfile, useStatus } from "./queries.ts";
+import { useCreateRepository, useInit, useKeygen, useSetProfile, useStatus } from "./queries.ts";
 import { useAskBeforePublishing } from "./useAskBeforePublishing.ts";
 import { PAGES } from "./usePage.ts";
 
@@ -118,13 +119,13 @@ export function Setup({ status }: { status: Status }) {
     <section className="card">
       <Steps at={2} />
       <h2>Make your profile</h2>
-      <ProfileForm />
+      <ProfileForm handle={handleIn(status.location)} />
     </section>
   );
 }
 
 function Steps({ at }: { at: number }) {
-  const names = ["Content repository", "Key", "Profile"];
+  const names = ["Handle and repository", "Key", "Profile"];
   return (
     <ol className="steps">
       {names.map((n, i) => (
@@ -136,20 +137,60 @@ function Steps({ at }: { at: number }) {
   );
 }
 
+/** Asks for a handle, and makes a repository named after it. */
 function NoRepo({ status }: { status: Status }) {
+  const [handle, setHandle] = useState("");
+  const create = useCreateRepository();
+  return (
+    <>
+      <section className="card">
+        <Steps at={0} />
+        <h2>Choose a handle</h2>
+        <p>Your handle is the name people see on your posts.</p>
+        <form
+          onSubmit={(e) => {
+            e.preventDefault();
+            create.mutate(repositoryName(handle.trim()));
+          }}
+        >
+          <HandleField value={handle} onChange={setHandle} />
+          <p>
+            Your posts are kept in a public repository of your own on GitHub, which is where people read them from. This
+            makes it for you, in the account this computer is signed in to:{" "}
+            <code>{repositoryName(handle.trim() || "<handle>")}</code>. If you have one by that name already, it is
+            used.
+          </p>
+          <p className="muted small">
+            The two names do not have to match, and neither has to match your GitHub account. You can change your handle
+            at any time, and the repository keeps the name it has.
+          </p>
+          <ErrorText error={create.error} />
+          <div className="row">
+            <button type="submit" disabled={create.isPending}>
+              {create.isPending ? "Making it…" : "Make my repository"}
+            </button>
+          </div>
+        </form>
+      </section>
+      <OwnRepository status={status} />
+    </>
+  );
+}
+
+/** For a repository that the user made, on GitHub or anywhere else. */
+function OwnRepository({ status }: { status: Status }) {
   const [location, setLocation] = useState("");
   const init = useInit();
   return (
-    <section className="card">
-      <Steps at={0} />
-      <h2>Clone your content repository</h2>
+    <details className="card">
+      <summary>Use a repository you made yourself</summary>
       <p>
-        Your content lives in a git repository of your own, separate from this code. Create an empty public repository
-        on GitHub named <code>&lt;handle&gt;-nntp2</code>, then paste its git URL here:
+        It can have any name and be on any git host. It has to be public, and empty or already holding your nntp2
+        content.
       </p>
       <p className="muted small">
-        Publishing needs git on this computer to be signed in to GitHub: with SSH, with <code>gh auth login</code>, or
-        with a token in <code>.env</code>. <code>.env.example</code> says how to make one.
+        Publishing needs git on this computer to be signed in there. For GitHub that is SSH, <code>gh auth login</code>,
+        or a token in <code>.env</code>. <code>.env.example</code> says how to make one.
       </p>
       <form
         onSubmit={(e) => {
@@ -162,7 +203,7 @@ function NoRepo({ status }: { status: Status }) {
           <input
             value={location}
             onChange={(e) => setLocation(e.target.value)}
-            placeholder="git@github.com:<you>/<handle>-nntp2.git"
+            placeholder="git@github.com:<account>/<repository>.git"
             required
           />
         </label>
@@ -174,9 +215,31 @@ function NoRepo({ status }: { status: Status }) {
         </div>
       </form>
       <h3>Or clone it yourself</h3>
-      <pre>{`cd ${parent(status.meDir)}\ngit clone git@github.com:<you>/<handle>-nntp2.git ${base(status.meDir)}`}</pre>
+      <pre>{`cd ${parent(status.meDir)}\ngit clone <git URL> ${base(status.meDir)}`}</pre>
       <CheckAgain />
-    </section>
+    </details>
+  );
+}
+
+const HANDLE_RULE =
+  "Use 1 to 64 letters, digits, dots, underscores or hyphens, with no spaces, starting with a letter or a digit.";
+
+function HandleField({ value, onChange }: { value: string; onChange: (value: string) => void }) {
+  return (
+    <label>
+      Handle
+      <input
+        value={value}
+        onChange={(e) => {
+          const ok = e.target.value === "" || HANDLE.test(e.target.value.trim());
+          // The browser shows this, and sends nothing, until it is put right.
+          e.target.setCustomValidity(ok ? "" : HANDLE_RULE);
+          onChange(e.target.value);
+        }}
+        placeholder="facetcounter-test"
+        required
+      />
+    </label>
   );
 }
 
@@ -230,14 +293,14 @@ function ProfileForm(props: { handle?: string | undefined; bio?: string; onClose
     <form
       onSubmit={(e) => {
         e.preventDefault();
-        save.mutate({ handle, bio }, { onSuccess: () => onClose?.() });
+        save.mutate({ handle: handle.trim(), bio }, { onSuccess: () => onClose?.() });
       }}
     >
-      <label>
-        Handle
-        <input value={handle} onChange={(e) => setHandle(e.target.value)} placeholder="facetcounter-test" required />
-      </label>
-      <p className="muted small">What you call yourself. It proves nothing: anyone can pick any handle.</p>
+      <HandleField value={handle} onChange={setHandle} />
+      <p className="muted small">
+        The name people see on your posts. It proves nothing: anyone can pick any handle. Your repository does not have
+        to be named after it, and keeps its name when you change it.
+      </p>
       <label>
         About you
         <textarea value={bio} onChange={(e) => setBio(e.target.value)} rows={3} />
@@ -256,6 +319,18 @@ function ProfileForm(props: { handle?: string | undefined; bio?: string; onClose
       </div>
     </form>
   );
+}
+
+/** What a repository for someone with this handle is called, by convention. */
+const REPOSITORY = "-nntp2";
+export const repositoryName = (handle: string) => `${handle}${REPOSITORY}`;
+
+/** The handle that the repository at `location` is named after, if its name says one. */
+export function handleIn(location: string | undefined): string | undefined {
+  const name = /([^/:]+?)(?:\.git)?\/*$/.exec(location ?? "")?.[1];
+  if (name === undefined || !name.endsWith(REPOSITORY)) return undefined;
+  const handle = name.slice(0, -REPOSITORY.length);
+  return HANDLE.test(handle) ? handle : undefined;
 }
 
 /** The directory a path is in. */

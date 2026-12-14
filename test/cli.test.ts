@@ -54,54 +54,55 @@ function newMe(): string {
   return path.join(fs.mkdtempSync(path.join(os.tmpdir(), "nntp2-ws-")), "me");
 }
 
-test("init clones the content repository and makes git ignore the key file", () => {
+test("repository init clones the content repository and makes git ignore the key file", () => {
   const url = bare();
   const me = newMe();
-  const run = nntp2(me, "init", url);
+  const run = nntp2(me, "repository", "init", url);
   assert.equal(run.status, 0, run.err);
   assert.equal(git(me, "remote", "get-url", "origin").stdout.trim(), url);
   assert.equal(git(me, "check-ignore", "-q", "identity.key").status, 0);
-  assert.match(run.out, /nntp2 keygen/);
+  assert.match(run.out, /nntp2 identity create/);
 });
 
-test("init again with the same URL succeeds and changes nothing", () => {
+test("repository init again refuses, even with the same URL, and changes nothing", () => {
   const url = bare();
   const me = newMe();
-  assert.equal(nntp2(me, "init", url).status, 0);
+  assert.equal(nntp2(me, "repository", "init", url).status, 0);
   const before = fs.readFileSync(path.join(me, ".gitignore"), "utf8");
-  const again = nntp2(me, "init", url);
-  assert.equal(again.status, 0, again.err);
+  const again = nntp2(me, "repository", "init", url);
+  assert.equal(again.status, 1);
+  assert.match(again.err, /already a git repository/);
   assert.equal(fs.readFileSync(path.join(me, ".gitignore"), "utf8"), before);
   assert.deepEqual(fs.readdirSync(me).sort(), [".git", ".gitignore"]);
 });
 
-test("init refuses a repository cloned from a different URL", () => {
+test("repository init refuses a repository cloned from a different URL", () => {
   const me = newMe();
-  assert.equal(nntp2(me, "init", bare()).status, 0);
+  assert.equal(nntp2(me, "repository", "init", bare()).status, 0);
   const origin = git(me, "remote", "get-url", "origin").stdout;
   const before = fs.readFileSync(path.join(me, ".gitignore"), "utf8");
-  const run = nntp2(me, "init", bare());
+  const run = nntp2(me, "repository", "init", bare());
   assert.equal(run.status, 1);
   assert.match(run.err, /already a git repository/);
   assert.equal(git(me, "remote", "get-url", "origin").stdout, origin);
   assert.equal(fs.readFileSync(path.join(me, ".gitignore"), "utf8"), before);
 });
 
-test("init refuses a directory that holds files and is not a repository", () => {
+test("repository init refuses a directory that holds files and is not a repository", () => {
   const me = newMe();
   fs.mkdirSync(me);
   fs.writeFileSync(path.join(me, "notes.txt"), "mine\n");
-  const run = nntp2(me, "init", bare());
+  const run = nntp2(me, "repository", "init", bare());
   assert.equal(run.status, 1);
   assert.match(run.err, /not empty/);
   assert.deepEqual(fs.readdirSync(me), ["notes.txt"]);
   assert.equal(fs.readFileSync(path.join(me, "notes.txt"), "utf8"), "mine\n");
 });
 
-test("init clones into an empty directory that is already there", () => {
+test("repository init clones into an empty directory that is already there", () => {
   const me = newMe();
   fs.mkdirSync(me);
-  assert.equal(nntp2(me, "init", bare()).status, 0);
+  assert.equal(nntp2(me, "repository", "init", bare()).status, 0);
   assert.equal(git(me, "check-ignore", "-q", "identity.key").status, 0);
 });
 
@@ -120,59 +121,59 @@ function bareWith(files: Record<string, string>): string {
   return url;
 }
 
-test("init refuses a repository that is not a content repository, and leaves nothing behind", () => {
+test("repository init refuses a repository that is not a content repository, and leaves nothing behind", () => {
   const me = newMe();
-  const run = nntp2(me, "init", bareWith({ "README.md": "# code\n", "src/cli.ts": "" }));
+  const run = nntp2(me, "repository", "init", bareWith({ "README.md": "# code\n", "src/cli.ts": "" }));
   assert.equal(run.status, 1);
   assert.match(run.err, /not a content repository: it holds README\.md, src/);
   assert.ok(!fs.existsSync(me));
 });
 
-test("init refuses a repository with two users' trees", () => {
+test("repository init refuses a repository with two users' trees", () => {
   const me = newMe();
   fs.mkdirSync(me);
-  const run = nntp2(me, "init", bareWith({ [`${"a".repeat(64)}/x`]: "", [`${"b".repeat(64)}/x`]: "" }));
+  const run = nntp2(me, "repository", "init", bareWith({ [`${"a".repeat(64)}/x`]: "", [`${"b".repeat(64)}/x`]: "" }));
   assert.equal(run.status, 1);
   assert.match(run.err, /2 users' trees/);
   assert.deepEqual(fs.readdirSync(me), [], "an empty directory that was there stays, empty");
 });
 
-test("init accepts a content repository that already has a profile", async () => {
+test("repository init accepts a content repository that already has a profile", async () => {
   const user = await helpers.publishedUser("returning");
   const me = newMe();
-  const run = nntp2(me, "init", user.url);
+  const run = nntp2(me, "repository", "init", user.url);
   assert.equal(run.status, 0, run.err);
   assert.ok(fs.existsSync(path.join(me, user.identity.publicKey, "profile.txt")));
   assert.equal(git(me, "check-ignore", "-q", "identity.key").status, 0);
 });
 
-test("init again on a clone that is not a content repository fails and leaves it alone", () => {
+test("repository init leaves a clone made by hand alone", () => {
   const url = bareWith({ "README.md": "# code\n" });
   const me = newMe();
   assert.equal(spawnSync("git", ["clone", "-q", url, me]).status, 0);
-  const run = nntp2(me, "init", url);
+  const run = nntp2(me, "repository", "init", url);
   assert.equal(run.status, 1);
-  assert.match(run.err, /not a content repository/);
+  assert.match(run.err, /already a git repository/);
   assert.deepEqual(fs.readdirSync(me).sort(), [".git", "README.md"]);
 });
 
-test("init with a URL that cannot be cloned leaves nothing behind", () => {
+test("repository init with a URL that cannot be cloned leaves nothing behind", () => {
   const me = newMe();
-  const run = nntp2(me, "init", path.join(os.tmpdir(), "nntp2-no-such-repository"));
+  const run = nntp2(me, "repository", "init", path.join(os.tmpdir(), "nntp2-no-such-repository"));
   assert.equal(run.status, 1);
   assert.ok(!fs.existsSync(me));
 });
 
-test("init needs exactly one URL", () => {
+test("repository init needs exactly one URL", () => {
   const me = newMe();
-  assert.equal(nntp2(me, "init").status, 2);
-  assert.equal(nntp2(me, "init", bare(), bare()).status, 2);
+  assert.equal(nntp2(me, "repository", "init").status, 2);
+  assert.equal(nntp2(me, "repository", "init", bare(), bare()).status, 2);
   assert.ok(!fs.existsSync(me));
 });
 
-test("keygen ignores the key file in git, then writes it for its owner only", () => {
+test("identity create ignores the key file in git, then writes it for its owner only", () => {
   const me = repo();
-  const run = nntp2(me, "keygen");
+  const run = nntp2(me, "identity", "create");
   assert.equal(run.status, 0, run.err);
   assert.match(fs.readFileSync(path.join(me, ".gitignore"), "utf8"), /^\/identity\.key$/m);
   assert.equal(fs.statSync(path.join(me, "identity.key")).mode & 0o777, 0o600);
@@ -181,24 +182,24 @@ test("keygen ignores the key file in git, then writes it for its owner only", ()
   assert.ok(!run.out.includes(secret.trim()), "the secret must not be printed");
 });
 
-test("keygen keeps an existing .gitignore that already covers the key", () => {
+test("identity create keeps an existing .gitignore that already covers the key", () => {
   const me = repo();
   fs.writeFileSync(path.join(me, ".gitignore"), "identity.key");
-  assert.equal(nntp2(me, "keygen").status, 0);
+  assert.equal(nntp2(me, "identity", "create").status, 0);
   assert.equal(fs.readFileSync(path.join(me, ".gitignore"), "utf8"), "identity.key");
 });
 
-test("keygen never overwrites a key file", () => {
+test("identity create never overwrites a key file", () => {
   const me = repo();
-  assert.equal(nntp2(me, "keygen").status, 0);
+  assert.equal(nntp2(me, "identity", "create").status, 0);
   const before = fs.readFileSync(path.join(me, "identity.key"), "utf8");
-  const again = nntp2(me, "keygen");
+  const again = nntp2(me, "identity", "create");
   assert.equal(again.status, 1);
   assert.match(again.err, /already exists/);
   assert.equal(fs.readFileSync(path.join(me, "identity.key"), "utf8"), before);
 });
 
-test("keygen refuses while git still tracks a key file", () => {
+test("identity create refuses while git still tracks a key file", () => {
   const me = repo();
   // A key file that was committed once, then deleted from the working tree.
   fs.writeFileSync(path.join(me, "identity.key"), "old\n");
@@ -206,39 +207,39 @@ test("keygen refuses while git still tracks a key file", () => {
   assert.equal(git(me, "-c", "user.name=t", "-c", "user.email=t@t", "commit", "-qm", "oops").status, 0);
   fs.rmSync(path.join(me, "identity.key"));
 
-  const run = nntp2(me, "keygen");
+  const run = nntp2(me, "identity", "create");
   assert.equal(run.status, 1);
   assert.match(run.err, /git tracks/);
   assert.ok(!fs.existsSync(path.join(me, "identity.key")));
 });
 
-test("keygen refuses outside a git repository", () => {
+test("identity create refuses outside a git repository", () => {
   const me = fs.mkdtempSync(path.join(os.tmpdir(), "nntp2-me-"));
-  const run = nntp2(me, "keygen");
+  const run = nntp2(me, "identity", "create");
   assert.equal(run.status, 1);
   assert.match(run.err, /not a git repository/);
   assert.ok(!fs.existsSync(path.join(me, "identity.key")));
 });
 
-test("profile writes a signed profile and shows it", async () => {
+test("identity set writes a signed profile and shows it", async () => {
   const me = repo();
-  assert.equal(nntp2(me, "keygen").status, 0);
+  assert.equal(nntp2(me, "identity", "create").status, 0);
   const id = await loadIdentity(fs.readFileSync(path.join(me, "identity.key"), "utf8").trim());
 
-  assert.match(nntp2(me, "profile").out, /No profile yet/);
-  const run = nntp2(me, "profile", "--handle", "brianKantor", "--bio", "Hello.");
+  assert.match(nntp2(me, "identity", "show").out, /Next, run "nntp2 identity set --handle <h>"/);
+  const run = nntp2(me, "identity", "set", "--handle", "brianKantor", "--bio", "Hello.");
   assert.equal(run.status, 0, run.err);
 
   const file = path.join(me, id.publicKey, "profile.txt");
   const profile = await readProfile(new Uint8Array(fs.readFileSync(file)), id.publicKey);
   assert.equal(profile.handle, "brianKantor");
   assert.equal(profile.bio, "Hello.");
-  assert.match(nntp2(me, "profile").out, /handle: +brianKantor/);
+  assert.match(nntp2(me, "identity", "show").out, /handle: +brianKantor/);
 });
 
-test("profile keeps connections, the bio and unknown headers when changing the handle", async () => {
+test("identity set keeps connections, the bio and unknown headers when changing the handle", async () => {
   const me = repo();
-  assert.equal(nntp2(me, "keygen").status, 0);
+  assert.equal(nntp2(me, "identity", "create").status, 0);
   const id = await loadIdentity(fs.readFileSync(path.join(me, "identity.key"), "utf8").trim());
   const connection = {
     publicKey: "a".repeat(64),
@@ -259,7 +260,7 @@ test("profile keeps connections, the bio and unknown headers when changing the h
     }),
   );
 
-  assert.equal(nntp2(me, "profile", "--handle", "new").status, 0);
+  assert.equal(nntp2(me, "identity", "set", "--handle", "new").status, 0);
   const profile = await readProfile(new Uint8Array(fs.readFileSync(file)), id.publicKey);
   assert.equal(profile.handle, "new");
   assert.deepEqual(profile.connections, [connection]);
@@ -267,18 +268,22 @@ test("profile keeps connections, the bio and unknown headers when changing the h
   assert.deepEqual(profile.others, [{ key: "from-the-future", value: "x" }]);
 });
 
-test("profile rejects a bad handle and writes nothing", () => {
+test("identity set rejects a bad handle and writes nothing", () => {
   const me = repo();
-  assert.equal(nntp2(me, "keygen").status, 0);
-  const run = nntp2(me, "profile", "--handle", ".hidden");
+  assert.equal(nntp2(me, "identity", "create").status, 0);
+  const run = nntp2(me, "identity", "set", "--handle", ".hidden");
   assert.equal(run.status, 1);
   assert.equal(fs.readdirSync(me).filter((f) => /^[0-9a-f]{64}$/.test(f)).length, 0);
 });
 
-test("profile needs a key file", () => {
-  const run = nntp2(repo(), "profile");
-  assert.equal(run.status, 1);
-  assert.match(run.err, /keygen/);
+test("before there is a key, identity show says how to make one, and identity set refuses", () => {
+  const me = repo();
+  const shown = nntp2(me, "identity", "show");
+  assert.equal(shown.status, 0, shown.err);
+  assert.match(shown.out, /Next, run "nntp2 identity create"/);
+  const set = nntp2(me, "identity", "set", "--handle", "brianKantor");
+  assert.equal(set.status, 1);
+  assert.match(set.err, /nntp2 identity create/);
 });
 
 /** The number of commits in `me`, or 0 before the first. */
@@ -287,10 +292,10 @@ function commits(me: string): number {
   return run.status === 0 ? Number(run.stdout.trim()) : 0;
 }
 
-test("publish --yes commits the profile and .gitignore as the handle, and pushes them", async () => {
+test("repository publish --yes commits the profile and .gitignore as the handle, and pushes them", async () => {
   const user = await helpers.newUser("brianKantor");
   const pk = user.identity.publicKey;
-  const run = nntp2(user.me, "publish", "--yes");
+  const run = nntp2(user.me, "repository", "publish", "--yes");
   assert.equal(run.status, 0, run.err);
   assert.match(run.out, /Publishing is permanent/);
   assert.match(run.out, /Pushed/);
@@ -302,37 +307,37 @@ test("publish --yes commits the profile and .gitignore as the handle, and pushes
   assert.match(git(user.me, "log", "-1", "--format=%s").stdout, /^Publish \d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ$/m);
 });
 
-test("publish again says there is nothing to publish", async () => {
+test("repository publish again says there is nothing to publish", async () => {
   const user = await helpers.newUser("brianKantor");
-  assert.equal(nntp2(user.me, "publish", "--yes").status, 0);
-  const again = nntp2(user.me, "publish", "--yes");
+  assert.equal(nntp2(user.me, "repository", "publish", "--yes").status, 0);
+  const again = nntp2(user.me, "repository", "publish", "--yes");
   assert.equal(again.status, 0, again.err);
   assert.match(again.out, /Nothing to publish/);
   assert.equal(commits(user.me), 1);
 });
 
-test("publish leaves files outside the user's tree alone", async () => {
+test("repository publish leaves files outside the user's tree alone", async () => {
   const user = await helpers.newUser("brianKantor");
   fs.writeFileSync(path.join(user.me, "notes.txt"), "mine\n");
-  assert.equal(nntp2(user.me, "publish", "--yes").status, 0);
+  assert.equal(nntp2(user.me, "repository", "publish", "--yes").status, 0);
   assert.ok(!helpers.remoteFiles(user.url, user.me).includes("notes.txt"));
   assert.match(git(user.me, "status", "--porcelain").stdout, /\?\? notes\.txt/);
 });
 
-test("publish refuses a tree with a tampered file, names it, and commits nothing", async () => {
+test("repository publish refuses a tree with a tampered file, names it, and commits nothing", async () => {
   const user = await helpers.newUser("brianKantor");
   const file = path.join(user.me, user.identity.publicKey, "profile.txt");
   fs.writeFileSync(file, fs.readFileSync(file, "utf8").replace("brianKantor", "brianKantoR"));
-  const run = nntp2(user.me, "publish", "--yes");
+  const run = nntp2(user.me, "repository", "publish", "--yes");
   assert.equal(run.status, 1);
   assert.match(run.err, new RegExp(`${user.identity.publicKey}/profile\\.txt`));
   assert.equal(commits(user.me), 0);
 });
 
-test("publish refuses while git tracks the key file", async () => {
+test("repository publish refuses while git tracks the key file", async () => {
   const user = await helpers.newUser("brianKantor");
   git(user.me, "add", "-f", "identity.key");
-  const run = nntp2(user.me, "publish", "--yes");
+  const run = nntp2(user.me, "repository", "publish", "--yes");
   assert.equal(run.status, 1);
   assert.match(run.err, /git tracks/);
   assert.equal(commits(user.me), 0);
@@ -341,59 +346,59 @@ test("publish refuses while git tracks the key file", async () => {
 test("a failed push keeps the commit, and the next publish pushes it", async () => {
   const user = await helpers.newUser("brianKantor");
   git(user.me, "remote", "set-url", "origin", path.join(os.tmpdir(), "nntp2-no-such-repository"));
-  const run = nntp2(user.me, "publish", "--yes");
+  const run = nntp2(user.me, "repository", "publish", "--yes");
   assert.equal(run.status, 1);
   assert.match(run.err, /push failed/);
   assert.equal(commits(user.me), 1);
   assert.deepEqual(helpers.remoteFiles(user.url, user.me), []);
 
   git(user.me, "remote", "set-url", "origin", user.url);
-  const again = nntp2(user.me, "publish", "--yes");
+  const again = nntp2(user.me, "repository", "publish", "--yes");
   assert.equal(again.status, 0, again.err);
   assert.match(again.out, /1 commit not pushed/);
   assert.equal(commits(user.me), 1);
   assert.equal(helpers.remoteFiles(user.url, user.me).length, 2);
 });
 
-test("publish without --yes and with no terminal asks nothing and publishes nothing", async () => {
+test("repository publish without --yes and with no terminal asks nothing and publishes nothing", async () => {
   const user = await helpers.newUser("brianKantor");
-  const run = nntp2(user.me, "publish");
+  const run = nntp2(user.me, "repository", "publish");
   assert.equal(run.status, 2);
   assert.match(run.err, /--yes/);
   assert.equal(commits(user.me), 0);
 });
 
-test("connect prints the public key, makes the copy, and says nothing is published", async () => {
+test("connection create prints the public key, makes the copy, and says nothing is published", async () => {
   const user = await helpers.newUser("brianKantor");
   const phil = await helpers.publishedUser("philLapsley");
   const connections = helpers.tempDir("connections");
-  const run = nntp2With(user.me, connections, "connect", phil.url, "--alias", "phil");
+  const run = nntp2With(user.me, connections, "connection", "create", phil.url, "--alias", "phil");
   assert.equal(run.status, 0, run.err);
   assert.ok(run.out.includes(phil.identity.publicKey));
   assert.match(run.out, /Check that this is the public key they gave you/);
-  assert.match(run.out, /nntp2 publish/);
+  assert.match(run.out, /nntp2 repository publish/);
   assert.deepEqual(fs.readdirSync(connections), ["phil"]);
-  assert.match(nntp2(user.me, "profile").out, /connection: pull phil /);
+  assert.match(nntp2With(user.me, connections, "connection", "list").out, /^phil: fetched /m);
 });
 
-test("connect with no profile exits 1 and names the command to run", async () => {
+test("connection create with no profile exits 1 and names the command to run", async () => {
   const me = repo();
-  assert.equal(nntp2(me, "keygen").status, 0);
+  assert.equal(nntp2(me, "identity", "create").status, 0);
   const phil = await helpers.publishedUser("philLapsley");
   const connections = helpers.tempDir("connections");
-  const run = nntp2With(me, connections, "connect", phil.url);
+  const run = nntp2With(me, connections, "connection", "create", phil.url);
   assert.equal(run.status, 1);
-  assert.match(run.err, /nntp2 profile --handle/);
+  assert.match(run.err, /nntp2 identity set --handle/);
   assert.deepEqual(fs.readdirSync(connections), []);
 });
 
-test("connect needs exactly one location", async () => {
+test("connection create needs exactly one location", async () => {
   const user = await helpers.newUser("brianKantor");
-  assert.equal(nntp2(user.me, "connect").status, 2);
-  assert.equal(nntp2(user.me, "connect", "a", "b").status, 2);
+  assert.equal(nntp2(user.me, "connection", "create").status, 2);
+  assert.equal(nntp2(user.me, "connection", "create", "a", "b").status, 2);
 });
 
-/** Reads and verifies the item a `post` printed the key of. */
+/** Reads and verifies the item a `post create` printed the key of. */
 async function posted(me: string, out: string) {
   const key = out.split("\n")[0]!;
   const [author, id, version] = key.split("/");
@@ -401,40 +406,40 @@ async function posted(me: string, out: string) {
   return readItem(raw, { author: author!, id: id!, version: Number(version) });
 }
 
-test("post prints the key of a signed item with the title and body given", async () => {
+test("post create prints the key of a signed item with the title and body given", async () => {
   const user = await helpers.newUser("brianKantor");
-  const run = nntp2(user.me, "post", "--title", "Hello", "-m", "First post");
+  const run = nntp2(user.me, "post", "create", "--title", "Hello", "-m", "First post");
   assert.equal(run.status, 0, run.err);
   assert.match(run.out, new RegExp(`^${user.identity.publicKey}/[0-9a-f]{32}/1\n`));
-  assert.match(run.out, /nntp2 publish/);
+  assert.match(run.out, /nntp2 repository publish/);
   const item = await posted(user.me, run.out);
   assert.equal(item.title, "Hello");
   assert.equal(item.type, "text/markdown");
   assert.equal(new TextDecoder().decode(item.body), "First post");
 });
 
-test("post reads the body from standard input without -m", async () => {
+test("post create reads the body from standard input without -m", async () => {
   const user = await helpers.newUser("brianKantor");
-  const run = nntp2Input(user.me, helpers.tempDir("connections"), "Line one\nLine two\n", "post");
+  const run = nntp2Input(user.me, helpers.tempDir("connections"), "Line one\nLine two\n", "post", "create");
   assert.equal(run.status, 0, run.err);
   const item = await posted(user.me, run.out);
   assert.equal(item.title, undefined);
   assert.equal(new TextDecoder().decode(item.body), "Line one\nLine two\n");
 });
 
-test("post with an empty body exits 2 and writes nothing", async () => {
+test("post create with an empty body exits 2 and writes nothing", async () => {
   const user = await helpers.newUser("brianKantor");
-  assert.equal(nntp2(user.me, "post", "-m", "  ").status, 2);
-  assert.equal(nntp2(user.me, "post").status, 2, "empty standard input");
+  assert.equal(nntp2(user.me, "post", "create", "-m", "  ").status, 2);
+  assert.equal(nntp2(user.me, "post", "create").status, 2, "empty standard input");
   assert.deepEqual(fs.readdirSync(path.join(user.me, user.identity.publicKey)), ["profile.txt"]);
 });
 
-test("post with no profile exits 1 and names the command to run", () => {
+test("post create with no profile exits 1 and names the command to run", () => {
   const me = repo();
-  assert.equal(nntp2(me, "keygen").status, 0);
-  const run = nntp2(me, "post", "-m", "Hello");
+  assert.equal(nntp2(me, "identity", "create").status, 0);
+  const run = nntp2(me, "post", "create", "-m", "Hello");
   assert.equal(run.status, 1);
-  assert.match(run.err, /nntp2 profile --handle/);
+  assert.match(run.err, /nntp2 identity set --handle/);
 });
 
 /** The content ids in a user's tree. */
@@ -444,56 +449,56 @@ function contentIds(me: string, publicKey: string): string[] {
 
 const someone = `${"a".repeat(64)}/${"b".repeat(32)}`;
 
-test("reply writes an item whose ref is the one given, with no title", async () => {
+test("reply create writes an item whose ref is the one given, with no title", async () => {
   const user = await helpers.newUser("philLapsley");
-  const run = nntp2(user.me, "reply", `${someone}/2`, "-m", "Nice");
+  const run = nntp2(user.me, "reply", "create", `${someone}/2`, "-m", "Nice");
   assert.equal(run.status, 0, run.err);
-  assert.match(run.out, /nntp2 publish/);
+  assert.match(run.out, /nntp2 repository publish/);
   const item = await posted(user.me, run.out);
   assert.deepEqual(item.refs, [{ author: "a".repeat(64), id: "b".repeat(32), version: 2 }]);
   assert.equal(item.title, undefined);
   assert.equal(new TextDecoder().decode(item.body), "Nice");
 
-  const piped = nntp2Input(user.me, helpers.tempDir("connections"), "From stdin\n", "reply", someone);
+  const piped = nntp2Input(user.me, helpers.tempDir("connections"), "From stdin\n", "reply", "create", someone);
   assert.equal(piped.status, 0, piped.err);
   assert.deepEqual((await posted(user.me, piped.out)).refs, [{ author: "a".repeat(64), id: "b".repeat(32) }]);
 });
 
-test("reply with a bad ref or no text exits 2 and writes nothing", async () => {
+test("reply create with a bad ref or no text exits 2 and writes nothing", async () => {
   const user = await helpers.newUser("philLapsley");
-  assert.equal(nntp2(user.me, "reply", "not-a-ref", "-m", "Nice").status, 2);
-  assert.equal(nntp2(user.me, "reply", "-m", "Nice").status, 2);
-  assert.equal(nntp2(user.me, "reply", someone, "-m", " ").status, 2);
+  assert.equal(nntp2(user.me, "reply", "create", "not-a-ref", "-m", "Nice").status, 2);
+  assert.equal(nntp2(user.me, "reply", "create", "-m", "Nice").status, 2);
+  assert.equal(nntp2(user.me, "reply", "create", someone, "-m", " ").status, 2);
   assert.deepEqual(contentIds(user.me, user.identity.publicKey), []);
 });
 
-test("react twice leaves one reaction, and react --remove leaves none and says copies may remain", async () => {
+test("reaction create twice leaves one reaction, and reaction remove leaves none and says copies may remain", async () => {
   const user = await helpers.newUser("philLapsley");
-  const first = nntp2(user.me, "react", someone, "👍");
+  const first = nntp2(user.me, "reaction", "create", someone, "👍");
   assert.equal(first.status, 0, first.err);
   const item = await posted(user.me, first.out);
   assert.equal(item.type, "application/x-nntp2-reaction");
   assert.equal(new TextDecoder().decode(item.body), "👍");
 
-  const again = nntp2(user.me, "react", `${someone}/3`, "👍");
+  const again = nntp2(user.me, "reaction", "create", `${someone}/3`, "👍");
   assert.equal(again.status, 0, again.err);
   assert.match(again.out, /already/);
-  assert.equal(nntp2(user.me, "react", someone, "🎉").status, 0, "another emoji is another reaction");
+  assert.equal(nntp2(user.me, "reaction", "create", someone, "🎉").status, 0, "another emoji is another reaction");
   assert.equal(contentIds(user.me, user.identity.publicKey).length, 2);
 
-  const removed = nntp2(user.me, "react", "--remove", someone, "👍");
+  const removed = nntp2(user.me, "reaction", "remove", someone, "👍");
   assert.equal(removed.status, 0, removed.err);
   assert.match(removed.out, /Removed from your repository\. If you had published it, copies may remain\./);
   assert.equal(contentIds(user.me, user.identity.publicKey).length, 1, "the 🎉 stays");
-  assert.match(nntp2(user.me, "react", "--remove", someone, "👍").out, /Nothing was removed/);
+  assert.match(nntp2(user.me, "reaction", "remove", someone, "👍").out, /Nothing was removed/);
 });
 
-test("react with a bad ref, or a body that is not one emoji, exits 2 and writes nothing", async () => {
+test("reaction create with a bad ref, or a body that is not one emoji, exits 2 and writes nothing", async () => {
   const user = await helpers.newUser("philLapsley");
-  assert.equal(nntp2(user.me, "react", "not-a-ref", "👍").status, 2);
-  assert.equal(nntp2(user.me, "react", someone, "👍🎉").status, 2);
-  assert.equal(nntp2(user.me, "react", someone, "nice").status, 2);
-  assert.equal(nntp2(user.me, "react", someone).status, 2);
+  assert.equal(nntp2(user.me, "reaction", "create", "not-a-ref", "👍").status, 2);
+  assert.equal(nntp2(user.me, "reaction", "create", someone, "👍🎉").status, 2);
+  assert.equal(nntp2(user.me, "reaction", "create", someone, "nice").status, 2);
+  assert.equal(nntp2(user.me, "reaction", "create", someone).status, 2);
   assert.deepEqual(contentIds(user.me, user.identity.publicKey), []);
 });
 
@@ -502,66 +507,66 @@ async function connected() {
   const user = await helpers.newUser("brianKantor");
   const phil = await helpers.publishedUser("philLapsley");
   const connections = helpers.tempDir("connections");
-  assert.equal(nntp2With(user.me, connections, "connect", phil.url).status, 0);
+  assert.equal(nntp2With(user.me, connections, "connection", "create", phil.url).status, 0);
   return { user, phil, connections };
 }
 
-test("pull copies a connection with no copy, warns about one it cannot reach, and exits 0", async () => {
+test("connection pull copies a connection with no copy, warns about one it cannot reach, and exits 0", async () => {
   const { user, phil, connections } = await connected();
   fs.rmSync(path.join(connections, "philLapsley"), { recursive: true });
-  const run = nntp2With(user.me, connections, "pull");
+  const run = nntp2With(user.me, connections, "connection", "pull");
   assert.equal(run.status, 0, run.err);
   assert.match(run.out, /^philLapsley: fetched /m);
   assert.ok(fs.existsSync(path.join(connections, "philLapsley", phil.identity.publicKey, "profile.txt")));
 
   fs.rmSync(phil.url, { recursive: true });
-  const unreachable = nntp2With(user.me, connections, "pull");
+  const unreachable = nntp2With(user.me, connections, "connection", "pull");
   assert.equal(unreachable.status, 0, unreachable.err);
   assert.match(unreachable.out, /warning: could not fetch/);
 });
 
-test("disconnect removes the line and the copy, and says the line was public", async () => {
+test("connection remove removes the line and the copy, and says the line was public", async () => {
   const { user, connections } = await connected();
-  const run = nntp2With(user.me, connections, "disconnect", "phillapsley");
+  const run = nntp2With(user.me, connections, "connection", "remove", "phillapsley");
   assert.equal(run.status, 0, run.err);
   assert.match(run.out, /Removed philLapsley from your profile and deleted its copy\./);
   assert.match(run.out, /listed this connection publicly/);
-  assert.match(run.out, /nntp2 publish/);
+  assert.match(run.out, /nntp2 repository publish/);
   assert.deepEqual(fs.readdirSync(connections), []);
-  assert.doesNotMatch(nntp2(user.me, "profile").out, /connection:/);
+  assert.match(nntp2With(user.me, connections, "connection", "list").out, /You have no connections/);
 
-  const again = nntp2With(user.me, connections, "disconnect", "philLapsley");
+  const again = nntp2With(user.me, connections, "connection", "remove", "philLapsley");
   assert.equal(again.status, 1);
   assert.match(again.err, /no connection called philLapsley/);
-  assert.equal(nntp2(user.me, "disconnect").status, 2);
+  assert.equal(nntp2(user.me, "connection", "remove").status, 2);
 });
 
-test("verify exits 0 when every file verifies, and 1 naming a tampered file in either tree", async () => {
+test("repository verify exits 0 when every file verifies, and 1 naming a tampered file in either tree", async () => {
   const { user, phil, connections } = await connected();
-  const ok = nntp2With(user.me, connections, "verify");
+  const ok = nntp2With(user.me, connections, "repository", "verify");
   assert.equal(ok.status, 0, ok.err + ok.out);
   assert.match(ok.out, /^you: 0 items verify/m);
   assert.match(ok.out, /^philLapsley: 0 items verify/m);
 
   const theirs = path.join(connections, "philLapsley", phil.identity.publicKey, "profile.txt");
   fs.writeFileSync(theirs, fs.readFileSync(theirs, "utf8").replace("philLapsley", "philLapsleY"));
-  const bad = nntp2With(user.me, connections, "verify");
+  const bad = nntp2With(user.me, connections, "repository", "verify");
   assert.equal(bad.status, 1);
   assert.ok(bad.out.includes(`philLapsley/${phil.identity.publicKey}/profile.txt: `), bad.out);
 
-  const post = nntp2(user.me, "post", "-m", "Hello").out.split("\n")[0]!;
+  const post = nntp2(user.me, "post", "create", "-m", "Hello").out.split("\n")[0]!;
   const mine = path.join(user.me, `${post}.txt`);
   fs.writeFileSync(mine, fs.readFileSync(mine, "utf8").replace("Hello", "Jello"));
-  const both = nntp2With(user.me, connections, "verify");
+  const both = nntp2With(user.me, connections, "repository", "verify");
   assert.equal(both.status, 1);
   assert.ok(both.out.includes(`${post}.txt: `), both.out);
 });
 
-test("edit signs the next version, keeps the earlier one, and keeps or removes the title", async () => {
+test("item edit signs the next version, keeps the earlier one, and keeps or removes the title", async () => {
   const user = await helpers.newUser("brianKantor");
-  const key = nntp2(user.me, "post", "--title", "Hi", "-m", "First").out.split("\n")[0]!;
+  const key = nntp2(user.me, "post", "create", "--title", "Hi", "-m", "First").out.split("\n")[0]!;
   const id = key.split("/")[1]!;
-  const run = nntp2(user.me, "edit", id, "-m", "Fixed");
+  const run = nntp2(user.me, "item", "edit", id, "-m", "Fixed");
   assert.equal(run.status, 0, run.err);
   assert.match(run.out, /version 2\. Earlier versions stay in your repository/);
   const v2 = await posted(user.me, run.out);
@@ -570,54 +575,64 @@ test("edit signs the next version, keeps the earlier one, and keeps or removes t
   assert.equal(new TextDecoder().decode(v2.body), "Fixed");
   assert.ok(fs.existsSync(path.join(user.me, `${key}.txt`)), "version 1 stays");
 
-  const untitled = nntp2(user.me, "edit", `${user.identity.publicKey}/${id}/1`, "--title", "", "-m", "Again");
+  const untitled = nntp2(user.me, "item", "edit", `${user.identity.publicKey}/${id}/1`, "--title", "", "-m", "Again");
   assert.equal(untitled.status, 0, untitled.err);
   assert.equal((await posted(user.me, untitled.out)).title, undefined);
 });
 
-test("edit refuses someone else's content, unknown content, a reaction and a bad argument", async () => {
+test("item edit refuses someone else's content, unknown content, a reaction and a bad argument", async () => {
   const user = await helpers.newUser("brianKantor");
-  assert.equal(nntp2(user.me, "edit", `${"a".repeat(64)}/${"b".repeat(32)}`, "-m", "x").status, 1);
-  assert.equal(nntp2(user.me, "edit", "b".repeat(32), "-m", "x").status, 1);
-  const like = nntp2(user.me, "react", `${"a".repeat(64)}/${"b".repeat(32)}`, "👍").out.split("\n")[0]!;
-  const refused = nntp2(user.me, "edit", like.split("/")[1]!, "-m", "x");
+  assert.equal(nntp2(user.me, "item", "edit", `${"a".repeat(64)}/${"b".repeat(32)}`, "-m", "x").status, 1);
+  assert.equal(nntp2(user.me, "item", "edit", "b".repeat(32), "-m", "x").status, 1);
+  const like = nntp2(user.me, "reaction", "create", `${"a".repeat(64)}/${"b".repeat(32)}`, "👍").out.split("\n")[0]!;
+  const refused = nntp2(user.me, "item", "edit", like.split("/")[1]!, "-m", "x");
   assert.equal(refused.status, 1);
   assert.match(refused.err, /cannot be edited/);
-  assert.equal(nntp2(user.me, "edit", "nope", "-m", "x").status, 2);
+  assert.equal(nntp2(user.me, "item", "edit", "nope", "-m", "x").status, 2);
 });
 
-test("remove deletes one version or all of them, and says copies may remain", async () => {
+test("item remove deletes one version or all of them, and says copies may remain", async () => {
   const user = await helpers.newUser("brianKantor");
-  const key = nntp2(user.me, "post", "-m", "First").out.split("\n")[0]!;
+  const key = nntp2(user.me, "post", "create", "-m", "First").out.split("\n")[0]!;
   const id = key.split("/")[1]!;
-  assert.equal(nntp2(user.me, "edit", id, "-m", "Second").status, 0);
+  assert.equal(nntp2(user.me, "item", "edit", id, "-m", "Second").status, 0);
 
-  const one = nntp2(user.me, "remove", `${id}/2`);
+  const one = nntp2(user.me, "item", "remove", `${id}/2`);
   assert.equal(one.status, 0, one.err);
   assert.match(one.out, /copies may remain/);
   assert.deepEqual(fs.readdirSync(path.join(user.me, user.identity.publicKey, id)), ["1.txt"]);
 
-  const all = nntp2(user.me, "remove", `${user.identity.publicKey}/${id}`);
+  const all = nntp2(user.me, "item", "remove", `${user.identity.publicKey}/${id}`);
   assert.equal(all.status, 0, all.err);
   assert.equal(fs.existsSync(path.join(user.me, user.identity.publicKey, id)), false);
-  assert.equal(nntp2(user.me, "remove", id).status, 1, "nothing left to remove");
-  assert.equal(nntp2(user.me, "remove", "nope").status, 2);
+  assert.equal(nntp2(user.me, "item", "remove", id).status, 1, "nothing left to remove");
+  assert.equal(nntp2(user.me, "item", "remove", "nope").status, 2);
 });
 
-test("post --image cleans the image and needs a description for each", async () => {
+test("post create --image cleans the image and needs a description for each", async () => {
   const user = await helpers.newUser("philLapsley");
   const dir = helpers.tempDir("images");
   const photo = path.join(dir, "photo.jpg");
   fs.writeFileSync(photo, TAGGED.jpg.raw);
   fs.writeFileSync(path.join(dir, "drawing.png"), SVG);
 
-  assert.equal(nntp2(user.me, "post", "-m", "x", "--image", photo).status, 2, "no --alt");
-  const svg = nntp2(user.me, "post", "-m", "x", "--image", path.join(dir, "drawing.png"), "--alt", "a drawing");
+  assert.equal(nntp2(user.me, "post", "create", "-m", "x", "--image", photo).status, 2, "no --alt");
+  const svg = nntp2(
+    user.me,
+    "post",
+    "create",
+    "-m",
+    "x",
+    "--image",
+    path.join(dir, "drawing.png"),
+    "--alt",
+    "a drawing",
+  );
   assert.equal(svg.status, 1);
   assert.match(svg.err, /not a JPEG, PNG, GIF or WebP/);
   assert.deepEqual(contentIds(user.me, user.identity.publicKey), []);
 
-  const run = nntp2(user.me, "post", "--image", photo, "--alt", "a cat");
+  const run = nntp2(user.me, "post", "create", "--image", photo, "--alt", "a cat");
   assert.equal(run.status, 0, run.err);
   const item = await posted(user.me, run.out);
   assert.equal(
@@ -627,5 +642,5 @@ test("post --image cleans the image and needs a description for each", async () 
   );
   const saved = fs.readFileSync(path.join(user.me, user.identity.publicKey, "files", item.files[0]!));
   assert.equal(saved.includes(SECRET), false);
-  assert.equal(nntp2(user.me, "publish", "--yes").status, 0);
+  assert.equal(nntp2(user.me, "repository", "publish", "--yes").status, 0);
 });

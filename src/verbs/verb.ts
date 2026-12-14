@@ -1,0 +1,97 @@
+/**
+ * What a verb is: one thing a user can do, with the one check of its input
+ * and the one definition of what it does. A command in `src/cli.ts` and a
+ * route in `app/api.ts` both call it. See the verbs skill.
+ */
+import { isRepository } from "../git.ts";
+import type { Identity } from "../keys.ts";
+import type { Profile } from "../profile.ts";
+import { keepBytesOf, loadKeyFile, ownStatus, readOwnProfile } from "../store.ts";
+import type { Stage, Status } from "../views.ts";
+
+/** Where the user's files are. */
+export interface Paths {
+  readonly meDir: string;
+  readonly keyFile: string;
+  readonly connectionsDir: string;
+  /** The branch to publish to and read from. Absent: the default branch. */
+  readonly branch?: string;
+}
+
+/** Something the user can fix. The message says what. */
+export class Refused extends Error {}
+
+/** Refused because what was asked for is not there. */
+export class NotFound extends Refused {}
+
+export interface Verb<Input = unknown, Result = unknown> {
+  /** What it acts on, such as `connection`. */
+  readonly thing: string;
+  /** What it does to it, such as `create`. */
+  readonly action: string;
+  /** Whether it changes something on disk or anywhere else, or only reads. */
+  readonly changes: boolean;
+  /** Checks a plain object that came from JSON or from a command's arguments. Throws `Refused`. */
+  input(given: unknown): Input;
+  run(paths: Paths, input: Input): Promise<Result>;
+}
+
+/**
+ * Makes a verb. One that changes something first has git keep the exact bytes
+ * of the user's files, because one that git changed would stop it.
+ */
+export function defineVerb<Input, Result>(verb: Verb<Input, Result>): Verb<Input, Result> {
+  if (!verb.changes) return verb;
+  return {
+    ...verb,
+    async run(paths, input) {
+      await keepBytesOf(paths.meDir, paths.keyFile);
+      return verb.run(paths, input);
+    },
+  };
+}
+
+/**
+ * Waits for `work`, and turns an error of one of `kinds` into `Refused`.
+ * Without `kinds`, every error: for work whose errors all tell the user what
+ * to do.
+ */
+export async function refusing<T>(work: Promise<T>, ...kinds: (new (message: string) => Error)[]): Promise<T> {
+  try {
+    return await work;
+  } catch (e) {
+    if (e instanceof Error && (kinds.length === 0 || kinds.some((kind) => e instanceof kind))) {
+      throw new Refused(e.message, { cause: e });
+    }
+    throw e;
+  }
+}
+
+/** The command that does each step of setting up. */
+export const SETUP: Readonly<Record<Exclude<Stage, "ready">, string>> = {
+  "no-repo": "nntp2 repository create <handle>-nntp2",
+  "no-key": "nntp2 identity create",
+  "no-profile": "nntp2 identity set --handle <h>",
+};
+
+/** Who the user is, and how far setting up has got. */
+export async function statusOf({ meDir, keyFile, branch }: Paths): Promise<Status> {
+  return { ...(await ownStatus(meDir, keyFile)), ...(branch === undefined ? {} : { branch }) };
+}
+
+/** The user's identity. Refuses before there is a content repository with a key. Does not read the profile. */
+export async function identityOf(paths: Paths): Promise<Identity> {
+  // Without its own repository, git would find the one that holds `meDir`.
+  if (!isRepository(paths.meDir)) {
+    throw new Refused(`there is no content repository at ${paths.meDir}. Run "${SETUP["no-repo"]}" first.`);
+  }
+  return refusing(loadKeyFile(paths.keyFile));
+}
+
+/** The user's identity and profile. Refuses until every step of setting up is done. */
+export async function readyUser(paths: Paths): Promise<{ identity: Identity; profile: Profile }> {
+  const identity = await identityOf(paths);
+  const profile = await readOwnProfile(paths.meDir, identity.publicKey);
+  if (profile === undefined) throw new Refused(`you have no profile yet. Run "${SETUP["no-profile"]}" first.`);
+  return { identity, profile };
+}

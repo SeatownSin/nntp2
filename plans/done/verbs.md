@@ -137,3 +137,47 @@ A library for other code to import is not part of this.
 `nntp2 feed show --json` prints what `GET /api/feed/show` sends, every verb
 in the table has a command and a route, no old name is left in the code or
 the documents outside `plans/done/`, and `npm run check` passes.
+
+## Result
+
+Built as planned: `src/verbs/`, with a file for each thing, and `verb.ts`,
+`input.ts` and `index.ts`. `src/cli.ts` and `app/api.ts` are rewritten on top
+of it. `test/verbs.test.ts` is new. These parts differ from the plan or add
+to it.
+
+1. Steps 2 and 3 were not done with the old names first. The verbs and the
+   new names went in together, and the tests were renamed line for line. The
+   tests whose meaning changed are the ones that points 2 to 5 explain.
+2. `repository init` a second time with the same URL used to succeed and now
+   refuses, as its route always did. The plan asks for this in "In the code",
+   point 5. `identity show` before there is a key now succeeds and names the
+   next step, as its route did.
+3. `item remove` with a version removes that version, and without one removes
+   them all. The old route ignored the version. `Feed.tsx` now leaves the
+   version out, because its "Remove" says it removes every version.
+4. `ref` for `item edit` and `item remove` may leave out the public key, as
+   the commands allowed, and so now the routes do too.
+5. `reaction remove` adds `removed`, how many were removed, to the `Feed`, and
+   `connection remove` adds `removed`, the name and what became of the copy,
+   to the `Connections`. The commands print these, and the state alone does
+   not show them. `reaction create` gives no `key` when you already had that
+   emoji there.
+6. The branch is added to a `Status` by the verb and not by `app/api.ts`.
+   Otherwise `identity show --json` and its route would differ.
+7. A command exits with `2` for what a verb's `input` refuses and for options
+   it does not know, and with `1` for what `run` refuses. Every text is held
+   to 65,536 characters on both sides, where only posts through the app were.
+8. `nntp2 <thing>` alone exits with `2`. `nntp2 post` used to sign a post from
+   standard input, and a script that still calls it must not seem to work.
+9. `repository publish --json` never asks and needs `--yes`. After a publish,
+   the command no longer says how many files it committed: it has listed them.
+10. Text is printed without the characters that control a terminal, and
+    `feed show` puts a bar before each line of an item's text, because other
+    people wrote it.
+11. The site had a list of the old commands, which the plan did not name.
+    `site/verbs.ts` and the verbs page have the new ones, and
+    `test/site.test.ts` compares them with `src/verbs/index.ts` and not with
+    the table here.
+
+The calls in `app/web/api.ts` keep their short names, such as `api.connect`.
+They are the front end's own, and only the routes are in them.
