@@ -81,8 +81,13 @@ works: `gh auth login`, an SSH key, or [a token](#a-github-token).
 
 ### Following someone
 
-To follow someone, paste the `connection` line they send you into "Add
-connection". Yours, to send to them, is under your name.
+To follow someone, press "Add" under "Connections". Type their GitHub username
+or paste the address of their repository, and press "Find": the rest is filled
+in. The `connection` line they send you works too. Yours, to send to them, is
+under your name.
+
+If a fetch does not work, press "Troubleshoot" beside the connection. It tests
+what can be wrong, and says what to do.
 
 ## The idea
 
@@ -215,13 +220,15 @@ src/profile.ts   profiles and connections
 src/connectionline.ts a connection line as text to copy, paste and edit
 src/image.ts     images: their names and limits, and removing what a camera wrote in them
 src/ref.ts       references
+src/githubaddress.ts the addresses of repositories on GitHub, and what someone types to find one
 src/config.ts    configuration, and the secrets in .env (command-line tool only)
-src/github.ts    making your content repository on GitHub, with gh (Node only)
+src/github.ts    what only GitHub can do: making your content repository, listing an account's (Node only)
 src/git.ts       git: is the key file ignored, commit, push, clone, fetch (Node only)
 src/store.ts     cloning me/, the key file, your status, your profile, new items, images, edits, removals, reactions, publishing (Node only; index.json not written)
 src/tree.ts      reads and verifies one user's tree, or yours and your connections' (Node only)
 src/feed.ts      builds the feed from verified items: threads, placeholders, reactions, names
-src/connections.ts copies of your connections: connect, disconnect, list, clone, fetch, verify (Node only)
+src/connections.ts copies of your connections: find, connect, disconnect, list, clone, fetch, verify (Node only)
+src/troubleshoot.ts tests what fetching one connection needs, and says what to do (Node only)
 src/views.ts     shapes of what the tool reports, shared with app/web
 src/verbs/       everything a user can do: one file for each thing, each verb defined once (Node only)
 src/cli.ts       the nntp2 command: how each verb reads its arguments and prints its result
@@ -261,10 +268,14 @@ nntp2 repository verify                        check every file in your tree and
 nntp2 repository changes                       list what is not published yet
 nntp2 repository publish [--yes]               verify, commit and push me/
 nntp2 connection list                          list your connections and their copies
-nntp2 connection create <location> [--alias <a>] [--key <public key>]
+nntp2 connection find <GitHub username or address> [--git https|cli]
+                                               see whose profile is there, and add nothing
+nntp2 connection create <location> [--alias <a>] [--key <public key>] [--git https|cli]
                                                add a pull connection and copy their repository
 nntp2 connection remove <name or public key>   remove a connection and its copy
-nntp2 connection pull                          fetch every connection, resetting each copy to theirs
+nntp2 connection pull [--git https|cli]        fetch every connection, resetting each copy to theirs
+nntp2 connection troubleshoot <name, public key or address>
+                                               test what fetching needs, and say what to do
 nntp2 feed show                                show what you and your connections wrote
 nntp2 post create [--title <t>] [-m <text>] [--image <file> --alt <description>]...
                                                prints <public key>/<contentid>/1
@@ -325,7 +336,8 @@ and 1 when it fails. `file get` prints the bytes of the image either way.
 5. `connection create` copies the repository at `<location>` into
    `connections/`, reads the one profile in it, and adds a `connection` line
    for that public key to your profile, with the handle it found and your
-   alias if you gave one. It refuses a repository with no profile or with
+   alias if you gave one that is not that handle. The address of any page of
+   a repository on GitHub is taken for the repository. It refuses a repository with no profile or with
    more than one, your own repository, a public key you already have a
    connection to, a `--key` that does not match, and a name that another
    connection already uses: pass `--alias` then. It prints the public key
@@ -371,6 +383,14 @@ and 1 when it fails. `file get` prints the bytes of the image either way.
     in `connections/` that is not a copy of a connection. A connection it
     cannot reach is a warning, and `connection pull` still succeeds.
     `connection list` gives the same list without fetching.
+
+    `--git` is the **git mode**: what to try first for an address on GitHub.
+    `https`, the default, goes over HTTPS with the sign-in that git has, if
+    any. `cli` has git sign in with GitHub's command-line tool, `gh`. When the
+    first fails, the other is tried, and SSH, so an SSH address can be read
+    without an SSH key. The address in your profile stays as it is.
+    `connection create` and `connection find` take it too. An address on
+    another host is used only as it is written, and so is your own repository.
 13. `repository verify` checks every file in your tree and in each
     connection's copy, without fetching, and lists each one that fails and
     why. It exits 1 if any file fails or anything would stop a publish.
@@ -379,7 +399,19 @@ and 1 when it fails. `file get` prints the bytes of the image either way.
     time and the key on one line, then the text with a bar before each line.
     Nothing anyone writes can pass for the line that names its author, and
     characters that control a terminal are taken out.
-15. `file get` gives one image from your tree or a connection's, after
+15. `connection find` shows whom you could add. For an address, it reads the
+    profile there. For a GitHub username, it lists the account's repositories
+    whose names end in `-nntp2`, and reads the profile in up to 12 of them. It
+    checks each profile's signature, says why one cannot be added, and keeps
+    and changes nothing. GitHub sees which account you ask about. A repository
+    with another name is found only by its address.
+16. `connection troubleshoot` tests, one at a time, what fetching from a
+    connection or an address needs: git, the network, `gh`, the token if you
+    have one, each way of reading the address, the profile there and the copy
+    here. It says what to do about each that fails. One that fails while
+    another way works is marked as a note. It exits 1 if something stops a
+    fetch, and changes nothing.
+17. `file get` gives one image from your tree or a connection's, after
     checking that it is what its name says.
 
 ### The local app
@@ -422,7 +454,9 @@ on the profile page, which shows the first step that is not done yet:
 
 The page has three parts:
 
-1. **The top** has your name, which is a link to your profile page.
+1. **The top** has your name, which is a link to your profile page, and at the
+   right the switch for the git mode, HTTPS or CLI. The choice is kept in the
+   browser and goes with everything there that reads from GitHub.
 2. **The left column** has your connections, with "Add" below them. At its
    foot is the branch you publish to, when it is not the default one, and a
    box that says what the app is doing now and how the last three things
@@ -487,10 +521,16 @@ The feed:
 
 Pulling from your connections:
 
-1. "Add", below your connections, takes the `connection` line they sent you. It also has
-   boxes for the location, the alias and their public key. Changing the
-   line changes the boxes, and changing a box changes the line. The alias
-   and the key are optional. It runs the same code as `nntp2 connection create`. It then shows
+1. "Add", below your connections, starts with a box for a GitHub username or
+   address. "Find" runs the same code as `nntp2 connection find`, and fills in
+   the rest. With several to choose from, it lists them. Below are the git
+   mode, boxes for the location, the display name and their public key, and
+   the `connection` line, where you can paste one they sent you. Changing the
+   line changes the boxes, and changing a box changes the line. The display
+   name is the alias: it starts as their handle, or until that is read as the
+   handle that the repository is named after, and is recorded as an alias only
+   if it is not their handle. It and the key are optional. "Add connection"
+   runs the same code as `nntp2 connection create`. It then shows
    the new connection's public key in full, to check against the one they
    gave you, and says the connection is public once published.
 2. For each connection in your profile, "Fetch" copies their
@@ -505,7 +545,9 @@ Pulling from your connections:
 5. Anything else in `connections/` is listed by name under "Not in your
    profile". The app reads nothing from it, and "Fetch" deletes it.
 6. A connection whose repository cannot be reached keeps showing the last
-   copy, with the time it was fetched. See "The reader".
+   copy, with the time it was fetched. See "The reader". "Troubleshoot"
+   beside it runs the same code as `nntp2 connection troubleshoot`. It is also
+   there when "Add connection" cannot read an address.
 
 Rules for the app:
 
@@ -708,10 +750,11 @@ cp .env.example .env
 2. Restart the app after changing `.env`. `NNTP2_GITHUB_TOKEN` in the
    environment wins over the file.
 3. With a token, the tools reach github.com over HTTPS and use the token
-   instead of your SSH key or `gh`. `git@github.com:` addresses still work,
-   and nothing in your repository or your profile changes. Other hosts are
+   instead of your SSH key or `gh`. Reading a connection goes on to those if
+   the token fails, and starts with `gh` when the git mode is `cli`.
+   `git@github.com:` addresses still work, and nothing in your repository or your profile changes. Other hosts are
    never given the token.
-4. Only the tools use it, and only for git. A `git` command you run yourself
+4. Only the tools use it, for git and for testing whether GitHub takes it. A `git` command you run yourself
    does not, and `repository create` needs `gh auth login`.
 5. Every user run from this checkout uses the same token, so for simulated
    users it must cover each of their repositories. A worktree needs a

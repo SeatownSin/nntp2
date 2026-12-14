@@ -1,6 +1,6 @@
 ---
 name: connections
-description: Read this when you change `src/connections.ts`, or how the copies of connections in the connections directory are made, fetched, verified, listed or deleted.
+description: Read this when you change `src/connections.ts` or `src/troubleshoot.ts`, or how connections are found, or how their copies in the connections directory are made, fetched, verified, listed or deleted.
 ---
 
 # Connections
@@ -39,6 +39,8 @@ and exit, is in the [commands skill](../commands/SKILL.md).
 6. `connect` never picks a name for the user. When the name `dirName` gives
    is taken by another connection, it fails and says to pass an
    alias. A name the tool made up would be shown as theirs in the reader.
+   It does not record an alias that is the same as their handle, because the
+   app sends the name it shows whether or not the user changed it.
 7. `update` in `src/git.ts` resets a copy to its upstream branch, so a
    connection who rewrote their history is shown as they are now. It calls
    `keepBytes` before the reset, which repairs a copy whose files git
@@ -54,3 +56,16 @@ and exit, is in the [commands skill](../commands/SKILL.md).
    `refreshConnections` puts its time back. Do not keep a record of
    fetches anywhere else. See "Content repositories outlive the tools" in
    the [structure skill](../structure/SKILL.md).
+11. Pass the git mode to `clone`, `update` and `peek` for a connection. They
+   try every way to reach GitHub, the mode's first. A connection's address
+   was written on someone else's computer, and may be one that this computer
+   cannot use as it is. Never write another address in the profile or in the
+   copy for this: the line is what the user chose to publish.
+12. `findConnections` reads a profile with `peek`, which keeps no copy, and
+   checks it as any other. What it finds is an offer and not a connection.
+   The key it gives comes from the repository itself, so `Added` in
+   `app/web/Connections.tsx` still asks the user to check it with the person.
+13. `troubleshoot` changes nothing, and tests each thing by itself, also when
+   an earlier one failed. A failure is a `problem` only if it stops a fetch,
+   and otherwise a `note`. Add a failure that people meet to `FIXES` with
+   what to do, in words for someone who does not know git.

@@ -68,7 +68,8 @@ the local app's API are two ways to call them, and a script is a third.
    the same shape the route sends. Without it, the command prints text for
    a person. A script must never have to read that text.
 6. The route is `/api/<thing>/<action>`, with `GET` for a verb that only
-   reads and `POST` for one that changes something. `file get` has its input
+   reads the disk and `POST` for one that changes something or uses the
+   network. `file get` has its input
    in the path, `/api/file/get/<public key>/<name>`, so that an `img` can name
    it.
 7. `repository publish` must have `confirm: true` in its input, and refuses
@@ -82,7 +83,9 @@ the local app's API are two ways to call them, and a script is a third.
    list in `src/verbs/index.ts`. The route then exists.
 2. Say whether it `changes` something. That chooses the method of the route,
    and a verb that changes something first repairs files that git changed. A
-   verb that only reads must write nothing, because a `GET` runs it.
+   verb that only reads must write nothing, because a `GET` runs it. Set
+   `network` on one that changes nothing and uses the network, such as
+   `connection find`. It is then a `POST`, and runs only when the user asks.
 3. Give it a command in `src/cli.ts` with `command`: its arguments, its
    options, and how to print its result.
 4. Add it to the commands in the [README](../../../README.md) and to

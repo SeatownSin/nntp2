@@ -50,6 +50,44 @@ export interface Connections {
   readonly strays: readonly string[];
 }
 
+/** How git is to reach GitHub first: over HTTPS as it is set up, or signed in by GitHub's command-line tool. */
+export type GitMode = "https" | "cli";
+
+/** A repository that may be someone to connect to. */
+export interface Found {
+  /** The git address to connect to. */
+  readonly location: string;
+  /** Whose profile is there, and what they call themselves. Absent when none could be read. */
+  readonly publicKey?: string;
+  readonly handle?: string;
+  /** Why it cannot be added. */
+  readonly problem?: string;
+}
+
+/** What looking for someone gives. */
+export interface FoundConnections {
+  /** The account on GitHub that was looked through. Absent when an address was given. */
+  readonly account?: string;
+  readonly found: readonly Found[];
+}
+
+/** One test of what fetching needs. */
+export interface Check {
+  /** What was tested, in a few words. */
+  readonly name: string;
+  /** `note`: it did not work, and fetching does not need it. */
+  readonly result: "ok" | "note" | "problem";
+  readonly detail: string;
+  /** What to do about it. */
+  readonly fix?: string;
+}
+
+/** What testing one connection or address found. */
+export interface Troubleshooting {
+  readonly location: string;
+  readonly checks: readonly Check[];
+}
+
 /** What removing a connection gives: the connections left, and the one removed. */
 export interface Disconnected extends Connections {
   readonly removed: {

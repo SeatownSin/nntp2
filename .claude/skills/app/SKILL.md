@@ -61,7 +61,7 @@ does is in "The local app" in the [README](../../../README.md).
    for `Refused`, 404 for `NotFound` and 500 for anything else.
 3. `GET` routes read only from disk and never use the network. Fetching
    from connections happens only on an explicit `POST`, such as
-   `/api/connection/pull`.
+   `/api/connection/pull`. So do looking for someone and troubleshooting.
 4. `POST /api/repository/publish` refuses unless the body has
    `"confirm": true`. Publishing is permanent, so a stray or repeated request
    must never publish without the user pressing a button that publishes.
@@ -106,9 +106,10 @@ does is in "The local app" in the [README](../../../README.md).
    with a version removes that one, and the one before it then shows.
 9. Show a connection to copy or paste as the `connection` line in the
    [format](../../../docs/format.md), not as a command. In "Add connection"
-   the line is the only state, and the boxes read and write its fields
-   through `src/connectionline.ts`. A second copy of a field could disagree
-   with the line.
+   the line is the only copy of the fields, and the boxes read and write them
+   through `useConnectionLine`. A second copy of a field could disagree
+   with the line. Finding someone fills in the line and hides no box, so the
+   user sees what will be added and can change it.
 10. Show other people's text in a React text node, or as Markdown through
    `app/web/Markdown.ts`. Never put it in HTML with
    `dangerouslySetInnerHTML`, and never add a plugin that lets HTML in
@@ -127,8 +128,16 @@ does is in "The local app" in the [README](../../../README.md).
    published.
 14. Do not take the handle to match the name of the repository or of the
    GitHub account, and say so wherever the page shows two of them together.
-   `handleIn` reads a handle out of a repository's name only to fill in the
-   box when the profile is made.
+   `handleIn` reads a handle out of a repository's name only to fill in a box
+   that the user can change: the handle when the profile is made, and the
+   display name in "Add connection" until their profile is read.
+15. Call an alias "Display name" in the page. Someone who does not know the
+   format knows what that is.
+16. Send the git mode from `useGitMode` with every request that reads from
+   GitHub, in the hooks in `app/web/queries.ts`. It is kept in the browser,
+   and the server has no setting for it.
+17. Put `Troubleshoot` wherever the page says that a repository could not be
+   read. The message says what failed, and the user needs what to do.
 
 ## Tests
 

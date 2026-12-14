@@ -32,6 +32,10 @@ test("a fetch's warning stays through later reads, once, until that person is fe
     [],
   ]);
   assert.deepEqual(warnings(list(connection("brian", TUESDAY))), [[]]);
+  const missed = list({ ...connection("brian", MONDAY), unreachable: true });
+  const reached = (now: Connections) => withFetchWarnings(now, missed).connections.map((c) => c.unreachable);
+  assert.deepEqual(reached(list(connection("brian", MONDAY))), [true], "that they were not reached stays too");
+  assert.deepEqual(reached(list(connection("brian", TUESDAY))), [undefined]);
   const now = list(connection("facet"));
   assert.deepEqual(withFetchWarnings(now, fetched), now, "someone the fetch did not have is as they were");
   assert.equal(withFetchWarnings(now, undefined), now);

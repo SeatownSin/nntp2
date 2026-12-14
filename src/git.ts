@@ -4,8 +4,10 @@
  */
 import { execFile, spawnSync } from "node:child_process";
 import fs from "node:fs";
+import os from "node:os";
 import path from "node:path";
-import type { Change } from "./views.ts";
+import { githubRepository, httpsAddress, sshAddress } from "./githubaddress.ts";
+import type { Change, GitMode } from "./views.ts";
 
 function git(dir: string, args: readonly string[]): { status: number | null; stdout: string } {
   const result = spawnSync("git", ["-C", dir, ...args], { encoding: "utf8" });
@@ -60,6 +62,11 @@ function githubTokenConfig(env: NodeJS.ProcessEnv): NodeJS.ProcessEnv {
     ["url.https://github.com/.insteadOf", "git@github.com:"],
     ["url.https://github.com/.insteadOf", "ssh://git@github.com/"],
   ] as const;
+  return moreConfig(env, settings);
+}
+
+/** The variables that add `settings` to those that `env` already gives git. */
+function moreConfig(env: NodeJS.ProcessEnv, settings: readonly (readonly [string, string])[]): NodeJS.ProcessEnv {
   const first = Number(env["GIT_CONFIG_COUNT"] ?? 0);
   const out: NodeJS.ProcessEnv = { GIT_CONFIG_COUNT: String(first + settings.length) };
   settings.forEach(([key, value], i) => {
@@ -69,10 +76,87 @@ function githubTokenConfig(env: NodeJS.ProcessEnv): NodeJS.ProcessEnv {
   return out;
 }
 
+/** A way to reach a repository on GitHub. SSH is never a mode: it is tried when the others fail. */
+export type Way = GitMode | "ssh";
+
+/** What to try for each mode, in order. */
+export const WAYS: Readonly<Record<GitMode, readonly Way[]>> = {
+  https: ["https", "cli", "ssh"],
+  cli: ["cli", "ssh", "https"],
+};
+
+/** The environment in which git reaches the repository on GitHub at `location` one way, however it is written. */
+export function wayEnv(way: Way, location: string, env: NodeJS.ProcessEnv = process.env): NodeJS.ProcessEnv {
+  const repository = githubRepository(location);
+  const quiet = quietEnv(env);
+  if (repository === undefined) return quiet;
+  const address = way === "ssh" ? sshAddress(repository) : httpsAddress(repository);
+  return {
+    ...quiet,
+    // Git Credential Manager opens a window unless it is told not to.
+    GCM_INTERACTIVE: "never",
+    ...moreConfig(quiet, [
+      // Git takes the longest match, so the whole address wins over any rule the user has for github.com.
+      [`url.${address}.insteadOf`, location],
+      ...(way === "cli"
+        ? ([
+            // Empty drops every other helper, and the token with them.
+            ["credential.https://github.com.helper", ""],
+            ["credential.https://github.com.helper", "!gh auth git-credential"],
+          ] as const)
+        : []),
+    ]),
+  };
+}
+
+/** What git says when GitHub has no such repository, or will not say that it has. */
+const NOT_SHOWN = /repository .*not found|could not read Username/i;
+
+/**
+ * Does `attempt` in an environment that reaches `location`. With a mode, a
+ * repository on GitHub is tried each way until one works. Any other address
+ * has one way: as it is written.
+ */
+async function reach<T>(
+  location: string,
+  mode: GitMode | undefined,
+  attempt: (env: NodeJS.ProcessEnv) => Promise<T>,
+): Promise<T> {
+  if (mode === undefined || githubRepository(location) === undefined) return attempt(quietEnv());
+  const failures: string[] = [];
+  for (const way of WAYS[mode]) {
+    try {
+      return await attempt(wayEnv(way, location));
+    } catch (e) {
+      failures.push(e instanceof Error ? e.message : String(e));
+    }
+  }
+  if (failures.some((f) => NOT_SHOWN.test(f))) {
+    throw new Error("GitHub shows no repository there. The address may be wrong, or the repository private.");
+  }
+  throw new Error(`${failures[0]} (tried over HTTPS, with GitHub's command-line tool, and over SSH)`);
+}
+
+/** Tries to read `location` one way, or as it is written. Returns what git said when it could not. */
+export async function readProblem(location: string, way?: Way): Promise<string | undefined> {
+  try {
+    const env = way === undefined ? quietEnv() : wayEnv(way, location);
+    await gitAsync(["ls-remote", "--quiet", "--", location, "HEAD"], undefined, env);
+    return undefined;
+  } catch (e) {
+    return e instanceof Error ? e.message : String(e);
+  }
+}
+
+/** Which version of git this is, in its own words. Throws when there is none. */
+export async function gitVersion(): Promise<string> {
+  return (await gitAsync(["--version"])).trim();
+}
+
 /** Runs git without blocking. Throws an Error holding git's message on failure. */
-function gitAsync(args: readonly string[], cwd?: string): Promise<string> {
+function gitAsync(args: readonly string[], cwd?: string, env = quietEnv()): Promise<string> {
   return new Promise((resolve, reject) => {
-    execFile("git", args, { cwd, env: quietEnv(), timeout: 60_000 }, (error, stdout, stderr) => {
+    execFile("git", args, { cwd, env, timeout: 60_000 }, (error, stdout, stderr) => {
       if (error === null) {
         resolve(stdout);
         return;
@@ -122,17 +206,59 @@ async function gitPath(dir: string, name: string): Promise<string> {
 /**
  * Clones `url` into `dir`, which must not exist yet or be empty. With
  * `branch`, shows what that branch holds if the repository has it, and the
- * default branch if not.
+ * default branch if not. `mode` says what to try first on GitHub. Without it,
+ * `url` is used only as it is written.
  */
-export async function clone(url: string, dir: string, branch?: string): Promise<void> {
+export async function clone(url: string, dir: string, branch?: string, mode?: GitMode): Promise<void> {
   // No file may be written before `keepBytes`, or git could change its bytes.
-  await gitAsync(["clone", "--quiet", "--no-checkout", "--", url, dir]);
+  await reach(url, mode, (env) => gitAsync(["clone", "--quiet", "--no-checkout", "--", url, dir], undefined, env));
   await keepBytes(dir);
   if (branch !== undefined && hasRemoteBranch(dir, branch)) {
     await gitAsync(["reset", "--hard", "--quiet", `refs/remotes/origin/${branch}`], dir);
   } else if (hasCommits(dir)) {
     await gitAsync(["reset", "--hard", "--quiet"], dir);
   }
+}
+
+/** The most files that `peek` reads. Each can be a request of its own, and a stranger made the repository. */
+const PEEK_FILES = 10;
+
+/**
+ * Reads a few files of the repository at `url` without keeping a copy of it.
+ * `wanted` gives the path to read for a name at the top of the tree, if any.
+ * Returns the bytes of each that is there, by the name. `branch` and `mode`
+ * are as for `clone`.
+ */
+export async function peek(
+  url: string,
+  wanted: (name: string) => string | undefined,
+  branch?: string,
+  mode?: GitMode,
+): Promise<Map<string, Uint8Array<ArrayBuffer>>> {
+  return reach(url, mode, async (env) => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), "nntp2-peek-"));
+    try {
+      // The trees alone. Git asks for each file as it is read.
+      const only = ["--no-checkout", "--depth=1", "--no-single-branch", "--filter=blob:none"];
+      await gitAsync(["clone", "--quiet", ...only, "--", url, dir], undefined, env);
+      const found = new Map<string, Uint8Array<ArrayBuffer>>();
+      if (!hasCommits(dir)) return found;
+      const ref = branch !== undefined && hasRemoteBranch(dir, branch) ? `refs/remotes/origin/${branch}` : "HEAD";
+      const names = (await gitAsync(["ls-tree", "--name-only", "-z", ref], dir, env)).split("\0");
+      const files = names.flatMap((name) => {
+        const file = wanted(name);
+        return file === undefined ? [] : [{ name, file }];
+      });
+      for (const { name, file } of files.slice(0, PEEK_FILES)) {
+        if ((await gitAsync(["ls-tree", "--name-only", ref, "--", file], dir, env)) === "") continue;
+        // As text: a signed file is UTF-8, and one that is not fails its check either way.
+        found.set(name, new TextEncoder().encode(await gitAsync(["cat-file", "blob", `${ref}:${file}`], dir, env)));
+      }
+      return found;
+    } finally {
+      fs.rmSync(dir, { recursive: true, force: true });
+    }
+  });
 }
 
 /** Whether `origin` had `branch` when it was last fetched. No network. */
@@ -169,10 +295,12 @@ export async function checkoutBranch(dir: string, branch: string): Promise<void>
  * changed in an older copy gets the right ones. Untracked files are
  * left alone: the tool never writes them, so a person put them there. A
  * repository with nothing pushed yet has no upstream branch, and is left as
- * it is.
+ * it is. `mode` is as for `clone`.
  */
-export async function update(dir: string, branch?: string): Promise<void> {
-  await gitAsync(["fetch", "--quiet", "--force", "--prune"], dir);
+export async function update(dir: string, branch?: string, mode?: GitMode): Promise<void> {
+  // Not `remoteUrl`, which has the user's own rules for addresses applied to it already.
+  const location = git(dir, ["config", "--get", "remote.origin.url"]).stdout.trim();
+  await reach(location, mode, (env) => gitAsync(["fetch", "--quiet", "--force", "--prune"], dir, env));
   const target = branch !== undefined && hasRemoteBranch(dir, branch) ? `refs/remotes/origin/${branch}` : "@{upstream}";
   if (git(dir, ["rev-parse", "--verify", "--quiet", target]).status !== 0) return;
   await keepBytes(dir);

@@ -16,6 +16,7 @@ import { api } from "./api.ts";
 import { fetchResult, withFetchWarnings } from "./fetches.ts";
 import { toBase64 } from "./Images.tsx";
 import type { Words } from "./operations.ts";
+import { useGitMode } from "./useGitMode.ts";
 
 const STATUS = ["status"];
 const CONNECTIONS = ["connections"];
@@ -88,22 +89,52 @@ export const useSetProfile = () =>
     done: "Saved your profile.",
   });
 
-export const useConnect = () =>
-  useChange(CONNECTIONS, api.connect, {
-    doing: "Adding the connection…",
-    failed: "Could not add the connection.",
-    done: "Added the connection.",
+/**
+ * A question that uses the network, so it is asked only when the user wants
+ * to know. It changes nothing, and nothing is read again after it.
+ */
+function useQuestion<Result, Input>(call: (input: Input) => Promise<Result>, words: Words<Result>) {
+  return useMutation({ meta: { ...words }, mutationFn: (input: Input) => call(input) });
+}
+
+export function useFind() {
+  const [git] = useGitMode();
+  return useQuestion((who: string) => api.find({ who, git }), {
+    doing: "Looking for them…",
+    failed: "Could not look for them.",
+    done: "Looked for them.",
   });
+}
+export const useTroubleshoot = () =>
+  useQuestion(api.troubleshoot, {
+    doing: "Testing what fetching needs…",
+    failed: "Could not test what fetching needs.",
+    done: "Tested what fetching needs.",
+  });
+
+export function useConnect() {
+  const [git] = useGitMode();
+  return useChange(
+    CONNECTIONS,
+    (request: { location: string; alias?: string; key?: string }) => api.connect({ ...request, git }),
+    {
+      doing: "Adding the connection…",
+      failed: "Could not add the connection.",
+      done: "Added the connection.",
+    },
+  );
+}
 export const useDisconnect = () =>
   useChange(CONNECTIONS, api.disconnect, {
     doing: "Disconnecting…",
     failed: "Could not disconnect.",
     done: "Disconnected.",
   });
-export const useFetchAll = () =>
-  useChange(
+export function useFetchAll() {
+  const [git] = useGitMode();
+  return useChange(
     CONNECTIONS,
-    api.refresh,
+    () => api.refresh({ git }),
     {
       doing: "Fetching from your connections…",
       failed: "Could not fetch.",
@@ -112,6 +143,7 @@ export const useFetchAll = () =>
     },
     FETCH,
   );
+}
 /** Whether a change to the connections is running. */
 export const useConnectionsBusy = () => useIsMutating({ mutationKey: CONNECTIONS }) > 0;
 

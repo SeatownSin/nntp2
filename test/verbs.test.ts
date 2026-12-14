@@ -9,7 +9,14 @@ import { test } from "node:test";
 import { handleApi } from "../app/api.ts";
 import { api } from "../app/web/api.ts";
 import { root } from "../src/config.ts";
-import { connectionCreate, connectionList, connectionPull, connectionRemove } from "../src/verbs/connection.ts";
+import {
+  connectionCreate,
+  connectionFind,
+  connectionList,
+  connectionPull,
+  connectionRemove,
+  connectionTroubleshoot,
+} from "../src/verbs/connection.ts";
 import { feedShow } from "../src/verbs/feed.ts";
 import { fileGet } from "../src/verbs/file.ts";
 import { identityCreate, identitySet, identityShow } from "../src/verbs/identity.ts";
@@ -26,7 +33,7 @@ import {
   repositoryPublish,
   repositoryVerify,
 } from "../src/verbs/repository.ts";
-import { NotFound, type Paths, Refused, type Verb } from "../src/verbs/verb.ts";
+import { methodOf, NotFound, type Paths, Refused, type Verb } from "../src/verbs/verb.ts";
 import { emptyRepo, git, newUser, publishedUser, remoteFiles, tempDir } from "./helpers.ts";
 import { IMAGES, SVG } from "./images.ts";
 
@@ -66,8 +73,8 @@ test("setting up goes from no repository to ready, and each step is refused out 
   assert.equal((await run(identityCreate, paths)).stage, "no-profile");
   await assert.rejects(run(identityCreate, paths), /already exists/);
 
-  for (const verb of [connectionList, connectionPull, feedShow, repositoryVerify]) {
-    await assert.rejects(run<void, unknown>(verb, paths), /nntp2 identity set --handle/);
+  for (const verb of [connectionList, connectionPull, feedShow, repositoryVerify] as Verb[]) {
+    await assert.rejects(run(verb, paths), /nntp2 identity set --handle/);
   }
   refusesInputs(identitySet, {}, { handle: 1 }, { bio: null });
   await assert.rejects(run(identitySet, paths, { handle: ".bad" }), Refused);
@@ -338,7 +345,7 @@ test("every verb has its own name, one command, and one route with the right met
   await withApi(paths, async (call) => {
     for (const verb of VERBS) {
       const route = `${verb.thing}/${verb.action}${verb === fileGet ? `/${"a".repeat(64)}/${"b".repeat(64)}.png` : ""}`;
-      const [right, wrong] = verb.changes ? ["POST", "GET"] : ["GET", "POST"];
+      const [right, wrong] = methodOf(verb) === "POST" ? ["POST", "GET"] : ["GET", "POST"];
       const noRoute = /^no route /;
       const error = async (res: Response) => ((await res.json()) as { error?: string }).error ?? "";
       assert.doesNotMatch(await error(await call(right, route)), noRoute, `${right} ${route}`);
@@ -357,7 +364,7 @@ test("every call that the front end makes is a verb's route, with the right meth
     return Promise.resolve(Response.json({}));
   });
   for (const call of Object.values(api) as ((input: object) => Promise<unknown>)[]) await call({});
-  const routes = VERBS.map((v) => `${v.changes ? "POST" : "GET"} /api/${v.thing}/${v.action}`);
+  const routes = VERBS.map((v) => `${methodOf(v)} /api/${v.thing}/${v.action}`);
   assert.equal(called.length, Object.keys(api).length);
   for (const call of called) assert.ok(routes.includes(call), call);
 });
@@ -441,8 +448,9 @@ test("a command with --json prints what its route sends", async () => {
       reads: connectionList,
     },
   ];
-  // `repository create` needs GitHub, and has a test of its own.
-  const done = new Set([...steps(url).map((s) => s.verb), fileGet, repositoryCreate]);
+  // `repository create` needs GitHub, and has a test of its own. So have the two that give no state.
+  const apart = [fileGet, repositoryCreate, connectionFind, connectionTroubleshoot];
+  const done = new Set<unknown>([...steps(url).map((s) => s.verb), ...apart]);
   assert.deepEqual(
     VERBS.filter((v) => !done.has(v)).map((v) => `${v.thing} ${v.action}`),
     [],
@@ -479,7 +487,7 @@ test("a command with --json prints what its route sends", async () => {
       assert.equal(printed.status, 0, `${name}: ${printed.err}`);
       const command = JSON.parse(printed.out) as Record<string, unknown>;
 
-      const sent = await call(verb.changes ? "POST" : "GET", `${verb.thing}/${verb.action}`, body?.(key.route));
+      const sent = await call(methodOf(verb), `${verb.thing}/${verb.action}`, body?.(key.route));
       const route = (await sent.json()) as Record<string, unknown>;
       assert.equal(sent.status, 200, `${name}: ${JSON.stringify(route)}`);
 
@@ -496,6 +504,29 @@ test("a command with --json prints what its route sends", async () => {
       if (verb === postCreate) key = { command: command["key"] as string, route: route["key"] as string };
     }
   });
+});
+
+test("connection find and connection troubleshoot print what their routes send, and change nothing", async () => {
+  const { paths } = await ready("brianKantor");
+  const phil = await publishedUser("philLapsley");
+  refusesInputs(connectionFind, {}, { who: " " }, { who: phil.url, git: "ssh" });
+  refusesInputs(connectionTroubleshoot, {}, { who: 1 });
+  const gone = path.join(phil.url, "gone");
+  await withApi(paths, async (call) => {
+    for (const [action, who, status, text] of [
+      ["find", phil.url, 0, phil.identity.publicKey],
+      ["find", gone, 0, "cannot be added: could not read"],
+      ["troubleshoot", phil.url, 0, "ok       Git can read the address"],
+      ["troubleshoot", gone, 1, "problem  Git can read the address"],
+    ] as const) {
+      const sent = await call("POST", `connection/${action}`, { who });
+      assert.equal(sent.status, 200);
+      const printed = nntp2(paths, "connection", action, who, "--json");
+      assert.deepEqual([printed.status, printed.out], [status, `${await sent.text()}\n`], `${action} ${who}`);
+      assert.ok(nntp2(paths, "connection", action, who).out.includes(text), text);
+    }
+  });
+  assert.deepEqual(await run(connectionList, paths), { connections: [], strays: [] });
 });
 
 test("file get writes the same bytes as its route, to standard output or to a file", async () => {
@@ -544,7 +575,14 @@ test("a thing with no action, or a wrong one, lists that thing's actions", () =>
     assert.equal(status, 2);
     assert.deepEqual(
       [...err.matchAll(/^ {2}nntp2 (\w+ \w+)/gm)].map((m) => m[1]),
-      ["connection list", "connection create", "connection remove", "connection pull"],
+      [
+        "connection list",
+        "connection find",
+        "connection create",
+        "connection remove",
+        "connection pull",
+        "connection troubleshoot",
+      ],
     );
   }
 });

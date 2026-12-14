@@ -113,8 +113,9 @@ one, so each person keeps a copy somewhere safe.
    location and handle.
 4. **Brian** presses "Add" under "Connections" and pastes the line into
    "Connection". The
-   "Location" and "Their public key" boxes fill in. Changing a box changes
-   the line too.
+   "Location", "Display name" and "Their public key" boxes fill in. Changing a
+   box changes the line too. Brian could also type Phil's GitHub username, or
+   paste the address of Phil's repository, in the first box, and press "Find".
 5. **Brian** presses "Add connection", checks that the public key shown is
    the one Phil gave, and presses "OK".
 
@@ -138,7 +139,7 @@ one, so each person keeps a copy somewhere safe.
 
 1. **Brian** gives facetcounter-test the line from "Copy my connection info".
 2. **facetcounter-test** presses "Add", pastes it into "Connection", types
-   "brian" into "Alias", and sees `alias=brian` appear in the line. Then
+   "brian" into "Display name", and sees `alias=brian` appear in the line. Then
    facetcounter-test presses "Add connection".
 3. **facetcounter-test** looks at the feed. Brian's reply is there, but above
    it is "Something by … that is not here", with the start of Phil's public
@@ -300,10 +301,10 @@ Loading it would tell the other site who is reading.
    changes "Their public key" to Phil's. "Add connection" refuses: the profile
    there is for a different public key. This is what Brian would see if the
    location were someone else's.
-2. **Brian** puts the right key back, and types "philLapsley" into "Alias".
+2. **Brian** puts the right key back, and types "philLapsley" into "Display name".
    "Add connection" refuses: another connection is already called
    philLapsley.
-3. **Brian** empties "Alias", presses "Add connection", then publishes.
+3. **Brian** empties "Display name", presses "Add connection", then publishes.
 
 **Brian sees** facetcounter-test under "Connections", and their answer back in
 the feed. Neither mistake changed Brian's profile.
@@ -352,9 +353,12 @@ says how to choose.
 | A reaction, and taking it back | `reaction create <ref> <emoji>`, `reaction remove <ref> <emoji>` |
 | "Edit" | `item edit <content> -m <text>` |
 | "Remove" | `item remove <content>` |
-| "Add connection" | `connection create <location> --alias <a> --key <public key>` |
+| "Find", in "Add connection" | `connection find <GitHub username or address>` |
+| "Add connection" | `connection create <location> --alias <display name> --key <public key>` |
 | "Disconnect" | `connection remove <name>` |
 | "Fetch" | `connection pull` |
+| "Troubleshoot" | `connection troubleshoot <name or address>` |
+| "Git mode" | `--git https` or `--git cli`, on the commands that reach GitHub |
 | "Publish" | `repository publish` |
 | The feed | `feed show` |
 | The connections | `connection list` |
@@ -373,12 +377,12 @@ Two things are only there:
 | Another person's change is missing | Check that they published, then press "Fetch" |
 | Someone's reply never appears | Add them as a connection |
 | "[image: …]" in place of a picture | The file is missing or was changed, or it is on another site. The app loads nothing from other sites |
-| "another connection is already called …" | Enter an alias |
+| "another connection is already called …" | Enter another display name |
 | "Something stops a publish" at the top | Press it, fix the problems listed there, then publish |
 | "the profile there is for …" when adding a connection | The key and the location do not belong together. Ask the person for their line again |
-| "could not copy …" when adding a connection | Check the location, and that you can reach it |
+| "could not copy …" when adding a connection | Press "Troubleshoot" under the error |
 | "this repository has no profile yet" | Ask its owner to publish |
 | A name under "Not in your profile" | Nothing is read from it, and "Fetch" deletes it |
-| A connection with an old "fetched" time and a warning | Their repository could not be reached. You still see the last copy |
+| A connection with an old "fetched" time and a warning | Their repository could not be reached. You still see the last copy. Press "Troubleshoot" beside it |
 | "no post of yours uses this image" in the list at the top | Delete the file it names |
 | A warning beside a connection | Read it. If it says the public key is different, ask them before you trust it |

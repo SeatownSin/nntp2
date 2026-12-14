@@ -20,7 +20,11 @@ export function withFetchWarnings(list: Connections, fetched: Connections | unde
     connections: list.connections.map((c) => {
       const then = fetched.connections.find((f) => f.connection.publicKey === c.connection.publicKey);
       if (then === undefined || then.fetchedAt !== c.fetchedAt) return c;
-      return { ...c, warnings: [...new Set([...then.warnings, ...c.warnings])] };
+      return {
+        ...c,
+        warnings: [...new Set([...then.warnings, ...c.warnings])],
+        ...(then.unreachable && { unreachable: true }),
+      };
     }),
   };
 }

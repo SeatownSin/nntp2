@@ -57,6 +57,7 @@ export const THEMES: Readonly<Record<string, string>> = {
   publish: "Identity and connections",
   connect: "Identity and connections",
   "connection-line": "Identity and connections",
+  "easier-connections": "Identity and connections",
   connections: "Identity and connections",
   disconnect: "Identity and connections",
   pull: "Identity and connections",

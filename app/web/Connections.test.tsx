@@ -1,9 +1,9 @@
 import { screen, waitFor, within } from "@testing-library/react";
 import { describe, expect, test, vi } from "vitest";
-import type { Connections } from "../types.ts";
+import type { Connections, FoundConnections } from "../types.ts";
 import { api } from "./api.ts";
 import { ConnectionsBar } from "./Connections.tsx";
-import { BRIAN, connection, connections, PHIL, serve, show } from "./testing.tsx";
+import { BRIAN, connection, connections, ME, PHIL, serve, show } from "./testing.tsx";
 
 vi.mock("./api.ts");
 
@@ -33,6 +33,43 @@ describe("the list", () => {
     expect(within(second!).getByRole("button", { name: "phil" })).toBeDefined();
     expect(within(second!).queryByText("could not reach them")).toBeNull();
     expect(screen.queryByRole("alert")).toBeNull();
+  });
+
+  test("someone who was not reached, or has no copy, can be troubleshot, and no one else", async () => {
+    const { user } = await draw(
+      connections([{ ...brian, unreachable: true }, phil, connection(ME, "facet", { cloned: false })]),
+    );
+    const rows = screen.getAllByTestId("connection-row").map((row) => within(row));
+    expect(rows.map((row) => row.queryByRole("button", { name: "Troubleshoot" }) !== null)).toEqual([
+      true,
+      false,
+      true,
+    ]);
+
+    vi.mocked(api.troubleshoot).mockResolvedValue({
+      location: brian.connection.location,
+      checks: [
+        { name: "Git is installed", result: "ok", detail: "git version 2" },
+        { name: "Git can read it over SSH", result: "problem", detail: "Permission denied", fix: "Add a key." },
+      ],
+    });
+    await user.click(rows[0]!.getByRole("button", { name: "Troubleshoot" }));
+    expect(api.troubleshoot).toHaveBeenCalledExactlyOnceWith(BRIAN);
+    const dialog = within(screen.getByRole("dialog", { name: "Troubleshooting" }));
+    expect((await dialog.findAllByTestId("check")).map((c) => c.textContent)).toEqual([
+      "Git is installed: yesgit version 2",
+      "Git can read it over SSH: noPermission deniedAdd a key.",
+    ]);
+    expect(dialog.getByText(/^Something stops a fetch/)).toBeDefined();
+
+    vi.mocked(api.troubleshoot).mockResolvedValue({
+      location: brian.connection.location,
+      checks: [{ name: "Git can read it over SSH", result: "note", detail: "Permission denied" }],
+    });
+    await user.click(dialog.getByRole("button", { name: "Test again" }));
+    expect(await dialog.findByText(/^Nothing stops a fetch now/)).toBeDefined();
+    await user.click(dialog.getByRole("button", { name: "Close" }));
+    expect(screen.queryByRole("dialog")).toBeNull();
   });
 
   test("a stray is a name and nothing to press", async () => {
@@ -121,16 +158,110 @@ describe("adding one", () => {
     return { user, submit: () => user.click(dialog.getByRole("button", { name: "Add connection" })), dialog };
   }
 
+  const WHO = "GitHub address or username";
+  const HOME = "https://github.com/philLapsley/philLapsley-nntp2";
+  const found = { location: `${HOME}.git`, publicKey: PHIL, handle: "philLapsley" };
+  const values = () => [box(/^Location/).value, box(/^Display name/).value, box(/^Their public key/).value];
+
+  test("an address fills in the location and the handle at once, and the key once it is read", async () => {
+    const { user } = await open();
+    const answer = Promise.withResolvers<FoundConnections>();
+    vi.mocked(api.find).mockReturnValue(answer.promise);
+    await user.type(box(WHO), `${HOME}/tree/main{Enter}`);
+    expect(api.find).toHaveBeenCalledExactlyOnceWith({ who: `${HOME}/tree/main`, git: "https" });
+    expect(values()).toEqual([found.location, "philLapsley", ""]);
+    answer.resolve({ found: [{ ...found, handle: "phil" }] });
+    await waitFor(() => expect(values()).toEqual([found.location, "phil", PHIL]));
+    expect(box(CONNECTION).value).toBe(`connection: key=${PHIL} type=pull location=${found.location} handle=phil`);
+  });
+
+  test("an answer that comes after the location was changed is not filled in", async () => {
+    const { user } = await open();
+    const answer = Promise.withResolvers<FoundConnections>();
+    vi.mocked(api.find).mockReturnValue(answer.promise);
+    await user.type(box(WHO), `${HOME}{Enter}`);
+    await user.clear(box(/^Location/));
+    await user.type(box(/^Location/), LOCATION);
+    answer.resolve({ found: [found] });
+    await screen.findByTestId("found");
+    expect(values()).toEqual([LOCATION, "", ""]);
+  });
+
+  test("a username with one repository fills everything in, and with several there is a choice", async () => {
+    const { user } = await open();
+    vi.mocked(api.find).mockResolvedValue({ account: "philLapsley", found: [found] });
+    await user.type(box(WHO), "philLapsley{Enter}");
+    await waitFor(() => expect(values()).toEqual([found.location, "philLapsley", PHIL]));
+    expect(screen.queryByRole("radio", { name: /philLapsley/ })).toBeNull();
+
+    const other = { location: "https://github.com/philLapsley/b-nntp2.git", publicKey: BRIAN, handle: "brianKantor" };
+    vi.mocked(api.find).mockResolvedValue({ account: "philLapsley", found: [found, other] });
+    await user.click(button("Find"));
+    await user.click(await screen.findByRole("radio", { name: /^brianKantor/ }));
+    expect(values(), "nothing of the first is left").toEqual([other.location, "brianKantor", BRIAN]);
+    expect(screen.getByRole<HTMLInputElement>("radio", { name: /^brianKantor/ }).checked).toBe(true);
+  });
+
+  test("a username with none, and one that cannot be read, say so", async () => {
+    const { user } = await open();
+    vi.mocked(api.find).mockResolvedValue({ account: "philLapsley", found: [] });
+    await user.type(box(WHO), "philLapsley{Enter}");
+    expect(await screen.findByText(/^philLapsley has no repository on GitHub/)).toBeDefined();
+
+    vi.mocked(api.find).mockResolvedValue({ found: [{ location: found.location, problem: "could not read it" }] });
+    await user.click(button("Find"));
+    const row = within(await screen.findByTestId("found"));
+    expect(row.getByText("could not read it")).toBeDefined();
+    vi.mocked(api.troubleshoot).mockResolvedValue({ location: found.location, checks: [] });
+    await user.click(row.getByRole("button", { name: "Troubleshoot" }));
+    expect(api.troubleshoot).toHaveBeenCalledWith(found.location);
+  });
+
+  test("a connection line in the first box is taken as one", async () => {
+    const { user } = await open();
+    await user.click(box(WHO));
+    await user.paste(LINE);
+    await user.click(button("Find"));
+    expect(api.find).not.toHaveBeenCalled();
+    expect(values()).toEqual([LOCATION, "phil", PHIL]);
+  });
+
+  test("the display name starts as the handle, and is an alias only once it is changed", async () => {
+    const { user, submit } = await open();
+    vi.mocked(api.connect).mockRejectedValue(new Error("refused"));
+    const name = box(/^Display name/);
+    expect(name.placeholder).toBe("enter name here");
+    await user.type(box(/^Location/), found.location);
+    expect(name.value).toBe("philLapsley");
+    expect(box(CONNECTION).value).not.toContain("alias");
+    await user.clear(name);
+    expect(name.value, "it can be emptied").toBe("");
+    await user.type(name, "Phil");
+    expect(box(CONNECTION).value).toBe(`connection: type=pull location=${found.location} alias=Phil`);
+    await submit();
+    expect(api.connect).toHaveBeenLastCalledWith({ location: found.location, alias: "Phil", git: "https" });
+  });
+
+  test("the git mode can be changed here, and says what it means", async () => {
+    const { user } = await open();
+    expect(screen.getByText(/^Git reads GitHub over HTTPS/)).toBeDefined();
+    await user.click(screen.getByRole("radio", { name: "CLI" }));
+    expect(screen.getByText(/^Git signs in to GitHub with its command-line tool/)).toBeDefined();
+    vi.mocked(api.find).mockResolvedValue({ account: "philLapsley", found: [] });
+    await user.type(box(WHO), "philLapsley{Enter}");
+    expect(api.find).toHaveBeenCalledWith({ who: "philLapsley", git: "cli" });
+  });
+
   test("a pasted line fills the boxes, and a box changes the line", async () => {
     const { user } = await open();
     await user.click(box(CONNECTION));
     await user.paste(LINE);
-    expect([box(/^Location/).value, box(/^Alias/).value, box(/^Their public key/).value]).toEqual([
+    expect([box(/^Location/).value, box(/^Display name/).value, box(/^Their public key/).value]).toEqual([
       LOCATION,
       "phil",
       PHIL,
     ]);
-    await user.type(box(/^Alias/), "Lapsley");
+    await user.type(box(/^Display name/), "Lapsley");
     expect(box(CONNECTION).value).toBe(LINE.replace("alias=phil", "alias=philLapsley"));
     await user.clear(box(/^Their public key/));
     expect(box(CONNECTION).value).toBe(`connection: type=pull location=${LOCATION} alias=philLapsley`);
@@ -140,7 +271,7 @@ describe("adding one", () => {
     const { user, dialog } = await open();
     await user.click(box(CONNECTION));
     await user.paste(`key=short location=${LOCATION}`);
-    expect(dialog.getByRole("status").textContent).toBe("The public key must be 64 lowercase hex characters.");
+    expect(dialog.getByText("The public key must be 64 lowercase hex characters.").role).toBe("status");
     expect(dialog.getByRole<HTMLButtonElement>("button", { name: "Add connection" }).disabled).toBe(true);
   });
 
@@ -150,7 +281,12 @@ describe("adding one", () => {
     await user.click(box(CONNECTION));
     await user.paste(LINE);
     await submit();
-    expect(api.connect).toHaveBeenCalledExactlyOnceWith({ location: LOCATION, alias: "phil", key: PHIL });
+    expect(api.connect).toHaveBeenCalledExactlyOnceWith({
+      location: LOCATION,
+      alias: "phil",
+      key: PHIL,
+      git: "https",
+    });
     expect((await screen.findByTestId("added-key")).textContent).toBe(PHIL);
     expect(screen.getByRole("dialog", { name: "Added phil" })).toBeDefined();
     await user.click(button("OK"));
@@ -162,8 +298,9 @@ describe("adding one", () => {
     vi.mocked(api.connect).mockRejectedValue(new Error("no profile there"));
     await user.type(box(/^Location/), LOCATION);
     await submit();
-    expect(api.connect, "only what was given").toHaveBeenCalledWith({ location: LOCATION });
+    expect(api.connect, "only what was given").toHaveBeenCalledWith({ location: LOCATION, git: "https" });
     expect((await screen.findByRole("alert")).textContent).toBe("no profile there");
     expect(box(/^Location/).value).toBe(LOCATION);
+    expect(button("Troubleshoot")).toBeDefined();
   });
 });
