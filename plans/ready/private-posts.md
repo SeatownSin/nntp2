@@ -129,7 +129,10 @@ about each on its own.
    owner could ever read.
 3. It does not resist a future quantum computer that breaks X25519, and the
    encrypted posts will still be public then.
-4. It has no images. [Media](../done/media.md) are public files.
+4. It has no images. [Media](../done/media.md) are public files. When private
+   posts get them, each is encrypted with a random key of its own, and that
+   key and the file's name go inside the sealed post, as "Decided" in
+   [blob-storage](../todo/blob-storage.md) says.
 
 ## Steps
 

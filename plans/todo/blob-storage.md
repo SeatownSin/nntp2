@@ -8,8 +8,19 @@ large a repository grows, so video, audio and many images need another
 place. It is the same direction as [static-hosting](static-hosting.md): the
 place the data is fetched from.
 
-This is an exploration. It says what is known, and nothing here is
-designed.
+This is an exploration. It says what is known, and one thing is decided.
+
+## Decided
+
+Media in a private post is always encrypted, wherever it is kept: in the
+content repository, in a blob store or on any other host. Each file has a
+random key of its own. That key and the file's name are inside the sealed
+post, and the public item names neither. A host's own access control is never
+what keeps a private file private.
+
+It follows that only the author, and the people who can open the post, can
+tell which stored files belong to it. Removing files that nothing names, and
+refusing to publish one, have to open the author's own private posts first.
 
 ## Can media be signed?
 
@@ -80,8 +91,8 @@ gate is for hiding signal. The encryption is the access control.
 ## What it costs and what it shows
 
 1. **Signal.** An encrypted blob still shows that it exists, when, and how
-   large it is, and a video is a very different size from a photo. If the
-   public item names the blob, it also shows which private post has media.
+   large it is, and a video is a very different size from a photo. Its time
+   of upload can also suggest which private post it belongs to.
    See [signal](signal.md), whose rule for now is to accept it and say so.
 2. **The author becomes a host.** Whoever owns the bucket can see who
    fetches what, when and from where. On GitHub that is GitHub. With your
@@ -107,12 +118,10 @@ gate is for hiding signal. The encryption is the access control.
 3. Which kinds of media, and the limit for each.
 4. Whether a blob can be fetched in pieces, to play a video without all of
    it, and how a piece is checked against a hash of the whole.
-5. Whether the public item names an encrypted blob, or only the sealed
-   post does, so that an onlooker cannot tie the two together.
-6. Whether a copy of a connection's blobs is kept locally, as a copy of
+5. Whether a copy of a connection's blobs is kept locally, as a copy of
    their repository is, or fetched when shown. Fetching when shown tells
    the host what you are reading.
-7. Whether this waits for static hosting, since both change what a
+6. Whether this waits for static hosting, since both change what a
    `location` is.
-8. Whether a gate in front of the store is worth running, for the signal
+7. Whether a gate in front of the store is worth running, for the signal
    it hides, given that encryption already controls who can read.
