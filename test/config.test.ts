@@ -71,3 +71,49 @@ test("the key file follows your content repository", () => {
   assert.equal(config["keyFile"], "/tmp/elsewhere/identity.key");
   assert.equal(config["connectionsDir"], path.join(root, "connections"));
 });
+
+// What the server and the scripts ask for, in a fresh process as above.
+function serverSettings(env: Record<string, string>): unknown {
+  const script = `import * as c from ${JSON.stringify(path.join(root, "src/config.ts"))};
+    console.log(JSON.stringify([c.appPort(), c.walkthroughPort(), c.chromeSetting() ?? null,
+      c.simulationDirIn("/beside"), c.experimentsDirIn("/beside")]));`;
+  const result = spawnSync(process.execPath, ["--input-type=module", "-e", script], {
+    cwd: os.tmpdir(),
+    env: { PATH: process.env["PATH"] ?? "", NODE_CONFIG_DIR: committed(), ...env },
+    encoding: "utf8",
+  });
+  assert.equal(result.status, 0, result.stderr);
+  return JSON.parse(result.stdout);
+}
+
+test("the server and the scripts have defaults, and the environment overrides them", () => {
+  assert.deepEqual(serverSettings({}), [4000, 4200, null, "/beside/nntp2-sim", "/beside/nntp2-experiments"]);
+  assert.deepEqual(
+    serverSettings({ PORT: "4100", CHROME: "/chrome", NNTP2_SIM_DIR: "/sim", NNTP2_EXPERIMENTS_DIR: "/experiments" }),
+    [4100, 4100, "/chrome", "/sim", "/experiments"],
+  );
+});
+
+test("a bad port stops what uses it, and no other command", () => {
+  for (const PORT of ["abc", "0", "65536", "40.5"]) {
+    assert.throws(() => serverSettings({ PORT }), /bad port/, PORT);
+  }
+  assert.equal(load({ NODE_CONFIG_DIR: committed(), PORT: "abc" }, os.tmpdir())["meDir"], path.join(root, "me"));
+});
+
+// Neither run gets as far as starting a server.
+test("sim.sh takes its settings from the same files", () => {
+  const dir = committed();
+  fs.writeFileSync(path.join(dir, "local.json"), JSON.stringify({ simulation: { dir: "/no/such/sim" } }));
+  const sim = (env: Record<string, string>) =>
+    spawnSync(path.join(root, "scripts/sim.sh"), ["--no-open", "philLapsley"], {
+      env: { ...process.env, NODE_CONFIG_DIR: dir, ...env },
+      encoding: "utf8",
+    });
+  const unknown = sim({});
+  assert.equal(unknown.status, 2, unknown.stderr);
+  assert.match(unknown.stderr, /no simulated user philLapsley in \/no\/such\/sim/);
+  const bad = sim({ PORT: "abc" });
+  assert.equal(bad.status, 2, bad.stderr);
+  assert.match(bad.stderr, /bad port "abc"/);
+});

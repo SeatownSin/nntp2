@@ -8,15 +8,15 @@
  *
  * It starts the app with `scripts/sim.sh --branch`, and drives Chrome with no
  * window over its DevTools protocol. `--keep` leaves the branch and the
- * checkouts to look at. A failed run keeps them too. Set `CHROME` if Chrome
- * is not in its usual place.
+ * checkouts to look at. A failed run keeps them too. Set `CHROME`, or
+ * `walkthrough.chrome` in `config/local.json`, if Chrome is not in its usual place.
  */
 import { type ChildProcess, spawn, spawnSync } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { parseArgs } from "node:util";
-import { root } from "../src/config.ts";
+import { chromeSetting, root, walkthroughPort } from "../src/config.ts";
 import { IMAGES, SECRET, SVG, TAGGED } from "../test/images.ts";
 
 /** How long to wait for anything, with a push or a fetch from GitHub in it. */
@@ -664,7 +664,7 @@ async function scenarios(
 
 function chromePath(): string {
   const usual = [
-    process.env["CHROME"],
+    chromeSetting(),
     "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome",
     "/usr/bin/google-chrome",
     "/usr/bin/chromium",
@@ -701,7 +701,7 @@ async function startApps(
 ): Promise<string[]> {
   const args = ["--no-open", "--branch", branch, ...newer.flatMap((user) => ["--newer", user]), ...users];
   const sim = spawn(path.join(root, "scripts/sim.sh"), args, {
-    env: { ...process.env, PORT: process.env["PORT"] ?? "4200" },
+    env: { ...process.env, PORT: String(walkthroughPort()) },
     stdio: ["ignore", "pipe", "pipe"],
     detached: true,
   });

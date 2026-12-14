@@ -754,9 +754,11 @@ npm run walkthrough                      run docs/walkthrough.md in Chrome on a 
 
 Configuration uses the [`config`](https://www.npmjs.com/package/config)
 module and lives in `config/`. Relative paths start at the root of this
-repository, wherever the tool is run from. The key file is the exception: a
+repository, wherever the tool is run from. The key file is an exception: a
 relative path starts at `me.dir`, so the key stays with your content
-repository. A leading `~` means your home directory.
+repository. `simulation.dir` and `experiments.dir` are the others: a relative
+path starts at the directory that holds the main checkout, so every worktree
+finds the same ones. A leading `~` means your home directory.
 
 | Setting            | Default        | Environment variable |
 |--------------------|----------------|----------------------|
@@ -764,6 +766,15 @@ repository. A leading `~` means your home directory.
 | `connections.dir`  | `connections`  | `NNTP2_CONNECTIONS_DIR` |
 | `identity.keyFile` | `identity.key` | `NNTP2_KEY_FILE`     |
 | `branch`           | none: each repository's default branch | `NNTP2_BRANCH` |
+| `port`             | `4000`         | `PORT`               |
+| `simulation.dir`   | `nntp2-sim`    | `NNTP2_SIM_DIR`      |
+| `experiments.dir`  | `nntp2-experiments` | `NNTP2_EXPERIMENTS_DIR` |
+| `walkthrough.port` | `4200`         | `PORT`               |
+| `walkthrough.chrome` | none: the usual places | `CHROME`     |
+
+`port` is where the local app listens, and where `npm run sim` starts
+counting. The walkthrough has a port of its own, so that it can run beside
+the app. `PORT` sets whichever of the two you are starting.
 
 To change a setting on your machine, create `config/local.json` with just the
 values that differ. Git ignores it.
@@ -794,8 +805,8 @@ cp .env.example .env
 
 #### What reads the configuration
 
-Only the command-line tool reads configuration, through `src/config.ts`. The
-rest of the code takes paths as arguments, so it can also run in a browser.
+The command-line tool, the app's server and the scripts read configuration,
+through `src/config.ts`. The rest of the code takes paths as arguments, so it can also run in a browser.
 
 ## Open questions
 

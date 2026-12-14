@@ -1,7 +1,8 @@
 /**
  * The application's configuration, read once from the `config/` directory of
- * this repository. Only the command-line tool imports this. Everything else
- * takes paths as arguments, so it can also run in a browser.
+ * this repository. Only the command-line tool, the app's server and the
+ * scripts import this. Everything else takes paths as arguments, so it can
+ * also run in a browser.
  */
 import fs from "node:fs";
 import os from "node:os";
@@ -79,3 +80,43 @@ export const config: Config = {
   // repository: a relative path starts there, not at the code repository.
   keyFile: resolvePath(meDir, raw.get<string>("identity.keyFile")),
 };
+
+// The settings below are for the app's server and the scripts. They are
+// functions, so that a bad one stops only what uses it, and not every command.
+
+function portNumber(name: string): number {
+  const value = raw.get<unknown>(name);
+  const port = Number(value);
+  if (!Number.isInteger(port) || port <= 0 || port > 65535) throw new Error(`bad ${name} ${JSON.stringify(value)}`);
+  return port;
+}
+
+/** The port the local app listens on. */
+export function appPort(): number {
+  return portNumber("port");
+}
+
+/** The port the walkthrough starts the first user's app on. */
+export function walkthroughPort(): number {
+  return portNumber("walkthrough.port");
+}
+
+/** Where Chrome is, for the walkthrough. Absent: look in the usual places. */
+export function chromeSetting(): string | undefined {
+  const file = raw.get<string>("walkthrough.chrome");
+  return file === "" ? undefined : resolvePath(root, file);
+}
+
+/**
+ * Holds a directory for each simulated user. `beside` is the directory that
+ * holds the main checkout: a relative path starts there, so that every
+ * worktree finds the same users.
+ */
+export function simulationDirIn(beside: string): string {
+  return resolvePath(beside, raw.get<string>("simulation.dir"));
+}
+
+/** Holds the checkouts of each experiment. `beside` is as for `simulationDirIn`. */
+export function experimentsDirIn(beside: string): string {
+  return resolvePath(beside, raw.get<string>("experiments.dir"));
+}

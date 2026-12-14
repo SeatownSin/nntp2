@@ -45,6 +45,9 @@ description: Read this when you decide where a file, a setting or a piece of sta
    environment, and a row in the table under "Configuration" in the
    [README](../../../README.md). One place then says what can be set and
    what it is when nobody sets it.
+   A setting that only the server or a script uses is a function there, not a
+   field of `Config`, so that a bad value does not stop every command. A
+   shell script asks `src/config.ts` for it, as `scripts/sim.sh` does.
 2. Do not read `process.env` for a setting anywhere else. A setting read
    that way has no default anyone can find and is in no table.
 3. Never put a secret in `config/`, in `default.json` or in `local.json`.
@@ -58,13 +61,6 @@ description: Read this when you decide where a file, a setting or a piece of sta
    `src/config.ts`, and to `.env.example` with a short comment and no value.
    `loadSecrets` puts it in `process.env`. Do not add it to `Config`, which
    gets printed and passed around.
-
-### Not built yet
-
-1. Four settings are read straight from the environment: `PORT` in
-   `app/server.ts`, `NNTP2_SIM_DIR` and `NNTP2_EXPERIMENTS_DIR` in
-   `scripts/experiment.ts`, and `CHROME` in `scripts/walkthrough.ts`:
-   [settings-through-config](../../../plans/todo/settings-through-config.md).
 
 ## Content repositories outlive the tools
 
