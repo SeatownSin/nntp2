@@ -1,38 +1,14 @@
 import { screen, waitFor } from "@testing-library/react";
 import { afterEach, describe, expect, test, vi } from "vitest";
 import { MAX_IMAGE_BYTES } from "../../src/image.ts";
-import { AddImage, choose, Chosen, type ChosenImage, toBase64 } from "./Images.tsx";
-import { show } from "./testing.tsx";
+import type { ChosenImage } from "./chosenImage.ts";
+import { AddImage, Chosen } from "./Images.tsx";
+import { jpeg, show } from "./testing.tsx";
 
 vi.mock("./api.ts");
 afterEach(() => void vi.unstubAllGlobals());
 
-/** A file that starts as a JPEG does, and is `size` bytes long. */
-const jpeg = (size = 10) => {
-  const bytes = new Uint8Array(size);
-  bytes.set([0xff, 0xd8, 0xff]);
-  return new File([bytes], "photo.jpg", { type: "image/jpeg" });
-};
-
 describe("choosing", () => {
-  test("an image that can be posted has no problem and no description yet", async () => {
-    const file = jpeg();
-    const image = await choose(file);
-    expect(image).toEqual({ id: image.id, file, alt: "" });
-    expect((await choose(file)).id, "the same file again is another image").not.toBe(image.id);
-  });
-
-  test("what a file is comes from its bytes, not its name", async () => {
-    const text = new File(["not a picture"], "photo.jpg", { type: "image/jpeg" });
-    expect((await choose(text)).problem).toBe("not an image");
-    expect((await choose(new Blob([]))).problem).toBe("not an image");
-  });
-
-  test("an image may be as large as the limit and no larger", async () => {
-    expect((await choose(jpeg(MAX_IMAGE_BYTES))).problem).toBeUndefined();
-    expect((await choose(jpeg(MAX_IMAGE_BYTES + 1))).problem).toBe("too large");
-  });
-
   test('"Add image" hands over the file chosen, and the same one again', async () => {
     const onAdd = vi.fn<(image: ChosenImage) => void>();
     const { user, container } = show(<AddImage onAdd={onAdd} />);
@@ -47,11 +23,6 @@ describe("choosing", () => {
     }
     expect(onAdd.mock.lastCall![0].file).toBe(file);
   });
-});
-
-test("the bytes of a file in base64", async () => {
-  expect(await toBase64(new Blob([new Uint8Array([0, 255, 128])]))).toBe("AP+A");
-  expect(await toBase64(new Blob([]))).toBe("");
 });
 
 describe("a chosen image", () => {

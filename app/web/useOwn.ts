@@ -1,0 +1,42 @@
+import { useRef, useState } from "react";
+import type { ItemView } from "../types.ts";
+import { usePanelFocus } from "./focus.ts";
+import { everyVersion } from "./itemKey.ts";
+import type { FeedActions } from "./useFeedActions.ts";
+
+/**
+ * Editing and removing one item of your own. An edit starts from the item as
+ * it is, and stays open until it is saved. Only a post has a title to send.
+ */
+export function useOwn(item: ItemView, isPost: boolean, actions: FeedActions) {
+  const [mode, setMode] = useState<"view" | "edit" | "remove">("view");
+  const [title, setTitle] = useState("");
+  const [text, setText] = useState("");
+  const { opener, box } = usePanelFocus<HTMLTextAreaElement>(mode === "edit");
+  const removeButton = useRef<HTMLButtonElement>(null);
+  return {
+    mode,
+    title,
+    setTitle,
+    text,
+    setText,
+    /** For the "Edit" button, the box it opens, and the "Remove" button. */
+    opener,
+    box,
+    removeButton,
+    edit: () => {
+      setTitle(item.title ?? "");
+      setText(item.text ?? "");
+      setMode("edit");
+    },
+    askRemove: () => setMode("remove"),
+    cancel: () => setMode("view"),
+    canSave: !actions.busy && text.trim() !== "",
+    save: () => void actions.edit(item.key, { ...(isPost ? { title } : {}), text }).then((ok) => ok && setMode("view")),
+    /** Removes every version, and stops asking at once. */
+    remove: () => {
+      setMode("view");
+      void actions.remove(everyVersion(item), removeButton.current);
+    },
+  };
+}

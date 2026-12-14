@@ -1,0 +1,57 @@
+import { useRef, useState } from "react";
+import { moveFocus } from "./focus.ts";
+import { lastError } from "./lastError.ts";
+import { useEdit, useFeedBusy, useReact, useRemove, useReply, useUnreact } from "./queries.ts";
+
+/** Shown after a reaction is taken back. See "Published is permanent" in the content skill. */
+const REMOVED = "Removed from your repository. If you had published it, copies may remain.";
+
+/** What a thread can do to your content, each returning whether it worked. */
+export interface FeedActions {
+  readonly busy: boolean;
+  readonly reply: (ref: string, text: string) => Promise<boolean>;
+  readonly react: (ref: string, emoji: string, remove: boolean) => Promise<boolean>;
+  readonly edit: (ref: string, change: { title?: string; text: string }) => Promise<boolean>;
+  /** `button` is the one that asked, which goes when the item does. */
+  readonly remove: (ref: string, button: Element | null) => Promise<boolean>;
+}
+
+/**
+ * The changes that every thread in the feed shares, and what the last one has
+ * to say: a notice, or the error when it failed. `heading` is the feed's own,
+ * which gets the focus when what had it is removed.
+ */
+export function useFeedActions() {
+  const [notice, setNotice] = useState<string>();
+  const heading = useRef<HTMLHeadingElement>(null);
+  const busy = useFeedBusy();
+  const [reply, react, unreact, edit, remove] = [useReply(), useReact(), useUnreact(), useEdit(), useRemove()];
+
+  /** Waits for a change, then shows `after`. Reports whether it worked. */
+  const done = (change: Promise<unknown>, after?: string) =>
+    change.then(
+      () => {
+        setNotice(after);
+        return true;
+      },
+      // `lastError` shows the error.
+      () => {
+        setNotice(undefined);
+        return false;
+      },
+    );
+
+  const actions: FeedActions = {
+    busy,
+    reply: (ref, text) => done(reply.mutateAsync({ ref, text })),
+    react: (ref, emoji, remove) =>
+      remove ? done(unreact.mutateAsync({ ref, emoji }), REMOVED) : done(react.mutateAsync({ ref, emoji })),
+    edit: (ref, change) => done(edit.mutateAsync({ ref, ...change })),
+    remove: async (ref, button) => {
+      const worked = await done(remove.mutateAsync(ref), REMOVED);
+      if (worked) moveFocus(button, heading.current);
+      return worked;
+    },
+  };
+  return { actions, notice, error: lastError([reply, react, unreact, edit, remove]), heading };
+}

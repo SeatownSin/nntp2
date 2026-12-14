@@ -6,7 +6,7 @@
  * test reaches a real server.
  */
 import { QueryClientProvider } from "@tanstack/react-query";
-import { render, renderHook } from "@testing-library/react";
+import { act, render, renderHook } from "@testing-library/react";
 import { userEvent } from "@testing-library/user-event";
 import axe from "axe-core";
 import { StrictMode } from "react";
@@ -25,6 +25,7 @@ import type {
 import { api } from "./api.ts";
 import { createClient } from "./client.ts";
 import { mutationCache } from "./operations.ts";
+import type { FeedActions } from "./useFeedActions.ts";
 
 if (!vi.isMockFunction(api.status)) throw new Error('a test of the front end needs vi.mock("./api.ts")');
 
@@ -155,6 +156,15 @@ export const feed = (...threads: ThreadView[]): Feed => ({ threads });
 /** What signing an item returns: its key, and the feed it is now in. */
 export const signed = (...threads: ThreadView[]): Signed => ({ key: `${ME}/new/1`, feed: feed(...threads) });
 
+/** What a thread can do, each of which works unless a test says otherwise. */
+export const feedActions = (busy = false) => ({
+  busy,
+  reply: vi.fn<FeedActions["reply"]>().mockResolvedValue(true),
+  react: vi.fn<FeedActions["react"]>().mockResolvedValue(true),
+  edit: vi.fn<FeedActions["edit"]>().mockResolvedValue(true),
+  remove: vi.fn<FeedActions["remove"]>().mockResolvedValue(true),
+});
+
 /** What is not published: nothing, unless `change` says. */
 export const unpublished = (change: Partial<PublishState> = {}): PublishState => ({
   changes: [],
@@ -165,6 +175,13 @@ export const unpublished = (change: Partial<PublishState> = {}): PublishState =>
   upgrades: [],
   ...change,
 });
+
+/** A file that starts as a JPEG does, and is `size` bytes long. */
+export const jpeg = (size = 10) => {
+  const bytes = new Uint8Array(size);
+  bytes.set([0xff, 0xd8, 0xff]);
+  return new File([bytes], "photo.jpg", { type: "image/jpeg" });
+};
 
 /** What the server has on disk, and returns to each `GET`. */
 export interface Disk {
@@ -206,6 +223,13 @@ export function show(ui: React.ReactNode) {
 export function run<Result>(useIt: () => Result) {
   return renderHook(useIt, { wrapper: page() });
 }
+
+/** Does `change`, which starts something whose answer is there already, and waits for what follows from it. */
+export const settle = (change: () => void) =>
+  act(async () => {
+    change();
+    await Promise.resolve();
+  });
 
 /**
  * Fails with each rule of WCAG 2.2, level AA, that `container` breaks, and the

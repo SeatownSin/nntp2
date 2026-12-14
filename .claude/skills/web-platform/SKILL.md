@@ -58,8 +58,8 @@ MDN teams. How the front end's own code is built is in the
    does nothing.
 3. Show a menu or a picker that floats over the page, such as the list of
    unpublished changes in `app/web/Publish.tsx` or the emoji in
-   `app/web/Feed.tsx`, with `popover`. It closes when the user clicks elsewhere or
-   presses Escape.
+   `app/web/Respond.tsx`, with `popover`. It closes when the user clicks elsewhere
+   or presses Escape.
 4. Let the browser check a form: `required`, `type`, `pattern`,
    `maxlength`. Style a field that fails with `:user-invalid`, which waits
    until the user has typed. Add a check in script only for what those

@@ -1,0 +1,31 @@
+import { describe, expect, test, vi } from "vitest";
+import { MAX_IMAGE_BYTES } from "../../src/image.ts";
+import { choose, toBase64 } from "./chosenImage.ts";
+import { jpeg } from "./testing.tsx";
+
+vi.mock("./api.ts");
+
+describe("choosing", () => {
+  test("an image that can be posted has no problem and no description yet", async () => {
+    const file = jpeg();
+    const image = await choose(file);
+    expect(image).toEqual({ id: image.id, file, alt: "" });
+    expect((await choose(file)).id, "the same file again is another image").not.toBe(image.id);
+  });
+
+  test("what a file is comes from its bytes, not its name", async () => {
+    const text = new File(["not a picture"], "photo.jpg", { type: "image/jpeg" });
+    expect((await choose(text)).problem).toBe("not an image");
+    expect((await choose(new Blob([]))).problem).toBe("not an image");
+  });
+
+  test("an image may be as large as the limit and no larger", async () => {
+    expect((await choose(jpeg(MAX_IMAGE_BYTES))).problem).toBeUndefined();
+    expect((await choose(jpeg(MAX_IMAGE_BYTES + 1))).problem).toBe("too large");
+  });
+});
+
+test("the bytes of a file in base64", async () => {
+  expect(await toBase64(new Blob([new Uint8Array([0, 255, 128])]))).toBe("AP+A");
+  expect(await toBase64(new Blob([]))).toBe("");
+});

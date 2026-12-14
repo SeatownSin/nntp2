@@ -1,52 +1,22 @@
-import { useId, useState } from "react";
-import { readWho } from "../../src/githubaddress.ts";
+import { useId } from "react";
 import type { Found } from "../types.ts";
 import { ErrorText } from "./common.tsx";
-import { useFind } from "./queries.ts";
 import { Troubleshoot } from "./Troubleshoot.tsx";
+import { type FindTarget, useFindConnection } from "./useFindConnection.ts";
 
 /**
  * Finds someone by their username or an address, and fills in the rest.
  * `location` is the one filled in now, which is the one chosen.
  */
-export function FindConnection(props: {
-  location: string;
-  onLocation: (location: string) => void;
-  onFound: (found: Found) => void;
-  /** Called with a connection line, which needs no finding. */
-  onLine: (line: string) => void;
-}) {
-  const { location, onLocation, onFound, onLine } = props;
-  const [text, setText] = useState("");
-  const find = useFind();
+export function FindConnection(props: FindTarget) {
+  const { text, setText, result, choose, ...find } = useFindConnection(props);
   const group = useId();
-  const choose = (found: Found) => {
-    onLocation(found.location);
-    onFound(found);
-  };
-  const start = (who: string) => {
-    if (/(^|\s)location=/.test(who)) {
-      onLine(who);
-      setText("");
-      return;
-    }
-    const read = readWho(who);
-    // What the address says is there at once, and the profile follows.
-    if (read !== undefined && "location" in read) onLocation(read.location);
-    find.mutate(who.trim(), {
-      onSuccess({ account, found }) {
-        if (account === undefined) found.forEach(onFound);
-        else if (found.length === 1) choose(found[0]!);
-      },
-    });
-  };
-  const result = find.data;
   return (
     <form
       className="find"
       onSubmit={(e) => {
         e.preventDefault();
-        start(text);
+        find.start();
       }}
     >
       <label>
@@ -61,8 +31,8 @@ export function FindConnection(props: {
           required
         />
       </label>
-      <button type="submit" className="secondary" disabled={find.isPending}>
-        {find.isPending ? "Looking…" : "Find"}
+      <button type="submit" className="secondary" disabled={find.looking}>
+        {find.looking ? "Looking…" : "Find"}
       </button>
       <ErrorText error={find.error} />
       <div role="status" className="small">
@@ -80,7 +50,7 @@ export function FindConnection(props: {
             <li key={f.location} data-testid="found">
               {result.found.length > 1 ? (
                 <label className="check">
-                  <input type="radio" name={group} checked={f.location === location} onChange={() => choose(f)} />
+                  <input type="radio" name={group} checked={f.location === props.location} onChange={() => choose(f)} />
                   <FoundName found={f} />
                 </label>
               ) : (
