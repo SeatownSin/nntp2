@@ -319,6 +319,10 @@ everything it does have, including responses to a missing item.
    that was valid before such a change is valid after it.
 3. A change that would make an older reader misread a file uses a new value
    in the `nntp2` header. A reader rejects a version it does not know.
+4. Some parts are the same in every version, so that any reader can check who
+   signed a file and which version it is: the `sig` line and what it covers,
+   how headers and the body are divided, the `nntp2`, `author`, `id` and
+   `version` headers, the kind of key, and the paths of profiles and items.
 
 ## Open questions
 
