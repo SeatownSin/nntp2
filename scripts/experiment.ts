@@ -15,7 +15,8 @@ import fs from "node:fs/promises";
 import path from "node:path";
 import { branchName, config, root } from "../src/config.ts";
 import { currentBranch, deleteRemoteBranch, isRepository, remoteUrl } from "../src/git.ts";
-import { initRepository, loadKeyFile } from "../src/store.ts";
+import { loadKeyFile } from "../src/own/keyfile.ts";
+import { initRepository } from "../src/own/repository.ts";
 
 const USAGE = `usage:
   npm run experiment -- start <branch> [me | <simulated user>]...   make a checkout on the branch for each user

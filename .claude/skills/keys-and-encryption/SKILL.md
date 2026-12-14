@@ -26,7 +26,7 @@ description: Read this when you change `src/keys.ts`, add anything that signs, v
    and its history cannot be taken back. The content repository's
    `.gitignore` must list `identity.key`.
 3. Before any command commits or pushes a content repository, it must call
-   `checkKeyIgnored` in `src/store.ts`, which stops unless git ignores the key
+   `checkKeyIgnored` in `src/own/keyfile.ts`, which stops unless git ignores the key
    file and does not track it. `createKeyFile` adds the `.gitignore` entry
    and runs the same check before it writes the key.
 4. Never write the secret anywhere else. Not in logs, error messages, test

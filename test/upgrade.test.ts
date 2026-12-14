@@ -51,8 +51,10 @@ const { readItem } = await import("../src/item.ts");
 const { readProfile } = await import("../src/profile.ts");
 const { FORMAT, InvalidFile, NewerFormat } = await import("../src/signed.ts");
 const { loadIdentity } = await import("../src/keys.ts");
-const { publish, publishState, updateOwnProfile, UpgradeError, upgradeOwn, writeOwnItem } =
-  await import("../src/store.ts");
+const { writeOwnItem } = await import("../src/own/items.ts");
+const { updateOwnProfile } = await import("../src/own/profile.ts");
+const { publish, publishState } = await import("../src/own/publish.ts");
+const { UpgradeError, upgradeOwn } = await import("../src/own/upgrade.ts");
 const { readTree } = await import("../src/tree.ts");
 const { repositoryUpgrade } = await import("../src/verbs/repository.ts");
 const { git, newUser, signedAt, tempDir } = await import("./helpers.ts");

@@ -6,7 +6,7 @@ import path from "node:path";
 import { test, type TestContext } from "node:test";
 import { connect, findConnections, profileAt, refreshConnections } from "../src/connections.ts";
 import { clone, wayEnv, WAYS } from "../src/git.ts";
-import { readOwnProfile } from "../src/store.ts";
+import { readOwnProfile } from "../src/own/profile.ts";
 import { troubleshoot } from "../src/troubleshoot.ts";
 import type { Troubleshooting } from "../src/views.ts";
 import { connectionCreate, connectionTroubleshoot } from "../src/verbs/connection.ts";

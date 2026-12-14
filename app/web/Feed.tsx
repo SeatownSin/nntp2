@@ -16,7 +16,7 @@ const OFFERED = ["👍", "❤️", "😂", "🎉", "😮", "😢"];
 /** Shown after a reaction is taken back. See "Published is permanent" in the content skill. */
 const REMOVED = "Removed from your repository. If you had published it, copies may remain.";
 
-/** Shown before an edit is saved. Matches `edited` in src/store.ts. */
+/** Shown before an edit is saved. Matches `edited` in src/own/items.ts. */
 const EDIT_NOTE = "Earlier versions stay in your repository, and anyone who fetched them may keep them.";
 
 /** Replies indent under their parent up to this depth, and no further. */

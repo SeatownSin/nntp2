@@ -1,7 +1,7 @@
 /** The user's own posts and replies, once they are written. */
 import type { Identity } from "../keys.ts";
 import { formatRef } from "../ref.ts";
-import { editOwnItem, removeOwnItem, removeOwnVersion } from "../store.ts";
+import { editOwnItem, removeOwnItem, removeOwnVersion } from "../own/items.ts";
 import type { Feed, Signed } from "../views.ts";
 import { feedOf } from "./feed.ts";
 import { type OwnRef, ownRefField, textField, titleField } from "./input.ts";

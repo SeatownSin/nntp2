@@ -6,7 +6,8 @@ import os from "node:os";
 import path from "node:path";
 import { type Bytes, type Identity, newIdentity } from "../src/keys.ts";
 import { writeProfile } from "../src/profile.ts";
-import { createKeyFile, updateOwnProfile } from "../src/store.ts";
+import { createKeyFile } from "../src/own/keyfile.ts";
+import { updateOwnProfile } from "../src/own/profile.ts";
 
 export function tempDir(prefix: string): string {
   return fs.mkdtempSync(path.join(os.tmpdir(), `nntp2-${prefix}-`));
@@ -99,4 +100,10 @@ export function remoteFiles(url: string, me: string): string[] {
   const branch = git(me, "symbolic-ref", "--short", "HEAD").trim();
   const result = spawnSync("git", ["-C", url, "ls-tree", "-r", "--name-only", branch], { encoding: "utf8" });
   return result.status === 0 ? result.stdout.split("\n").filter((l) => l !== "") : [];
+}
+
+/** The names in a user's `files/`. */
+export function files(user: NewUser): string[] {
+  const dir = path.join(user.me, user.identity.publicKey, "files");
+  return fs.existsSync(dir) ? fs.readdirSync(dir).sort() : [];
 }

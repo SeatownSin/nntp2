@@ -140,7 +140,7 @@ about each on its own.
 2. The `encrypt` header in `src/profile.ts`.
 3. Open private items in `readTrees`, and carry the readers to
    `src/views.ts`.
-4. Writing, replying, reacting and editing in `src/store.ts` and the API.
+4. Writing, replying, reacting and editing in `src/own/items.ts` and the API.
 5. The commands, then the app.
 6. The publish dialog, with `private` in `Change` and the second question.
 7. Two more scenarios in the walkthrough: a post for one person, and one for

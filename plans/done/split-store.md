@@ -7,7 +7,7 @@ the user's own content. Someone changing how a post is written or published
 opens one short file. Nothing a user can see changes.
 
 The file is about 800 lines and does seven jobs. Three more plans,
-[git-hosts](git-hosts.md), [private-posts](private-posts.md) and the one for
+[git-hosts](../ready/git-hosts.md), [private-posts](../ready/private-posts.md) and the one for
 `index.json`, each change it. They are easier to write and to review after
 this, though none has to wait.
 
@@ -100,3 +100,18 @@ is renamed whole, and not one that is cut in seven.
 `grep -rn "store\.ts" src app scripts test site README.md .claude` finds
 nothing, no file in `src/own/` is over about 250 lines, and `npm run check`
 passes.
+
+## Result
+
+Built as planned, in `src/own/` and `src/files.ts`.
+
+What differs from the plan:
+
+1. `files`, which lists the images in a test user's tree, moved from
+   `test/store.test.ts` to `test/helpers.ts`, because the tests of items and
+   of publishing both use it.
+2. `changeProfile` passes on the whole profile rather than each part by name,
+   so a new field needs no change there. `test/profile.test.ts` checks the
+   three functions that use it, and passed before they did.
+3. The [structure skill](../../.claude/skills/structure/SKILL.md) named
+   `src/store.ts` too, for `upgradeOwn`.

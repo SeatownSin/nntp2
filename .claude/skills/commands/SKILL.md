@@ -1,6 +1,6 @@
 ---
 name: commands
-description: Read this when you change `src/cli.ts`, `src/store.ts`, `src/tree.ts` or `src/git.ts`, or how the `nntp2` tool writes, publishes or removes content.
+description: Read this when you change `src/cli.ts`, `src/own/`, `src/tree.ts` or `src/git.ts`, or how the `nntp2` tool writes, publishes or removes content.
 ---
 
 # Commands
@@ -13,11 +13,8 @@ What a command is called, what it takes and how it prints are in the
 1. `src/verbs/` decides what each verb does, by calling the files below.
    `src/cli.ts` reads `config` and arguments, calls a verb, and prints. The
    local app calls the same verbs.
-2. `src/store.ts` sets up and reads and writes the user's own content
-   repository: cloning it with `initRepository`, the key file, `ownStatus`,
-   the profile and its `connection` lines, new items with `writeOwnItem`,
-   posts with images with `writeOwnPost`,
-   reactions with `react` and `unreact`, and `publish`. `src/tree.ts` reads and verifies every file in one user's
+2. `src/own/` sets up, reads and writes the user's own content repository,
+   with the files under "The user's own content" below. `src/tree.ts` reads and verifies every file in one user's
    tree with `readTree`, and with `readTrees` the items in your tree and in
    each connection's tree, for the reader. `src/connections.ts`
    adds, reads and fetches the copies in the connections directory. All
@@ -61,10 +58,32 @@ What a command is called, what it takes and how it prints are in the
 10. Put any shape that the local app's front end also needs in
    `src/views.ts`, as types only. The front end cannot load a file that
    imports Node modules, even for its types.
-11. Only `src/cli.ts`, `src/verbs/`, `src/store.ts`, `src/connections.ts`, `src/tree.ts`,
+11. Only `src/cli.ts`, `src/verbs/`, `src/own/`, `src/files.ts`, `src/connections.ts`, `src/tree.ts`,
    `src/troubleshoot.ts`, `src/github.ts` and `src/git.ts` use Node modules. The format code, and `src/feed.ts`, which
    builds the feed from items already read, must still run in a browser. See the
    [structure skill](../structure/SKILL.md).
+
+## The user's own content
+
+| File in `src/own/` | What it holds |
+|--------------------|---------------|
+| `keyfile.ts`       | `createKeyFile`, `loadKeyFile`, and keeping the key file out of git |
+| `bytes.ts`         | `keepOwnBytes`, `keepBytesOf` |
+| `profile.ts`       | The profile and its `connection` lines |
+| `repository.ts`    | `initRepository`, `claimDir`, `ownStatus` |
+| `items.ts`         | `writeOwnItem`, `writeOwnPost`, edits, removals, reactions |
+| `upgrade.ts`       | `upgradeOwn` |
+| `publish.ts`       | `publishState`, `publish` |
+
+1. `keyfile.ts`, `bytes.ts` and `profile.ts` each import only from those
+   above them in the table. The other four import from those three and never
+   from each other, so there is no loop.
+2. Import a function from the file it is in. Do not add an `index.ts` that
+   passes everything on: the imports then no longer say what a file depends
+   on.
+3. Use `exists` from `src/files.ts` here. It throws when a file is there and
+   cannot be read. The one in `src/connections.ts` gives false for any error,
+   so that one connection's problem never stops the rest.
 
 ## Acting as a user
 
@@ -111,12 +130,12 @@ What a command is called, what it takes and how it prints are in the
 ## Removing items
 
 1. `item remove` and `reaction remove` delete content. They go through
-   `removeOwnItem` and `removeOwnVersion` in `src/store.ts`, which delete
+   `removeOwnItem` and `removeOwnVersion` in `src/own/items.ts`, which delete
    inside the user's own tree and nothing outside it, and then delete images
    that no other version names. Add any other removal
    the same way, never with a path built in `src/verbs/`, `src/cli.ts` or `app/`.
 2. After a removal, say: "Removed from your repository. If you had
-   published it, copies may remain." That is `REMOVED` in `src/store.ts`.
+   published it, copies may remain." That is `REMOVED` in `src/own/items.ts`.
    Never say the content is gone. See "Published is permanent" in the
    [content skill](../content/SKILL.md).
 3. `item edit` writes the next version with `editOwnItem` and keeps the earlier
@@ -133,8 +152,8 @@ What a command is called, what it takes and how it prints are in the
 ## Writing the profile
 
 1. Start from the profile on disk and change only what the user asked to
-   change. Pass `others` back to `writeProfile`, so headers written by a
-   newer tool survive. See "Changing the format" in the [structure skill](../structure/SKILL.md).
+   change, through `changeProfile` in `src/own/profile.ts`. It passes on
+   every other part, so headers written by a newer tool survive. See "Changing the format" in the [structure skill](../structure/SKILL.md).
 2. Set a new `updated` time on every write. Readers keep the newest profile
    they have seen, so an old time would hide the change.
 

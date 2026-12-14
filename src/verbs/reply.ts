@@ -1,6 +1,6 @@
 /** Replies. */
 import { formatRef, type Ref } from "../ref.ts";
-import { writeOwnItem } from "../store.ts";
+import { writeOwnItem } from "../own/items.ts";
 import type { Signed } from "../views.ts";
 import { feedOf } from "./feed.ts";
 import { refField, textField } from "./input.ts";

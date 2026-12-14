@@ -150,7 +150,7 @@ Each runs on every system unless one is named.
 2. `test/connections.test.ts`: `connect` refuses each kind of name Windows
    cannot use, and takes it with an alias. `moveDirectory` tries again when
    the first rename fails, and gives up with the error.
-3. `test/store.test.ts`, on Windows: `icacls` lists one account for the key
+3. `test/keyfile.test.ts`, on Windows: `icacls` lists one account for the key
    file, in a folder that everyone can read. When `icacls` fails there is no
    key file. The check for `0600` in `test/cli.test.ts` runs on the others.
 4. `test/commands.test.ts`: each command, for both shells, with a space and
