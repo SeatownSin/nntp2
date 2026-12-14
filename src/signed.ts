@@ -9,33 +9,63 @@
  *
  * The signature covers every byte after the first line.
  */
+import { CHANGESETS } from "./changesets/index.ts";
 import { type Bytes, type Identity, verify } from "./keys.ts";
+import { VERSION } from "./ref.ts";
 
 /** Thrown when a file is malformed, or is not signed by its stated author. */
 export class InvalidFile extends Error {}
+
+/** Thrown for a file that its author did sign, in a format version later than this code knows. */
+export class NewerFormat extends InvalidFile {}
 
 export interface Header {
   readonly key: string;
   readonly value: string;
 }
 
-export interface SignedFile {
-  readonly sig: string;
-  /** Every byte after the first line: what the signature covers. */
-  readonly signed: Bytes;
+/** What a signed file says, without what every version has alike: `sig`, `nntp2` and `author`. */
+export interface Content {
+  /** In file order. */
   readonly headers: readonly Header[];
   readonly body: Bytes;
 }
 
-/** The format version this code reads and writes, in the `nntp2` header. */
-export const FORMAT = "1";
+/**
+ * Takes one file from one format version to the next. It is a pure function
+ * of the file, and keeps every header it does not know. See "Changing the
+ * format" in the structure skill.
+ */
+export interface Changeset {
+  /** What changed, in one sentence, for the page that offers the upgrade. */
+  readonly what: string;
+  profile(content: Content): Content;
+  item(content: Content): Content;
+}
+
+interface SignedFile extends Content {
+  readonly sig: string;
+  /** Every byte after the first line: what the signature covers. */
+  readonly signed: Bytes;
+}
+
+/** A file whose signature is good, as the newest format version has it. */
+export interface SignedContent extends Content {
+  /** The author's public key. */
+  readonly author: string;
+  /** The format version the file itself is at. */
+  readonly format: number;
+}
+
+/** The format version this code writes, in the `nntp2` header. It reads every one up to it. */
+export const FORMAT = CHANGESETS.length + 1;
 
 const NEWLINE = 0x0a;
 const HEADER_KEY = /^[a-z0-9-]+$/;
 const SIG_PREFIX = "sig: ";
 
-/** Splits a file into its parts. Checks syntax only; see `verifySigned`. */
-export function parseSigned(raw: Bytes): SignedFile {
+/** Splits a file into its parts. Checks syntax only; see `readSigned`. */
+function parseSigned(raw: Bytes): SignedFile {
   const firstEnd = raw.indexOf(NEWLINE);
   if (firstEnd < 0) throw new InvalidFile("no signature line");
   const first = decode(raw.subarray(0, firstEnd));
@@ -75,12 +105,12 @@ function decode(bytes: Bytes): string {
 }
 
 /** Every value of a header, in file order. */
-export function values(file: SignedFile, key: string): string[] {
+export function values(file: Pick<Content, "headers">, key: string): string[] {
   return file.headers.filter((h) => h.key === key).map((h) => h.value);
 }
 
 /** The value of a header that must appear exactly once. */
-export function one(file: SignedFile, key: string): string {
+export function one(file: Pick<Content, "headers">, key: string): string {
   const found = values(file, key);
   if (found.length !== 1 || found[0] === undefined) {
     throw new InvalidFile(`want exactly one "${key}" header, found ${found.length}`);
@@ -89,21 +119,62 @@ export function one(file: SignedFile, key: string): string {
 }
 
 /** The value of a header that may appear once, or not at all. */
-export function optional(file: SignedFile, key: string): string | undefined {
+export function optional(file: Pick<Content, "headers">, key: string): string | undefined {
   const found = values(file, key);
   if (found.length > 1) throw new InvalidFile(`more than one "${key}" header`);
   return found[0];
 }
 
-/** Checks the format version and the signature. Returns the author's public key. */
-export async function verifySigned(file: SignedFile): Promise<string> {
-  const format = one(file, "nntp2");
-  if (format !== FORMAT) throw new InvalidFile(`unsupported format version ${JSON.stringify(format)}`);
+/** The headers that the code around a changeset reads and writes. */
+const ENVELOPE = new Set(["nntp2", "author"]);
+
+/**
+ * Parses a file, checks its signature over the bytes as they are, and brings
+ * what it says forward to the newest format version, in memory only. Throws
+ * `InvalidFile` if it is malformed or not signed by its author, or by
+ * `expected`: the public key whose tree it was found in. Throws `NewerFormat`
+ * if that is all in order and the file is in a version still to come.
+ */
+export async function readSigned(raw: Bytes, expected?: string): Promise<SignedContent> {
+  const file = parseSigned(raw);
   const author = one(file, "author");
   if (!(await verify(author, file.signed, file.sig))) {
     throw new InvalidFile("signature does not match the author and content");
   }
-  return author;
+  if (expected !== undefined && expected !== author) {
+    throw new InvalidFile(`file is signed by ${author}, not ${expected}`);
+  }
+  const version = one(file, "nntp2");
+  if (!VERSION.test(version)) throw new InvalidFile(`bad format version ${JSON.stringify(version)}`);
+  const format = Number(version);
+  if (format > FORMAT) {
+    throw new NewerFormat(
+      `this file is in version ${version} of the format, and this nntp2 reads up to ${FORMAT}. Update nntp2 to read it.`,
+    );
+  }
+  const headers = file.headers.filter((h) => !ENVELOPE.has(h.key));
+  return { ...forward({ headers, body: file.body }, format), author, format };
+}
+
+/** Runs every changeset that a file at version `format` needs, in order. */
+function forward(content: Content, format: number): Content {
+  // What tells an item from a profile, in every version.
+  const kind = values(content, "id").length > 0 ? "item" : "profile";
+  /** What no changeset may change. */
+  const fixed = ({ headers }: Content) =>
+    JSON.stringify(headers.filter((h) => h.key === "id" || h.key === "version" || ENVELOPE.has(h.key)));
+  return CHANGESETS.slice(format - 1).reduce((before, changeset, i) => {
+    const after = changeset[kind](before);
+    if (fixed(after) !== fixed(before)) {
+      throw new Error(`the changeset to version ${format + i + 1} changed a header that no version may change`);
+    }
+    return after;
+  }, content);
+}
+
+/** What changed in the format since version `format`, oldest first. */
+export function changesSince(format: number): string[] {
+  return CHANGESETS.slice(format - 1).map((changeset) => changeset.what);
 }
 
 /**
@@ -111,7 +182,7 @@ export async function verifySigned(file: SignedFile): Promise<string> {
  * `headers` follow in the order given.
  */
 export async function writeSigned(identity: Identity, headers: readonly Header[], body: Bytes): Promise<Bytes> {
-  const all = [{ key: "nntp2", value: FORMAT }, { key: "author", value: identity.publicKey }, ...headers];
+  const all = [{ key: "nntp2", value: String(FORMAT) }, { key: "author", value: identity.publicKey }, ...headers];
   let head = "";
   for (const { key, value } of all) {
     if (!HEADER_KEY.test(key)) throw new Error(`bad header name ${JSON.stringify(key)}`);

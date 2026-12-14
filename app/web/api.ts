@@ -56,5 +56,7 @@ export const api = {
   /** Removes every version when `ref` names none, and otherwise only the one it names. */
   remove: (ref: string) => call<Feed>("POST", "item/remove", { ref }),
   publishState: () => call<PublishState>("GET", "repository/changes"),
+  /** Signs your files in an older format again, in the newest. Publishes nothing. */
+  upgrade: () => call<PublishState>("POST", "repository/upgrade"),
   publish: () => call<PublishState>("POST", "repository/publish", { confirm: true }),
 };

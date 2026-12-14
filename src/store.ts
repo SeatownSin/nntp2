@@ -29,17 +29,19 @@ import {
   isReaction,
   type Item,
   type ItemKey,
+  newContentId,
   type NewItem,
   REACTION_TYPE,
   reactionEmoji,
+  readItem,
   writeItem,
 } from "./item.ts";
 import { type Bytes, type Identity, loadIdentity, newIdentity, PUBLIC_KEY } from "./keys.ts";
 import { type Connection, HANDLE, type NewProfile, type Profile, readProfile, writeProfile } from "./profile.ts";
 import { ID, type Ref } from "./ref.ts";
-import { now } from "./signed.ts";
-import { readTree, verifyBytes } from "./tree.ts";
-import type { Change, PublishState, Status } from "./views.ts";
+import { changesSince, FORMAT, InvalidFile, NewerFormat, now, readSigned, writeSigned } from "./signed.ts";
+import { readTree, signedPaths, verifyBytes } from "./tree.ts";
+import type { Change, PublishState, Status, Upgraded } from "./views.ts";
 
 export type { PublishState, Stage, Status } from "./views.ts";
 
@@ -90,7 +92,8 @@ export async function ignoreKeyFile(meDir: string, keyFile: string): Promise<voi
  * Makes git keep the exact bytes of every file in the user's content
  * repository, and undoes what it did to the user's own signed files before:
  * one that fails verification, and verifies as committed, is restored. No
- * other file is touched, because it may be work that is not published. Call
+ * other file is touched, because it may be work that is not published. Nor is
+ * one in a newer format, which an upgrade wrote: the committed one is older. Call
  * this before reading or writing the tree in anything that changes it.
  */
 export async function keepOwnBytes(meDir: string, publicKey: string): Promise<void> {
@@ -100,8 +103,9 @@ export async function keepOwnBytes(meDir: string, publicKey: string): Promise<vo
     try {
       await verifyBytes(publicKey, file, await read());
       return true;
-    } catch {
-      return false;
+    } catch (e) {
+      // Its signature is good, so git did not change it.
+      return e instanceof NewerFormat;
     }
   };
   for (const { path: file, kind } of changes(meDir, [publicKey])) {
@@ -249,7 +253,10 @@ export async function loadKeyFile(keyFile: string): Promise<Identity> {
   return loadIdentity(text.trim());
 }
 
-/** Reads and verifies a user's own profile. Returns undefined if there is none. */
+/**
+ * Reads and verifies a user's own profile. Returns undefined if there is none.
+ * Throws `NewerFormat` if the user upgraded it with a newer nntp2.
+ */
 export async function readOwnProfile(meDir: string, publicKey: string): Promise<Profile | undefined> {
   let raw: Uint8Array<ArrayBuffer>;
   try {
@@ -258,7 +265,14 @@ export async function readOwnProfile(meDir: string, publicKey: string): Promise<
     if (isMissing(e)) return undefined;
     throw e;
   }
-  return readProfile(raw, publicKey);
+  try {
+    return await readProfile(raw, publicKey);
+  } catch (e) {
+    if (!(e instanceof NewerFormat)) throw e;
+    throw new NewerFormat(
+      "your profile was written by a newer version of nntp2 than this one. Update nntp2, then try again.",
+    );
+  }
 }
 
 /** Signs a profile and writes it into the content repository. Returns its path. */
@@ -559,6 +573,57 @@ export async function unreact(meDir: string, identity: Identity, ref: Ref, emoji
 /** What to say after a reaction is taken back. See "Published is permanent" in the content skill. */
 export const REMOVED = "Removed from your repository. If you had published it, copies may remain.";
 
+/** An upgrade that was stopped before it changed anything. The message names the file. */
+export class UpgradeError extends Error {}
+
+/**
+ * Signs again, in the newest format, each of the user's own files that is in
+ * an older one. An item keeps its path, `id`, `version` and `created`, so
+ * what refers to it still does. This is the one place that writes over an
+ * item file. Every file is made and read back before any is written, and a
+ * file that is not signed by the user is left alone. Publishes nothing. If it is
+ * stopped part way, running it again does the rest.
+ */
+export async function upgradeOwn(meDir: string, identity: Identity): Promise<Upgraded["upgraded"]> {
+  const { publicKey } = identity;
+  await keepOwnBytes(meDir, publicKey);
+  const made: { path: string; raw: Bytes }[] = [];
+  let oldest = FORMAT;
+  for (const { path: file, key } of await signedPaths(meDir, publicKey)) {
+    const bytes = new Uint8Array(await fs.readFile(path.join(meDir, file)));
+    try {
+      const before = await readSigned(bytes, publicKey).catch((e: unknown) => {
+        // Not signed, or not by this user, or newer than this code: `publishState` lists it.
+        if (e instanceof InvalidFile) return undefined;
+        throw e;
+      });
+      if (before === undefined || before.format === FORMAT) continue;
+      oldest = Math.min(oldest, before.format);
+      const { headers, body } = before;
+      // A reader prefers the newest profile it has seen, so this one needs a time of its own.
+      const updated = headers.map((h) => (h.key === "updated" ? { ...h, value: now() } : h));
+      const raw = await writeSigned(identity, key === undefined ? updated : headers, body);
+      await (key === undefined ? readProfile(raw, publicKey) : readItem(raw, key));
+      made.push({ path: file, raw });
+    } catch (e) {
+      throw new UpgradeError(`nothing was upgraded. ${file}: ${e instanceof Error ? e.message : String(e)}`, {
+        cause: e,
+      });
+    }
+  }
+  for (const { path: file, raw } of made) {
+    // Renamed into place, so that no file is ever half written. A publish never stages what is beside the tree.
+    const beside = path.join(meDir, `.upgrade-${newContentId()}`);
+    try {
+      await fs.writeFile(beside, raw, { flag: "wx" });
+      await fs.rename(beside, path.join(meDir, file));
+    } finally {
+      await fs.rm(beside, { force: true });
+    }
+  }
+  return { files: made.length, changes: changesSince(oldest) };
+}
+
 /**
  * The paths a publish commits: the user's tree and `.gitignore`. Nothing else
  * in the content repository is ever staged, so a stray file is never
@@ -604,12 +669,15 @@ export async function publishState(meDir: string, keyFile: string, branch?: stri
         "and GitHub asks for repositories under about 1 GB.",
     );
   }
+  const formats = [...(tree.profile === undefined ? [] : [tree.profile]), ...tree.items].map((file) => file.format);
   const items = new Map(tree.items.map((i) => [`${i.key.author}/${i.key.id}/${i.key.version}.txt`, i]));
   return {
     changes: changes(meDir, publishPaths(publicKey)).map((c): Change => ({ ...c, what: describe(c.path, items) })),
     unpushed: unpushed(meDir),
     problems,
     warnings,
+    older: formats.filter((format) => format < FORMAT).length,
+    upgrades: changesSince(Math.min(FORMAT, ...formats)),
   };
 }
 

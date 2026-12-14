@@ -101,6 +101,7 @@ describe("the details", () => {
     connections: [],
     bio: "I route.",
     others: [],
+    format: 1,
   };
 
   test("show the whole key, and what they call themselves as their claim", async () => {

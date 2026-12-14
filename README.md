@@ -214,7 +214,8 @@ the browser reader share one implementation of the format.
 
 ```
 src/keys.ts      identities, signing and verifying (WebCrypto)
-src/signed.ts    the signed file layout shared by items and profiles
+src/signed.ts    the signed file layout shared by items and profiles, and reading older versions of it
+src/changesets/  what takes a file from one version of the format to the next (none yet)
 src/item.ts      items
 src/profile.ts   profiles and connections
 src/connectionline.ts a connection line as text to copy, paste and edit
@@ -243,12 +244,13 @@ scripts/worktree.sh  makes a worktree for a branch, set up to act as a user
 scripts/sim.sh       runs the app for several users
 scripts/experiment.ts starts and resets a branch of everyone's content repository
 scripts/walkthrough.ts runs docs/walkthrough.md in Chrome, on a branch
+scripts/format-fixtures.ts writes the files in test/formats/, once for each version of the format
 scripts/web-guides.ts  copies the guides of Modern Web Guidance into the web-platform skill
 scripts/site.ts        serves or builds the site in site/
 test/
 ```
 
-The format code (`keys`, `signed`, `item`, `profile`, `connectionline`, `image`, `ref`) and `feed`
+The format code (`keys`, `signed`, `changesets`, `item`, `profile`, `connectionline`, `image`, `ref`) and `feed`
 run in Node and in a browser.
 
 Everything a user can do is a **verb**, named by the thing it acts on and the
@@ -266,6 +268,7 @@ nntp2 repository create <name>                 make your content repository on G
 nntp2 repository init <git-url>                clone a content repository that you made yourself into me/
 nntp2 repository verify                        check every file in your tree and every copy
 nntp2 repository changes                       list what is not published yet
+nntp2 repository upgrade                       sign your older files again in the newest format
 nntp2 repository publish [--yes]               verify, commit and push me/
 nntp2 connection list                          list your connections and their copies
 nntp2 connection find <GitHub username or address> [--git https|cli]
@@ -332,7 +335,16 @@ and 1 when it fails. `file get` prints the bytes of the image either way.
    not write `index.json` yet. It refuses an image that is not what its name
    says or that no post of yours uses, and warns when everything in your tree
    comes to more than 500 MB. `repository changes` shows the same list, and
-   what would stop a publish, and publishes nothing.
+   what would stop a publish, and publishes nothing. It also says how many
+   of your files are in an older version of the format.
+
+   `repository upgrade` signs those again in the newest version, at the same
+   paths and with the same ids, versions and times, so replies to them still
+   find them. It changes all of them or, if one cannot be changed, none. It
+   publishes nothing. You never have to: people with the newest nntp2 read
+   older files as they are. After you upgrade and publish, people who have not
+   updated cannot read them until they do. Your profile moves forward by
+   itself the next time it changes.
 5. `connection create` copies the repository at `<location>` into
    `connections/`, reads the one profile in it, and adds a `connection` line
    for that public key to your profile, with the handle it found and your
@@ -450,7 +462,9 @@ on the profile page, which shows the first step that is not done yet:
    "Edit". "Copy my connection info" copies the `connection` line for you,
    exactly as it will stand in the profile of someone who adds you. They
    paste it into "Add connection". It works once your profile is published.
-   From then on the app opens on the feed.
+   From then on the app opens on the feed. When the format has changed since
+   you signed some of your files, the page says what changed and in how many
+   files, and "Upgrade" runs the same code as `nntp2 repository upgrade`.
 
 The page has three parts:
 

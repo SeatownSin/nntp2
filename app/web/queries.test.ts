@@ -25,6 +25,7 @@ import {
   useStatus,
   useTroubleshoot,
   useUnreact,
+  useUpgrade,
 } from "./queries.ts";
 import {
   BRIAN,
@@ -156,6 +157,7 @@ const CHANGES = [
   change("useUnreact", useUnreact, api.unreact, { ref: `${BRIAN}/1/1`, emoji: "👍" }, "feed"),
   change("useEdit", useEdit, api.edit, { ref: `${ME}/1/1`, text: "Better" }, "feed", SIGNED),
   change("useRemove", useRemove, api.remove, `${ME}/1/1`, "feed"),
+  change("useUpgrade", useUpgrade, api.upgrade, undefined, "publish"),
   change("usePublish", usePublish, api.publish, undefined, "publish"),
 ];
 

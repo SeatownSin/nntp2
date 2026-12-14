@@ -106,6 +106,8 @@ export interface Problem {
   /** Relative to the directory the tree was looked for in, with `/` between parts. */
   readonly path: string;
   readonly reason: string;
+  /** Set when the file is signed by its author, in a newer format than this code reads. */
+  readonly newer?: true;
 }
 
 export interface VerifiedConnection {
@@ -148,6 +150,20 @@ export interface PublishState {
   readonly problems: readonly string[];
   /** What to know before publishing, that does not stop it. */
   readonly warnings: readonly string[];
+  /** How many of your own files are in an older version of the format. They work as they are. */
+  readonly older: number;
+  /** What changed in the format since the oldest of those, one sentence for each version. */
+  readonly upgrades: readonly string[];
+}
+
+/** What upgrading gives: what is not published now, and what the upgrade did. */
+export interface Upgraded extends PublishState {
+  readonly upgraded: {
+    /** How many files were signed again. */
+    readonly files: number;
+    /** As `upgrades` was before. */
+    readonly changes: readonly string[];
+  };
 }
 
 /** One item as the reader shows it. */

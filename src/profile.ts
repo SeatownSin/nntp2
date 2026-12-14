@@ -3,18 +3,7 @@
  * profile is a signed file like an item, but it has no id or version.
  */
 import { type Bytes, type Identity, PUBLIC_KEY } from "./keys.ts";
-import {
-  type Header,
-  InvalidFile,
-  now,
-  one,
-  optional,
-  parseSigned,
-  time,
-  values,
-  verifySigned,
-  writeSigned,
-} from "./signed.ts";
+import { type Header, InvalidFile, now, one, optional, readSigned, time, values, writeSigned } from "./signed.ts";
 
 /**
 /**
@@ -70,6 +59,8 @@ export interface Profile {
    * written them. Pass them back to `writeProfile` to keep them.
    */
   readonly others: readonly Header[];
+  /** The format version of its file. The rest is as the newest version has it. */
+  readonly format: number;
 }
 
 export interface NewProfile {
@@ -163,14 +154,11 @@ export function parseConnection(value: string): Connection | undefined {
 /**
  * Parses and verifies a profile file. Throws `InvalidFile` if it is
  * malformed, is not signed by its author, or is not signed by `expected`:
- * the public key whose tree it was found in.
+ * the public key whose tree it was found in. Throws `NewerFormat` as
+ * `readSigned` does.
  */
 export async function readProfile(raw: Bytes, expected?: string): Promise<Profile> {
-  const file = parseSigned(raw);
-  const publicKey = await verifySigned(file);
-  if (expected !== undefined && expected !== publicKey) {
-    throw new InvalidFile(`profile is signed by ${publicKey}, not ${expected}`);
-  }
+  const file = await readSigned(raw, expected);
   // An item must not pass as a profile.
   if (values(file, "id").length > 0) throw new InvalidFile("this is an item, not a profile");
 
@@ -194,11 +182,12 @@ export async function readProfile(raw: Bytes, expected?: string): Promise<Profil
     throw new InvalidFile("bio is not valid UTF-8");
   }
   return {
-    publicKey,
+    publicKey: file.author,
     ...(handle === undefined ? {} : { handle }),
     updated: time(one(file, "updated"), "updated"),
     connections,
     bio,
     others: file.headers.filter((h) => !KNOWN.has(h.key)),
+    format: file.format,
   };
 }

@@ -60,7 +60,15 @@ export const status = (change: Partial<Status> = {}): Status => ({
   meDir: "/home/facet/nntp2/me",
   keyFile: "/home/facet/keys/nntp2.key",
   publicKey: ME,
-  profile: { publicKey: ME, handle: "facetcounter-test", updated: MONDAY, connections: [], bio: "", others: [] },
+  profile: {
+    publicKey: ME,
+    handle: "facetcounter-test",
+    updated: MONDAY,
+    connections: [],
+    bio: "",
+    others: [],
+    format: 1,
+  },
   location: "https://github.com/facetcounter-test/facetcounter-test-nntp2.git",
   ...change,
 });
@@ -125,6 +133,8 @@ export const unpublished = (change: Partial<PublishState> = {}): PublishState =>
   unpushed: 0,
   problems: [],
   warnings: [],
+  older: 0,
+  upgrades: [],
   ...change,
 });
 

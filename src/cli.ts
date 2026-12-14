@@ -30,6 +30,7 @@ import {
   repositoryCreate,
   repositoryInit,
   repositoryPublish,
+  repositoryUpgrade,
   repositoryVerify,
 } from "./verbs/repository.ts";
 import { Refused, SETUP, type Verb } from "./verbs/verb.ts";
@@ -238,6 +239,9 @@ function sayChanges(state: PublishState): void {
   if (config.branch !== undefined) say(`On the branch ${config.branch}.`);
   if (state.unpushed > 0) say(`${count(state.unpushed, "commit")} not pushed yet.`);
   for (const w of state.warnings) say(`warning: ${w}`);
+  if (state.older > 0) {
+    say(`${count(state.older, "file")} of yours in an older format. "nntp2 repository upgrade" brings them forward.`);
+  }
 }
 
 /**
@@ -362,6 +366,19 @@ const COMMANDS: readonly Command[] = [
     print(state) {
       sayChanges(state);
       if (state.problems.length > 0) say(`This stops a publish:\n  ${state.problems.join("\n  ")}`);
+    },
+  }),
+  command(repositoryUpgrade, {
+    does: "sign your older files again in the newest format",
+    print({ upgraded: { files, changes } }) {
+      if (files === 0) {
+        say("Your files are in the newest format already. Nothing was changed.");
+        return;
+      }
+      say(`Signed ${count(files, "file")} again in the newest format. What changed in it:`);
+      for (const what of changes) say(`  ${what}`);
+      say("Once you publish, people who have not updated nntp2 cannot read them until they do.");
+      say(NOT_PUBLISHED);
     },
   }),
   command(repositoryPublish, {

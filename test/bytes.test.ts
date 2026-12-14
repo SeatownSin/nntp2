@@ -22,7 +22,8 @@ import {
   writeOwnPost,
 } from "../src/store.ts";
 import { readTree } from "../src/tree.ts";
-import { git, newUser, type NewUser, publishedUser, tempDir } from "./helpers.ts";
+import { FORMAT } from "../src/signed.ts";
+import { git, newUser, type NewUser, publishedUser, signedAt, tempDir } from "./helpers.ts";
 import { IMAGES } from "./images.ts";
 
 const settings = tempDir("settings");
@@ -171,6 +172,19 @@ test("files that verify are left alone, whether changed or new", async () => {
   assert.equal((await readOwnProfile(me, user.identity.publicKey))!.bio, "newer");
   assert.deepEqual(fs.readFileSync(path.join(me, post)), fs.readFileSync(path.join(user.me, post)));
   assert.deepEqual(await failures(me, user.identity.publicKey), []);
+});
+
+test("a file that a newer nntp2 wrote is not put back to the one that is committed", async () => {
+  const user = await poster("brianKantor");
+  const { me, keyFile } = secondComputer(user);
+  const [, id] = user.file.split("/") as [string, string];
+  const newer = new Map([
+    [user.file, await signedAt(user.identity, FORMAT + 1, [["id", id], ["version", "1"]], "upgraded")], // prettier-ignore
+    [`${user.identity.publicKey}/profile.txt`, await signedAt(user.identity, FORMAT + 1, [["handle", "brian"]])],
+  ]);
+  for (const [file, raw] of newer) fs.writeFileSync(path.join(me, file), raw);
+  await keepBytesOf(me, keyFile);
+  for (const [file, raw] of newer) assert.deepEqual(new Uint8Array(fs.readFileSync(path.join(me, file))), raw, file);
 });
 
 test("commands repair me/ before they read the profile", async () => {

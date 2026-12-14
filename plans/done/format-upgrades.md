@@ -7,7 +7,7 @@ profile and posts forward to it with one button, from any older version,
 however old. Until they do, people on the new version still read them.
 Someone on an old version who meets a newer file is told to update nntp2.
 
-This is the content half. [Update from the app](update-app.md) brings the
+This is the content half. [Update from the app](../ready/update-app.md) brings the
 code up to date and does not touch `me/`. Neither has to be built first.
 
 The plan builds all of this while the format is still version 1, with no
@@ -227,3 +227,36 @@ show in Phil's feed before Brian upgrades, `nntp2 repository upgrade` signs
 them again, and Phil still sees them, with their replies, after Brian
 publishes. A checkout without the changeset says to update nntp2.
 `npm run check` passes.
+
+## Result
+
+Built as planned, with no changeset in the list yet, so the format is still
+version 1.
+
+| Part | Files |
+|------|-------|
+| Reading | `readSigned`, `NewerFormat`, `Changeset` and `changesSince` in `src/signed.ts`, the list in `src/changesets/index.ts`, `src/item.ts`, `src/profile.ts` |
+| Someone ahead | `src/tree.ts`, `src/connections.ts`, `keepOwnBytes` and `readOwnProfile` in `src/store.ts`, `src/verbs/verb.ts` |
+| Upgrading | `upgradeOwn` and `publishState` in `src/store.ts`, `signedPaths` in `src/tree.ts`, `src/verbs/repository.ts`, `src/cli.ts`, `app/web/Upgrade.tsx` |
+| Tests | `test/upgrade.test.ts`, `test/formats.test.ts`, `test/formats/1/`, and cases in the tests that were there |
+
+What differs from the plan:
+
+1. Steps 1 and 2 were not a pull request of their own. The rest was ready at
+   the same time, so the message reaches people no later.
+2. `repository upgrade` gives a `PublishState` with `upgraded` added: how many
+   files it signed and what changed. After an upgrade `older` is 0, so the
+   command would otherwise have nothing to print. The verbs skill asks for
+   this.
+3. `repository changes` also says how many files are older, so someone who
+   uses only the command line finds out.
+4. A file that its author signed, and that breaks another rule of the format,
+   stops the upgrade with its name. Only one whose signature fails, or that
+   is newer, is left as it is. A fault in a changeset and a file that was
+   already wrong look the same once it has run, and stopping loses nothing.
+5. `scripts/format-fixtures.ts` writes the files in `test/formats/`, so that
+   the next version gets the same ones. `.gitattributes` stops git from
+   changing their bytes.
+
+"Done when" was run by hand, with copies of the checkout in which one had a
+changeset and one did not.

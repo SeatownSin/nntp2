@@ -31,10 +31,12 @@ import {
   repositoryCreate,
   repositoryInit,
   repositoryPublish,
+  repositoryUpgrade,
   repositoryVerify,
 } from "../src/verbs/repository.ts";
 import { methodOf, NotFound, type Paths, Refused, type Verb } from "../src/verbs/verb.ts";
-import { emptyRepo, git, newUser, publishedUser, remoteFiles, tempDir } from "./helpers.ts";
+import { FORMAT } from "../src/signed.ts";
+import { emptyRepo, git, newUser, publishedUser, remoteFiles, signedAt, tempDir } from "./helpers.ts";
 import { IMAGES, SVG } from "./images.ts";
 
 /** Checks `given` and runs the verb on it, as a command and a route do. */
@@ -197,6 +199,8 @@ test("repository changes lists what publish then publishes, and publish needs co
     unpushed: 0,
     problems: [],
     warnings: [],
+    older: 0,
+    upgrades: [],
   });
 
   const profile = `${identity.publicKey}/profile.txt`;
@@ -207,6 +211,24 @@ test("repository changes lists what publish then publishes, and publish needs co
   await assert.rejects(run(repositoryPublish, paths, { confirm: true }), (e) => {
     return e instanceof Refused && e.message.includes(profile);
   });
+});
+
+test("with a profile from a newer nntp2, every verb says to update, and none writes over it", async () => {
+  const { paths, identity } = await ready("brianKantor");
+  const file = path.join(paths.meDir, identity.publicKey, "profile.txt");
+  fs.writeFileSync(file, await signedAt(identity, FORMAT + 1, [["handle", "brianKantor"]]));
+  const before = fs.readFileSync(file);
+  const refused = (e: unknown) => e instanceof Refused && /newer version of nntp2.*Update nntp2/.test(e.message);
+  await assert.rejects(run(identityShow, paths), refused);
+  await assert.rejects(run(identitySet, paths, { bio: "Hi" }), refused);
+  await assert.rejects(run(feedShow, paths), refused);
+  await assert.rejects(run(postCreate, paths, { text: "Hi" }), refused);
+  assert.match((await run(repositoryChanges, paths)).problems.join("\n"), /profile\.txt: .*Update nntp2/);
+  const { status, err } = nntp2(paths, "identity", "show");
+  assert.equal(status, 1);
+  assert.match(err, /Update nntp2/);
+  assert.equal((await run(repositoryUpgrade, paths)).upgraded.files, 0);
+  assert.deepEqual(fs.readFileSync(file), before);
 });
 
 test("a connection is created, pulled, verified and removed by name", async () => {
@@ -437,6 +459,7 @@ test("a command with --json prints what its route sends", async () => {
     { verb: feedShow, reads: feedShow },
     { verb: repositoryChanges, reads: repositoryChanges },
     { verb: repositoryVerify, reads: repositoryVerify },
+    { verb: repositoryUpgrade, reads: repositoryChanges },
     { verb: repositoryPublish, args: () => ["--yes"], body: () => ({ confirm: true }), reads: repositoryChanges },
     { verb: reactionRemove, args: (k) => [k, "👍"], body: (ref) => ({ ref, emoji: "👍" }), reads: feedShow },
     { verb: itemEdit, args: (k) => [k, "-m", "More"], body: (ref) => ({ ref, text: "More" }), reads: feedShow },
@@ -466,9 +489,8 @@ test("a command with --json prints what its route sends", async () => {
 
   /** The result without what only this change gives, which no later read has. */
   const state = (result: Record<string, unknown>) => {
-    const { key, removed, feed, ...rest } = result;
-    void key;
-    void removed;
+    const { key, removed, upgraded, feed, ...rest } = result;
+    void [key, removed, upgraded];
     return feed ?? rest;
   };
   /** Every field in a result, by its path, with the place in a list left out. */

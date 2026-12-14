@@ -4,7 +4,7 @@ import { spawnSync } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { type Identity, newIdentity } from "../src/keys.ts";
+import { type Bytes, type Identity, newIdentity } from "../src/keys.ts";
 import { writeProfile } from "../src/profile.ts";
 import { createKeyFile, updateOwnProfile } from "../src/store.ts";
 
@@ -45,6 +45,18 @@ export async function publishedUser(handle: string): Promise<RemoteUser> {
   git(work, "remote", "add", "origin", url);
   await publishProfile({ identity, url, work }, handle);
   return { identity, url, work };
+}
+
+/** Signs a file in any version of the format, which the code in `src/` does only for the newest. */
+export async function signedAt(
+  identity: Identity,
+  format: number | string,
+  headers: readonly (readonly [string, string])[],
+  body = "",
+): Promise<Bytes> {
+  const all = [["nntp2", String(format)], ["author", identity.publicKey], ...headers];
+  const signed = new TextEncoder().encode(`${all.map(([key, value]) => `${key}: ${value}\n`).join("")}\n${body}`);
+  return new TextEncoder().encode(`sig: ${await identity.sign(signed)}\n${new TextDecoder().decode(signed)}`);
 }
 
 /** Writes, commits and pushes a new profile for the user. */

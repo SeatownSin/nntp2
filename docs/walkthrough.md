@@ -360,6 +360,7 @@ says how to choose.
 | "Troubleshoot" | `connection troubleshoot <name or address>` |
 | "Git mode" | `--git https` or `--git cli`, on the commands that reach GitHub |
 | "Publish" | `repository publish` |
+| "Upgrade", on the profile page when the format has changed | `repository upgrade` |
 | The feed | `feed show` |
 | The connections | `connection list` |
 | The list of what is not published | `repository changes` |
@@ -385,4 +386,5 @@ Two things are only there:
 | A name under "Not in your profile" | Nothing is read from it, and "Fetch" deletes it |
 | A connection with an old "fetched" time and a warning | Their repository could not be reached. You still see the last copy. Press "Troubleshoot" beside it |
 | "no post of yours uses this image" in the list at the top | Delete the file it names |
+| "They publish with a newer version of nntp2" beside a connection | Update nntp2. What you can read of theirs still shows |
 | A warning beside a connection | Read it. If it says the public key is different, ask them before you trust it |

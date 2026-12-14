@@ -50,7 +50,8 @@ description: Read this when you change `src/keys.ts`, add anything that signs, v
    way. Callers treat a file that fails verification as missing, and an
    exception from a malformed key would turn one bad file into a crash.
 4. Check a signature before using anything else in the file. `readItem` and
-   `readProfile` call `verifySigned` first. A new reader must do the same.
+   `readProfile` call `readSigned` first, which also takes an older file
+   forward once its signature is checked. A new reader must do the same.
 
 ## Signing and encryption use separate keys
 

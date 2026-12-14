@@ -19,10 +19,15 @@ and exit, is in the [commands skill](../commands/SKILL.md).
 2. Look up a connection's profile by the public key in your `connection`
    line. A copy with a valid profile for a different public key gets a
    warning, and its profile is not shown as your connection's.
-3. The connections directory holds only what your profile lists. Name each
+3. When a connection's profile or any item of theirs gives `NewerFormat`,
+   warn that they publish with a newer version and that the user has to update
+   nntp2. Do not count it with the files that fail verification: nothing is
+   wrong with it, and what to do is different. `connect` refuses someone
+   whose profile is newer, with the same advice.
+4. The connections directory holds only what your profile lists. Name each
    copy with `dirName`. Report anything else as a stray, and never read,
    fetch or show content from a stray: nothing says whose it is.
-4. Treat the connections directory as a cache of the profile: everything in
+5. Treat the connections directory as a cache of the profile: everything in
    it can be cloned again. `refreshConnections` deletes every stray, and
    `connect` replaces a stray that has the name it needs. Compare names
    without case before deleting, because on some disks `Phil` and `phil`
@@ -30,42 +35,42 @@ and exit, is in the [commands skill](../commands/SKILL.md).
    strays. `disconnect` is the one place that deletes a connection's copy,
    and only the copy of the connection it removes, after the line is gone.
    It leaves a copy that a connection still in the profile uses.
-5. `connect` is the one place that adds a copy for a new connection. It
+6. `connect` is the one place that adds a copy for a new connection. It
    clones into a directory whose name starts with `.incoming-`, writes the
    profile, and only then renames the copy to its real name. A dot name is
    never listed as a stray, so a half-made copy is never shown, and a copy
    always has a line in the profile before it has its name. On any failure
    it deletes the incoming copy and leaves the profile as it was.
-6. `connect` never picks a name for the user. When the name `dirName` gives
+7. `connect` never picks a name for the user. When the name `dirName` gives
    is taken by another connection, it fails and says to pass an
    alias. A name the tool made up would be shown as theirs in the reader.
    It does not record an alias that is the same as their handle, because the
    app sends the name it shows whether or not the user changed it.
-7. `update` in `src/git.ts` resets a copy to its upstream branch, so a
+8. `update` in `src/git.ts` resets a copy to its upstream branch, so a
    connection who rewrote their history is shown as they are now. It calls
    `keepBytes` before the reset, which repairs a copy whose files git
    changed. It never
    runs `git clean`: the tool never writes in a copy, and reads only the
    connection's own tree.
-8. Pass the `branch` setting to `clone` and `update`. They read that branch if
+9. Pass the `branch` setting to `clone` and `update`. They read that branch if
    the repository has it and the default branch if not, so a connection who
    is not in the experiment still shows.
-9. `repository verify` and every `GET` read copies from disk and never fetch.
-10. Take the time of the last fetch from git's own files, `.git/FETCH_HEAD`
+10. `repository verify` and every `GET` read copies from disk and never fetch.
+11. Take the time of the last fetch from git's own files, `.git/FETCH_HEAD`
    or `.git`. Git changes the first when a fetch fails too, so
    `refreshConnections` puts its time back. Do not keep a record of
    fetches anywhere else. See "Content repositories outlive the tools" in
    the [structure skill](../structure/SKILL.md).
-11. Pass the git mode to `clone`, `update` and `peek` for a connection. They
+12. Pass the git mode to `clone`, `update` and `peek` for a connection. They
    try every way to reach GitHub, the mode's first. A connection's address
    was written on someone else's computer, and may be one that this computer
    cannot use as it is. Never write another address in the profile or in the
    copy for this: the line is what the user chose to publish.
-12. `findConnections` reads a profile with `peek`, which keeps no copy, and
+13. `findConnections` reads a profile with `peek`, which keeps no copy, and
    checks it as any other. What it finds is an offer and not a connection.
    The key it gives comes from the repository itself, so `Added` in
    `app/web/Connections.tsx` still asks the user to check it with the person.
-13. `troubleshoot` changes nothing, and tests each thing by itself, also when
+14. `troubleshoot` changes nothing, and tests each thing by itself, also when
    an earlier one failed. A failure is a `problem` only if it stops a fetch,
    and otherwise a `note`. Add a failure that people meet to `FIXES` with
    what to do, in words for someone who does not know git.
