@@ -17,6 +17,7 @@ import os from "node:os";
 import path from "node:path";
 import { parseArgs } from "node:util";
 import { chromeSetting, root, walkthroughPort } from "../src/config.ts";
+import { githubRepository } from "../src/githubaddress.ts";
 import { IMAGES, SECRET, SVG, TAGGED } from "../test/images.ts";
 
 /** How long to wait for anything, with a push or a fetch from GitHub in it. */
@@ -42,6 +43,9 @@ const field = (label: string, scope = "document") =>
 const COMPOSE = `document.querySelector("[data-testid=compose]")`;
 const POST = field("Post", COMPOSE);
 /** The box of the open reply, and of the open edit. */
+/** A radio button or a checkbox by its whole label, in `scope`. */
+const option = (label: string, scope = "document") =>
+  `[...(${scope})?.querySelectorAll("label") ?? []].find((l) => l.innerText.trim() === ${js(label)})?.control`;
 const REPLY = field("Reply");
 const EDIT = field("Text");
 const formOf = (box: string) => `${box}.closest("form")`;
@@ -390,6 +394,7 @@ async function scenarios(
   check("5 Phil does not", !unconnected.includes("answer from facetcounter-test") && unconnected.includes("👍 1"));
 
   await phil.press("Edit", TOP);
+  await phil.type(field("Title", formOf(EDIT)), "Changed title");
   await phil.type(EDIT, "changed text");
   await phil.press("Save");
   await phil.feedHas("changed text");
@@ -399,7 +404,7 @@ async function scenarios(
     const feed = await p.feed();
     check(
       `6 ${p.name} sees the edit`,
-      ["changed text", "edited", "to an earlier version", "👍 2"].every((t) => feed.includes(t)),
+      ["Changed title", "changed text", "edited", "to an earlier version", "👍 2"].every((t) => feed.includes(t)),
     );
     check(
       `6 ${p.name} cannot edit it`,
@@ -418,16 +423,27 @@ async function scenarios(
 
   await brian.openProfile();
   await brian.press("Edit");
+  await brian.type(field("Handle"), "brianK");
   await brian.type(field("About you"), "new words about me");
   await brian.press("Sign and save");
   await brian.sees("new words about me");
+  check(
+    "8 the top of Brian's page has the new handle",
+    await brian.eval<boolean>(`document.querySelector('a[href="#/profile"] strong').innerText === "brianK"`),
+  );
   await brian.press("Back to the feed");
   await brian.publish();
-  await facet.fetchAll();
-  await facet.press("Details of brian");
-  await facet.sees("new words about me");
-  check("8 facetcounter-test sees Brian's new profile", (await facet.text()).includes("Calls themselves brianKantor"));
-  await facet.press("Close", DIALOG);
+  // Each by the name it has in their own list, which Brian cannot change.
+  for (const [p, name] of [
+    [facet, "brian"],
+    [phil, "brianKantor"],
+  ] as const) {
+    await p.fetchAll();
+    await p.press(`Details of ${name}`);
+    await p.sees("new words about me");
+    check(`8 ${p.name} sees Brian's new profile`, (await p.text()).includes("Calls themselves brianK\n"));
+    await p.press("Close", DIALOG);
+  }
 
   await phil.press("Remove", TOP);
   await phil.press("Remove", DIALOG);
@@ -622,7 +638,7 @@ async function scenarios(
   check("18 what either took part in", (await has()) === "false,true,true");
   await facet.press("brian");
   check("18 only what Phil took part in", (await has()) === "false,true,true");
-  await facet.press("phil");
+  await facet.press("Show all");
   check("18 everything again", (await facet.feed()) === everything);
 
   await phil.type(POST, "one more thing");
@@ -634,16 +650,137 @@ async function scenarios(
   await facet.feedHas("one more thing");
   check("19 one press fetched Phil's post and published facetcounter-test's", true);
 
+  const account = githubRepository(facetLine.location)?.account;
+  if (account === undefined) throw new Error(`not a repository on GitHub: ${facetLine.location}`);
+  const WHO = field("GitHub address or username", DIALOG);
+  await phil.press("Add");
+  await phil.type(WHO, account);
+  await phil.press("Find", DIALOG);
+  const found = (name: string) =>
+    `[...document.querySelectorAll("[data-testid=found]")].find((l) => l.querySelector("strong")?.innerText.trim() === ${js(name)})`;
+  await phil.until(found("facetcounter-test"), "facetcounter-test among those found");
+  check(
+    "20 the list says who cannot be added",
+    await phil.eval<boolean>(
+      `${found("philLapsley")}?.innerText.includes("this is your own repository") &&
+       ${found("brianK")}?.innerText.includes("you already have a connection to")`,
+    ),
+  );
+  await phil.click(`${found("facetcounter-test")}.querySelector("input")`, "facetcounter-test in the list");
+  await phil.until(`${field("Their public key", DIALOG)}.value === ${js(facetLine.key)}`, "the public key");
+  check(
+    "20 choosing someone fills in the boxes",
+    (await phil.value(field("Display name", DIALOG))) === "facetcounter-test" &&
+      githubRepository(await phil.value(field("Location", DIALOG)))?.name ===
+        githubRepository(facetLine.location)?.name,
+  );
+  await phil.press("Add connection", DIALOG);
+  await phil.until(
+    `document.querySelector("[data-testid=added-key]")?.innerText === ${js(facetLine.key)}`,
+    "the new connection",
+  );
+  await phil.press("OK", DIALOG);
+  for (const text of ["talking to myself", "answer from facetcounter-test", "🎉 1"]) await phil.feedHas(text);
+  await phil.publish();
+  check("20 Phil sees what facetcounter-test wrote", true);
+
+  const settled = await phil.feed();
+  const people = `[...document.querySelectorAll("[data-testid=connection-row]")].map((r) => r.innerText).join()`;
+  const connected = await phil.eval<string>(people);
+  await phil.press("Add");
+  await phil.type(WHO, `https://github.com/${account}/facetcounter-tset-nntp2`);
+  await phil.press("Find", DIALOG);
+  await phil.sees("could not read");
+  await phil.press("Troubleshoot", DIALOG);
+  const VERDICT = "Something stops a fetch. What to do is under the tests that failed.";
+  await phil.sees(VERDICT);
+  check(
+    "21 each thing that fetching needs is tested",
+    await phil.eval<boolean>(`document.querySelectorAll("[data-testid=check]").length > 4`),
+  );
+  await phil.press("Test again", DIALOG);
+  await phil.sees("Testing what fetching needs.");
+  await phil.sees(VERDICT);
+  await phil.press("Close", DIALOG);
+  await phil.press("Cancel", DIALOG);
+  await phil.click(option("CLI", `document.querySelector("header")`), "the git mode CLI");
+  await phil.fetchAll();
+  await phil.sees("Fetched");
+  check(
+    "21 fetching works in the other git mode, and nobody was added",
+    (await phil.feed()) === settled && (await phil.eval<string>(people)) === connected,
+  );
+  await phil.click(option("HTTPS", `document.querySelector("header")`), "the git mode HTTPS");
+
+  const post = async (text: string) => {
+    await phil.type(POST, text);
+    await phil.press("Post");
+    await phil.feedHas(text);
+    await phil.sees("1 change not published");
+  };
+  await post("a first note");
+  await phil.press("Publish");
+  await phil.click(option("Don't show this again", DIALOG), "the box that stops the question");
+  await phil.press("Publish now", DIALOG);
+  await phil.sees("Everything is published");
+  await post("a second note");
+  await phil.press("Publish");
+  await phil.sees("Everything is published");
+  check("22 nothing is asked after that", await phil.eval<boolean>(`${DIALOG} === null`));
+  await phil.press("Preferences");
+  await phil.click(option("Ask before publishing, and show what will be published."), "the box that asks again");
+  await phil.press("Back to the feed");
+  await post("a third note");
+  await phil.press("Publish");
+  await phil.press("Cancel", DIALOG);
+  check(
+    "22 the question is back, and Cancel publishes nothing",
+    (await phil.eval<string>(SUMMARY)).includes("1 change"),
+  );
+  await phil.publish();
+  await brian.fetchAll();
+  for (const text of ["a first note", "a second note", "a third note"]) await brian.feedHas(text);
+  check("22 Brian sees all three", true);
+
+  const background = "getComputedStyle(document.documentElement).backgroundColor";
+  await brian.press("Preferences");
+  await brian.click(option("Light"), "the light look");
+  const light = await brian.eval<string>(background);
+  await brian.click(option("Dark"), "the dark look");
+  await brian.until(`${background} !== ${js(light)}`, "the page to turn dark");
+  const dark = await brian.eval<string>(background);
+  await brian.click(`document.querySelector("main:not([hidden]) details summary")`, "More themes");
+  const THEME = `[...document.querySelectorAll("select")].find((s) => s.labels[0].innerText.startsWith("Dark theme"))`;
+  await brian.until(`${THEME}?.checkVisibility()`, "the dark themes");
+  await brian.eval(
+    `(() => {
+      const s = ${THEME};
+      s.value = [...s.options].find((o) => o.text === "TokyoNight Night").value;
+      s.dispatchEvent(new Event("change", { bubbles: true }));
+    })()`,
+  );
+  await brian.sees("Showing now: TokyoNight Night");
+  const chosenTheme = await brian.eval<string>(background);
+  check("23 a theme shows at once", chosenTheme !== dark && chosenTheme !== light);
+  await brian.eval("(() => { window.old = true; location.reload(); })()");
+  await brian.until(`!window.old && document.body.innerText.includes("Showing now: TokyoNight Night")`, "the reload");
+  check("23 and after a reload", (await brian.eval<string>(background)) === chosenTheme);
+  await brian.click(option("Match the system"), "the system's look");
+  check("23 the look goes back to the system's", await brian.eval<boolean>(`localStorage.getItem("look") === null`));
+  await brian.press("Back to the feed");
+  await brian.sees("Everything is published");
+  check("23 it is not content", true);
+
   const AHEAD = "They publish with a newer version of nntp2.";
   await brian.fetchAll();
   await brian.feedHas("one more thing");
   await restart(["philLapsley"]);
   await phil.feedHas("one more thing ★");
   await phil.feedHas("reply from brian ★");
-  check("20 Phil's app shows older posts as the new format has them", true);
+  check("24 Phil's app shows older posts as the new format has them", true);
   await phil.sees("Everything is published");
-  check("20 and has written nothing", true);
-  check("20 Brian's app shows them as before", !(await brian.feed()).includes("★"));
+  check("24 and has written nothing", true);
+  check("24 Brian's app shows them as before", !(await brian.feed()).includes("★"));
   await phil.openProfile();
   await phil.sees("Your content can move to the newest format");
   await phil.sees("Every text ends with a star.");
@@ -652,27 +789,27 @@ async function scenarios(
   await phil.press("Back to the feed");
   await phil.publish();
   check(
-    "20 Phil's post is not marked edited",
+    "24 Phil's post is not marked edited",
     await phil.eval<boolean>(`!${item("one more thing ★")}.innerText.includes("edited")`),
   );
   for (const p of [brian, facet]) {
     await p.fetchAll();
     await p.sees(AHEAD);
     await p.until(`!${FEED}.includes("one more thing")`, "Phil's post to go");
-    check(`20 ${p.name} is told to update, and cannot read Phil's posts`, true);
+    check(`24 ${p.name} is told to update, and cannot read Phil's posts`, true);
   }
   await facet.feedHas("that is not here");
 
   await restart(["me", "brianKantor", "philLapsley"]);
   for (const p of [brian, facet]) {
     await p.feedHas("one more thing ★");
-    check(`20 once updated, ${p.name} reads Phil's posts`, !(await p.text()).includes(AHEAD));
+    check(`24 once updated, ${p.name} reads Phil's posts`, !(await p.text()).includes(AHEAD));
   }
   await facet.until(`${item("look at this")}?.innerText.includes("🎉 1")`, "the reaction under Phil's photo");
-  check("20 what was under Phil's photo still is", true);
+  check("24 what was under Phil's photo still is", true);
   await brian.openProfile();
   await brian.sees("Your content can move to the newest format");
-  check("20 Brian did not have to upgrade for that, and can", true);
+  check("24 Brian did not have to upgrade for that, and can", true);
 }
 
 function chromePath(): string {
