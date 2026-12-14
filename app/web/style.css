@@ -280,6 +280,8 @@ pre {
 }
 code {
   font-size: 13px;
+  /* A public key or a path is one long word. */
+  overflow-wrap: anywhere;
 }
 .public-key {
   color: var(--public);
