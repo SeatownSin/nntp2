@@ -91,10 +91,11 @@ a stub or a plan, and never an issue. The roadmap does not show issues.
 4. When a fix needs design, write a plan for it, and name it in the issue with
    a line `Plan: update-app`. One plan can fix several issues. A small fix
    needs no plan.
-5. Put `Hold: until fixed` on every high one, and on any other that would help
-   someone do harm. Leave the file, and the plan it names, out of every commit
-   until the fix is in the same pull request. This repository is public.
-   `grep -rl '^Hold:' issues/` lists them.
+5. Put `Hold: until fixed` on one that another person could use against a
+   user, whatever its level. Leave the file, and the plan it names, out of
+   every commit until the fix is in the same pull request. This repository is
+   public. An accident that nobody else can cause is not held, so that users
+   are warned. `grep -rl '^Hold:' issues/` lists those that are.
 6. Fix it on a branch with a test that fails without the fix. In the same
    commit, move the file to `issues/fixed/` with `git mv`, take out the
    `Hold:` line, and add a "Result" that says what was changed. One that turns

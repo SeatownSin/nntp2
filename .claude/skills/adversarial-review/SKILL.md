@@ -143,8 +143,10 @@ it, and the app has to match both.
    such as a broken convention that harms no user.
 2. End with what was reviewed, which headings had nothing, and what you could
    not check. A short list that says so is better than one filled up.
-3. This repository is public. Tell the user about a high finding directly, and
-   never put it in a plan, a commit or a pull request before its fix is ready.
+3. Tell the user about a high finding directly. This repository is public, so
+   never put a finding that another person could use against a user in a plan,
+   a commit or a pull request before its fix is ready. The
+   [plans skill](../plans/SKILL.md) says how to mark its issue.
 4. Fix nothing until the user has chosen what to fix. Each fix then has a test
    that fails without it. One that is not fixed yet gets a file in
    `issues/open/`, as the [plans skill](../plans/SKILL.md) says.
