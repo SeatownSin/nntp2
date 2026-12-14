@@ -297,7 +297,29 @@ export async function ownStatus(meDir: string, keyFile: string): Promise<Status>
   const { publicKey } = await loadKeyFile(keyFile);
   const profile = await readOwnProfile(meDir, publicKey);
   if (profile === undefined) return { stage: "no-profile", ...base, publicKey };
-  return { stage: "ready", ...base, publicKey, profile };
+  const otherProfiles = await otherCommittedProfiles(meDir, publicKey);
+  return { stage: "ready", ...base, publicKey, profile, ...(otherProfiles.length === 0 ? {} : { otherProfiles }) };
+}
+
+/**
+ * The public keys other than `publicKey` with a valid profile committed at
+ * `HEAD`, in this format or a newer one. `connect` refuses a repository that has any. It reads what is
+ * committed, not the disk: a publish leaves other users' trees alone, so one
+ * deleted only from the disk is still there for everyone else.
+ */
+async function otherCommittedProfiles(meDir: string, publicKey: string): Promise<string[]> {
+  const found: string[] = [];
+  for (const name of committedTopLevel(meDir)) {
+    if (name === publicKey || !PUBLIC_KEY.test(name)) continue;
+    try {
+      await readProfile(committedBytes(meDir, `${name}/profile.txt`), name);
+      found.push(name);
+    } catch (e) {
+      // Missing or invalid: `connect` ignores it too.
+      if (e instanceof NewerFormat) found.push(name);
+    }
+  }
+  return found;
 }
 
 export interface ProfileChange {

@@ -6,6 +6,7 @@ import type { Status } from "../types.ts";
 import { ErrorText, when } from "./common.tsx";
 import { useCreateRepository, useInit, useKeygen, useSetProfile, useStatus } from "./queries.ts";
 import { useAskBeforePublishing } from "./useAskBeforePublishing.ts";
+import { useCopy } from "./useCopy.ts";
 import { PAGES } from "./usePage.ts";
 import { Upgrade } from "./Upgrade.tsx";
 
@@ -20,6 +21,7 @@ export function Profile({ status }: { status: Status }) {
       <p className="small">
         <a href={PAGES.feed}>Back to the feed</a>
       </p>
+      <OtherProfiles status={status} />
       <Upgrade />
       <section className="card">
         {editing ? (
@@ -61,13 +63,69 @@ export function Profile({ status }: { status: Status }) {
 }
 
 /**
+ * Warns that the content repository has someone else's profile in it too, so
+ * no one can connect to it, with the commands that take it out. A publish
+ * commits only the user's own tree, so it cannot do this.
+ */
+function OtherProfiles({ status }: { status: Status }) {
+  const { otherProfiles = [], meDir } = status;
+  const { publicKey, handle } = status.profile!;
+  // Commits as a publish does, so that git's own name and email are not published.
+  const author = `-c user.name=${handle ?? publicKey.slice(0, 16)} -c user.email=${publicKey}@nntp2.invalid`;
+  const commands = `cd ${meDir}\ngit rm -r ${otherProfiles.join(" ")}\ngit ${author} commit -m "Remove other profiles"\ngit push`;
+  const { result, copy } = useCopy(commands);
+  if (otherProfiles.length === 0) return null;
+  return (
+    <section className="card" role="status" aria-label="More than one profile">
+      <h2>No one can add you as a connection</h2>
+      <p className="warning">
+        A content repository holds one user, and yours has a profile for another public key as well as your own.
+      </p>
+      <p>Your public key is the one on this page. Your repository also has a profile for:</p>
+      <ul>
+        {otherProfiles.map((key) => (
+          <li key={key}>
+            <code>{key}</code>
+          </li>
+        ))}
+      </ul>
+      <p>
+        These commands remove it. "Publish" does not. First check that there is nothing in it that you want to keep.
+        Copies may remain, in git's history and with anyone who fetched from you.
+      </p>
+      <pre>{commands}</pre>
+      <div className="row">
+        <button className="secondary" onClick={copy}>
+          Copy the commands
+        </button>
+        <CheckAgain />
+      </div>
+      {result === "copied" && <p className="muted small">Copied. Paste them into a terminal.</p>}
+      {result === "failed" && (
+        <p className="small">The browser did not allow the copy. Select the commands above and copy them.</p>
+      )}
+    </section>
+  );
+}
+
+/**
  * A button that copies the `connection` line for you, as it will stand in the
  * profile of someone who adds you.
  */
 function CopyMyInfo({ status }: { status: Status }) {
-  const [result, setResult] = useState<"copied" | "failed">();
   const { location } = status;
   const { publicKey, handle } = status.profile!;
+  const line =
+    location === undefined
+      ? ""
+      : formatConnectionLine({
+          publicKey,
+          type: "pull",
+          location,
+          ...(handle === undefined ? {} : { handle }),
+          others: [],
+        });
+  const { result, copy } = useCopy(line);
   if (location === undefined) {
     return (
       <p className="muted small">
@@ -75,24 +133,9 @@ function CopyMyInfo({ status }: { status: Status }) {
       </p>
     );
   }
-  const line = formatConnectionLine({
-    publicKey,
-    type: "pull",
-    location,
-    ...(handle === undefined ? {} : { handle }),
-    others: [],
-  });
-  const copy = async () => {
-    try {
-      await navigator.clipboard.writeText(line);
-      setResult("copied");
-    } catch {
-      setResult("failed");
-    }
-  };
   return (
     <div className="copy-info">
-      <button className="secondary small" onClick={() => void copy()}>
+      <button className="secondary small" onClick={copy}>
         Copy my connection info
       </button>
       <div role="status" className="small">

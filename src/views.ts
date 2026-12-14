@@ -17,6 +17,12 @@ export interface Status {
   readonly profile?: Profile;
   /** Where the content repository publishes: its `origin` URL, if it has one. */
   readonly location?: string;
+  /**
+   * The public keys of anyone else with a valid profile committed in the
+   * content repository. Set only when there are some. No one can connect to
+   * a repository with more than one user's profile.
+   */
+  readonly otherProfiles?: readonly string[];
 }
 
 /** What `repository create` gives: the user's status, and whether the repository had to be made. */

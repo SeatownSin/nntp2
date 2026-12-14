@@ -462,9 +462,12 @@ on the profile page, which shows the first step that is not done yet:
    "Edit". "Copy my connection info" copies the `connection` line for you,
    exactly as it will stand in the profile of someone who adds you. They
    paste it into "Add connection". It works once your profile is published.
-   From then on the app opens on the feed. When the format has changed since
-   you signed some of your files, the page says what changed and in how many
-   files, and "Upgrade" runs the same code as `nntp2 repository upgrade`.
+   From then on the app opens on the feed. If your content repository also
+   has a profile for another public key, no one can connect to it, so the
+   page warns you and shows the commands that remove it. When the format has
+   changed since you signed some of your files, the page says what changed and
+   in how many files, and "Upgrade" runs the same code as
+   `nntp2 repository upgrade`.
 
 The page has three parts:
 
