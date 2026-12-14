@@ -20,7 +20,9 @@ URL already.
 1. `src/hosts/` takes the place of `src/github.ts`. Each host gives the same
    three functions: the name of the account that is signed in, find a
    repository, and make one that is public and empty.
-2. `github.ts` is what there is now, through `gh`.
+2. `github.ts` is what there is now, through `gh`. The rest of what it does,
+   such as listing the repositories of an account and the checks for
+   `src/troubleshoot.ts`, stays in it and is for GitHub alone.
 3. `forgejo.ts` uses the HTTP API that Forgejo and Gitea share, under
    `/api/v1`: `GET /user`, `GET /repos/<account>/<name>` and
    `POST /user/repos`. Codeberg is a Forgejo server, so it needs nothing of
@@ -74,11 +76,13 @@ URL already.
 
 ### Left out
 
-1. Moving a repository from one host to another. The address is in the
+1. Finding someone by their username on a host other than GitHub, and
+   "Troubleshoot" for one. "Add connection" takes the repository's address.
+2. Moving a repository from one host to another. The address is in the
    profile of everyone who reads you, and they would stop getting anything
    new: [move-host](../todo/move-host.md).
-2. Images outside git: [blob-storage](../todo/blob-storage.md).
-3. Publishing without git: [static-hosting](../todo/static-hosting.md).
+3. Images outside git: [blob-storage](../todo/blob-storage.md).
+4. Publishing without git: [static-hosting](static-hosting.md).
 
 ## Steps
 
