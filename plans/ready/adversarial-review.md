@@ -27,30 +27,18 @@ cost:
 
 ### How
 
-1. Each part has its own reviewer, in a fresh session that did not write the
-   code. It gets the part's row, the diffs, the plans in `done/` and the
-   skills. It is told that there are faults and to find them.
-2. A plan's "Result" is a claim to test. So is a comment, and so is a test's
-   name.
-3. A finding names the file and line, what someone does, and what goes wrong.
-   Without those three it is dropped. Style and taste are not findings.
-4. Someone other than the reviewer who found it then tries to prove each
-   finding wrong. What survives is shown with a failing test, or with steps
-   where a test cannot reach.
-5. Work in a worktree, as a simulated user, with repositories on the same
-   disk. Never use the real `me/` or key file, and publish nothing to GitHub.
+The [adversarial-review skill](../../.claude/skills/adversarial-review/SKILL.md)
+says what to read first, what to look for, what counts as a finding and what to
+do with one. This review adds:
 
-### What happens to a finding
-
-1. **High:** loses or changes content, exposes a key, accepts a forgery, or
-   runs someone else's code. Fix it first, on a branch of its own.
-2. **Medium:** something a user does fails or misleads. Fix it, with others
-   in the same part on one branch.
-3. **Low:** everything else. Fix it if it takes a few lines. If not, add a
-   stub to `todo/`.
-
-This repository is public. Tell the user about a high finding directly, and
-put it in no plan, commit or pull request until its fix is ready.
+1. Each part has its own reviewer, in a fresh session. It gets the part's row,
+   the diffs and the skill, and goes through every heading of the skill.
+2. The walkthrough is one whole, and no part owns it. The reviewer of the app
+   takes that heading for all of the pull requests.
+3. Someone other than the reviewer who found it tries to prove each finding
+   wrong.
+4. Each high finding is fixed on a branch of its own. The medium ones in a part
+   share one branch.
 
 ## Steps
 
