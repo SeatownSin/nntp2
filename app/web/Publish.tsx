@@ -126,7 +126,7 @@ function Confirm(props: {
       </div>
       {!askAgain && (
         <p className="muted small">
-          From then on "Publish" publishes at once. You can turn this back on in your profile.
+          From then on "Publish" publishes at once. You can turn this back on under "Preferences".
         </p>
       )}
     </Dialog>

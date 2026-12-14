@@ -135,6 +135,7 @@ describe("your profile", () => {
     const { user } = draw({ profile: { ...status().profile!, bio: "I count" } });
     await user.click(screen.getByRole("button", { name: "Edit" }));
     expect(screen.getByLabelText<HTMLInputElement>("Handle").value).toBe("facetcounter-test");
+    expect(document.activeElement).toBe(screen.getByLabelText("Handle"));
 
     vi.mocked(api.profile).mockRejectedValue(new Error("the disk is full"));
     await user.type(screen.getByLabelText("About you"), " facets.");
@@ -147,6 +148,7 @@ describe("your profile", () => {
     vi.mocked(api.profile).mockResolvedValue(status());
     await user.click(screen.getByRole("button", { name: "Sign and save" }));
     await waitFor(() => expect(screen.queryByLabelText("Handle")).toBeNull());
+    expect(document.activeElement).toBe(screen.getByRole("button", { name: "Edit" }));
     expect(api.profile).toHaveBeenLastCalledWith({ handle: "facetcounter-test", bio: "I count facets." });
   });
 
@@ -197,15 +199,5 @@ describe("your profile", () => {
   test("with only your own profile there is no such warning", () => {
     draw();
     expect(screen.queryByRole("status", { name: "More than one profile" })).toBeNull();
-  });
-
-  test("the question before publishing can be turned off and on", async () => {
-    const { user } = draw();
-    const box = screen.getByRole<HTMLInputElement>("checkbox", { name: /^Ask before publishing/ });
-    expect(box.checked).toBe(true);
-    await user.click(box);
-    expect(box.checked).toBe(false);
-    await user.click(box);
-    expect(box.checked).toBe(true);
   });
 });

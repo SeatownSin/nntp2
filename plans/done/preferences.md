@@ -60,3 +60,10 @@ the checkbox moves from `Profile.test.tsx` to `Preferences.test.tsx`.
 
 "Ask before publishing" is on the Preferences page and nowhere else, the page
 opens at every setup step, and `npm run check` passes.
+
+## Result
+
+Built as planned, on one branch with [accessibility](accessibility.md) and
+[themes](themes.md). `app/web/Preferences.tsx` is new. The "Look" section of
+themes shows at every step, so the page never says that there is nothing to
+choose.

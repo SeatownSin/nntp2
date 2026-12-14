@@ -1,8 +1,9 @@
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { gitAddress } from "../../src/githubaddress.ts";
 import type { ConnectionView } from "../types.ts";
-import { Dialog, ErrorText, when } from "./common.tsx";
+import { Dialog, ErrorText, Notice, when } from "./common.tsx";
 import { FindConnection } from "./FindConnection.tsx";
+import { moveFocus } from "./focus.ts";
 import { GitModeSwitch } from "./GitMode.tsx";
 import { connectionName } from "./names.ts";
 import { useConnect, useConnections, useConnectionsBusy, useDisconnect } from "./queries.ts";
@@ -21,17 +22,18 @@ export function ConnectionsBar({ filter }: { filter: ConnectionFilter }) {
   /** The public key of the connection whose details are open. */
   const [shown, setShown] = useState<string>();
   const [notice, setNotice] = useState<string>();
+  const heading = useRef<HTMLHeadingElement>(null);
+  /** The button that opened the details, which goes when its connection does. */
+  const opener = useRef<HTMLButtonElement>(null);
   const details = list?.connections.find((c) => c.connection.publicKey === shown);
 
   return (
     <aside className="connections-bar" aria-label="Connections">
-      <h2>Connections</h2>
+      <h2 ref={heading} tabIndex={-1}>
+        Connections
+      </h2>
       <ErrorText error={error} />
-      {notice && (
-        <p role="status" className="notice small">
-          {notice}
-        </p>
-      )}
+      <Notice>{notice}</Notice>
       {list !== undefined && list.connections.length === 0 && (
         <p className="muted small">No connections in your profile yet.</p>
       )}
@@ -43,7 +45,10 @@ export function ConnectionsBar({ filter }: { filter: ConnectionFilter }) {
               c={c}
               chosen={filter.chosen.some((f) => f.connection.publicKey === c.connection.publicKey)}
               onToggle={() => filter.toggle(c.connection.publicKey)}
-              onDetails={() => setShown(c.connection.publicKey)}
+              onDetails={(button) => {
+                opener.current = button;
+                setShown(c.connection.publicKey);
+              }}
             />
           ))}
         </ul>
@@ -72,11 +77,12 @@ export function ConnectionsBar({ filter }: { filter: ConnectionFilter }) {
         <Details
           c={details}
           onClose={() => setShown(undefined)}
-          onRemoved={() =>
+          onRemoved={() => {
             setNotice(
               `Removed ${details.dir} from your profile. ${DISCONNECTED} Nothing is published until you press "Publish".`,
-            )
-          }
+            );
+            moveFocus(opener.current, heading.current);
+          }}
         />
       )}
     </aside>
@@ -84,7 +90,12 @@ export function ConnectionsBar({ filter }: { filter: ConnectionFilter }) {
 }
 
 /** One connection: a button that filters the feed to it, its details, and its warnings. */
-function ConnectionRow(props: { c: ConnectionView; chosen: boolean; onToggle: () => void; onDetails: () => void }) {
+function ConnectionRow(props: {
+  c: ConnectionView;
+  chosen: boolean;
+  onToggle: () => void;
+  onDetails: (button: HTMLButtonElement) => void;
+}) {
   const { c, chosen, onToggle, onDetails } = props;
   const name = connectionName(c);
   return (
@@ -93,7 +104,7 @@ function ConnectionRow(props: { c: ConnectionView; chosen: boolean; onToggle: ()
         <button className="choose" aria-pressed={chosen} title="Show only threads they are part of" onClick={onToggle}>
           {name}
         </button>
-        <button className="link" aria-label={`Details of ${name}`} onClick={onDetails}>
+        <button className="link" aria-label={`Details of ${name}`} onClick={(e) => onDetails(e.currentTarget)}>
           <span aria-hidden="true">⋯</span>
         </button>
       </div>
@@ -239,11 +250,7 @@ function AddConnection({ onClose }: { onClose: () => void }) {
           This line is what goes in your profile. If they sent you theirs, paste it here. The line and the boxes change
           each other.
         </p>
-        {problem && (
-          <p role="status" className="warning small">
-            {problem}
-          </p>
-        )}
+        <Notice className="warning">{problem}</Notice>
         <ErrorText error={connect.error} />
         {connect.error && location !== "" && <Troubleshoot who={location} />}
         <div className="row end">

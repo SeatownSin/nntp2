@@ -1,7 +1,5 @@
 # Themes
 
-After: preferences, accessibility
-
 ## Goal
 
 The user chooses a light or a dark look for the app, or lets it follow the
@@ -189,3 +187,20 @@ properties come from them by one rule for every theme:
 With nothing chosen, the app follows the system between GitHub Light Default
 and Catppuccin Mocha. Any of the 24 can be picked on the Preferences page and
 survives a reload, and `npm run check` passes.
+
+## Result
+
+Built as planned. `scripts/themes.ts`, `app/web/themes/`, `app/web/useTheme.ts`
+and `app/web/Look.tsx` are new. The five themes that take a bright colour are
+the five this plan names. These are not in the plan:
+
+1. `app/web/main.tsx` draws the page with `flushSync`. Without it the browser
+   could paint the colours on `:root`, which are dark, before the theme is on.
+2. The default of each scheme is kept as no choice at all, so someone who
+   never picked a theme gets a new default if there is one.
+3. `test/css.ts` reads the colours out of a stylesheet, for this and for the
+   contrast test.
+
+It was looked at in Chrome: the feed, an open dialog, a warning, an error and
+the Preferences page in all 24, and a reload with the system light and dark
+and the choice the other way, where no frame had the wrong scheme.

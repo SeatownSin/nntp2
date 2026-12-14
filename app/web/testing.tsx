@@ -8,8 +8,9 @@
 import { QueryClientProvider } from "@tanstack/react-query";
 import { render, renderHook } from "@testing-library/react";
 import { userEvent } from "@testing-library/user-event";
+import axe from "axe-core";
 import { StrictMode } from "react";
-import { afterEach, vi } from "vitest";
+import { afterEach, expect, vi } from "vitest";
 import type {
   Connections,
   ConnectionView,
@@ -37,6 +38,32 @@ HTMLDialogElement.prototype.close = function () {
   setTimeout(() => this.dispatchEvent(new Event("close")));
 };
 
+// Nor can it open a popover, which it hides. A button opens and closes its own here, and nothing else closes one.
+HTMLElement.prototype.hidePopover = function () {
+  this.style.display = "";
+};
+document.addEventListener("click", ({ target }) => {
+  const button = (target as Element).closest("button[popovertarget]");
+  const popover = button && document.getElementById(button.getAttribute("popovertarget")!);
+  if (popover) popover.style.display = popover.style.display === "" ? "block" : "";
+});
+
+// jsdom does not say which look the system has. Here it is dark until a test says otherwise.
+let systemIsDark = true;
+const systemWatchers = new Set<() => void>();
+window.matchMedia = ((query: string) => ({
+  media: query,
+  matches: systemIsDark,
+  addEventListener: (_: "change", changed: () => void) => systemWatchers.add(changed),
+  removeEventListener: (_: "change", changed: () => void) => systemWatchers.delete(changed),
+})) as unknown as typeof matchMedia;
+
+/** Changes the look the system has, and tells the page. */
+export function setSystem(scheme: "light" | "dark"): void {
+  systemIsDark = scheme === "dark";
+  for (const changed of systemWatchers) changed();
+}
+
 // Vitest's own cannot read the blobs of this version of jsdom. Nothing loads the address.
 let lastUrl = 0;
 URL.createObjectURL = () => `blob:test/${++lastUrl}`;
@@ -44,6 +71,7 @@ URL.revokeObjectURL = () => undefined;
 
 afterEach(() => {
   localStorage.clear();
+  systemIsDark = true;
   history.replaceState(null, "", "/");
 });
 
@@ -177,4 +205,18 @@ export function show(ui: React.ReactNode) {
 /** Runs a hook in a page of its own. */
 export function run<Result>(useIt: () => Result) {
   return renderHook(useIt, { wrapper: page() });
+}
+
+/**
+ * Fails with each rule of WCAG 2.2, level AA, that `container` breaks, and the
+ * element that breaks it. It finds only what a machine can: a `placeholder`
+ * passes for a name here, so test a box's label with `getByRole`.
+ */
+export async function expectAccessible(container: Element): Promise<void> {
+  const { violations } = await axe.run(container, {
+    runOnly: ["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"],
+    // jsdom draws nothing, so there is no colour to measure. test/contrast.test.ts measures them.
+    rules: { "color-contrast": { enabled: false } },
+  });
+  expect(violations.flatMap((v) => v.nodes.map((n) => `${v.id}: ${v.help}\n  ${n.html}`))).toEqual([]);
 }

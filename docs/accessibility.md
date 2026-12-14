@@ -1,0 +1,54 @@
+# Checking accessibility by hand
+
+The local app is meant to meet [WCAG 2.2](https://www.w3.org/TR/WCAG22/) at
+level AA, so that everyone can use all of it. `npm run check` finds what a
+machine can find: a button with no name, a colour that is too weak. It cannot
+say whether the app makes sense to someone who does not see it. Go through this
+list when you change what the page shows.
+
+Run the app as a simulated user, as "Simulating several users" in the
+[README](../README.md#simulating-several-users) says, so that nothing you do
+here is published as you.
+
+## The tasks
+
+Do each of these twice: once with the keyboard alone, and once with
+VoiceOver in Safari, which Command-F5 turns on and off.
+
+1. Set up: choose a handle, make a key, sign a profile. Use a user directory
+   with nothing in it.
+2. Go past the header with "Skip to the content".
+3. Write a post with a title and an image, and describe the image.
+4. Reply to a post. Cancel a reply.
+5. Add a reaction with "+". Close the emoji with Escape. Take a reaction back.
+6. Edit a post. Cancel an edit.
+7. Remove a post. Cancel a removal.
+8. Add a connection, look at its details, and disconnect.
+9. Publish, and look at the list of what is not published.
+10. Change the look and the theme on the Preferences page.
+
+With the keyboard, look for these:
+
+1. You can always see what has the focus, and nothing covers it.
+2. When a panel opens, the focus is in it. When it closes, the focus is on
+   what opened it, or on the heading above if that is gone.
+3. You can leave everything you can enter.
+
+With VoiceOver, listen for these:
+
+1. Each button and box says what it is for, without what is around it.
+2. What you did is read out when it is done, and so is an error.
+3. A reaction says whether it is yours.
+
+## Size and width
+
+1. Make the window 320 pixels wide, with the browser's tools for small
+   screens. Nothing is cut off, and the page does not scroll sideways. A table
+   or a line of code in a post may scroll by itself.
+2. Set the browser's own text size to twice its usual one: in Chrome,
+   "Font size" under "Appearance" in its settings. The same holds.
+
+## Colour
+
+Look at the feed, an open dialog, a warning and an error in the default light
+and dark themes. When you add a theme, look at them in that one.

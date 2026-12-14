@@ -10,12 +10,13 @@ task matches its `description`. People can read them here.
 
 | Skill                                              | Read it when you touch                              |
 |----------------------------------------------------|-----------------------------------------------------|
+| [accessibility](accessibility/SKILL.md)            | Anything a person sees, presses or types in in `app/web/`: labels, focus, messages, contrast, test ids |
 | [app](app/SKILL.md)                                | The local app in `app/`: server, API, React front end |
 | [branches-and-worktrees](branches-and-worktrees/SKILL.md) | Starting work, branches, commits, pull requests, worktrees |
 | [commands](commands/SKILL.md)                      | `src/cli.ts`, `src/own/`, `src/tree.ts`, `src/git.ts`: writing, publishing and removing content |
 | [connections](connections/SKILL.md)                | `src/connections.ts`: copies of connections, fetching, verifying, disconnecting |
 | [content](content/SKILL.md)                        | Kinds of content, what a content repository holds, reading other people's content |
-| [front-end](front-end/SKILL.md)                    | React components and hooks in `app/web/`: state, tests, accessibility, text and colours |
+| [front-end](front-end/SKILL.md)                    | React components and hooks in `app/web/`: state, tests, text, colours and themes |
 | [keys-and-encryption](keys-and-encryption/SKILL.md) | Keys, signing, verifying, encryption, key files    |
 | [plans](plans/SKILL.md)                            | Anything in `plans/`: adding work, planning it, finishing it |
 | [site](site/SKILL.md)                              | The pages on GitHub Pages in `site/`, and what they may say |

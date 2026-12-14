@@ -19,7 +19,11 @@ test("with nothing in an older format, the profile page offers no upgrade", asyn
 
 test("it says what changed and in how many files, and the button upgrades once", async () => {
   serve({ publish: OLDER });
-  const { user } = show(<Profile status={status()} />);
+  const { user } = show(
+    <main tabIndex={-1}>
+      <Profile status={status()} />
+    </main>,
+  );
   await waitFor(() => expect(section()).not.toBeNull());
   expect(screen.getAllByRole("listitem").map((li) => li.textContent)).toEqual(OLDER.upgrades);
   expect(section()!.textContent).toContain("Your files in an older format: 3");
@@ -34,6 +38,7 @@ test("it says what changed and in how many files, and the button upgrades once",
   answer.resolve(unpublished());
   await waitFor(() => expect(section()).toBeNull());
   expect(api.upgrade).toHaveBeenCalledTimes(1);
+  expect(document.activeElement, "the button is gone").toBe(screen.getByRole("main"));
 });
 
 test("an upgrade that is refused says why, and is still on offer", async () => {

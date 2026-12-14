@@ -1,0 +1,66 @@
+import { screen, waitFor, within } from "@testing-library/react";
+import { expect, test, vi } from "vitest";
+import { api } from "./api.ts";
+import { App } from "./App.tsx";
+import { serve, show, unpublished, unready } from "./testing.tsx";
+
+vi.mock("./api.ts");
+
+const PENDING = unpublished({ changes: [{ path: "items/1", kind: "new", what: "a post" }] });
+const asks = () => screen.getByRole<HTMLInputElement>("checkbox", { name: /^Ask before publishing/ });
+const link = (name: string) => screen.getByRole("link", { name });
+
+test("the question that was turned off when publishing is turned on again here", async () => {
+  serve({ publish: PENDING });
+  vi.mocked(api.publish).mockResolvedValue(PENDING);
+  const { user } = show(<App />);
+  const publish = () => screen.getByRole<HTMLButtonElement>("button", { name: "Publish" });
+  await screen.findByTestId("publish-summary");
+  await user.click(publish());
+  await user.click(screen.getByRole("checkbox", { name: "Don't show this again" }));
+  expect(screen.getByText(/You can turn this back on under "Preferences"/)).toBeDefined();
+  await user.click(screen.getByRole("button", { name: "Publish now" }));
+
+  await user.click(link("Preferences"));
+  expect((await screen.findByRole("heading", { name: "Publishing" })).tagName).toBe("H3");
+  expect(link("Preferences").getAttribute("aria-current")).toBe("page");
+  expect(asks().checked).toBe(false);
+  await user.click(asks());
+  expect(asks().checked).toBe(true);
+  await waitFor(() => expect(publish().disabled).toBe(false));
+  await user.click(publish());
+  expect(screen.getByRole("dialog", { name: "Publish" })).toBeDefined();
+  expect(api.publish).toHaveBeenCalledTimes(1);
+});
+
+test("a post being written is still there after a look at the page, and the way back gives the focus to the feed", async () => {
+  serve();
+  const { user } = show(<App />);
+  await user.type(await screen.findByRole("textbox", { name: "Post" }), "Half a thou");
+  await user.click(link("Preferences"));
+  await screen.findByRole("heading", { name: "Preferences" });
+  expect(screen.queryByRole("textbox", { name: "Post" })).toBeNull();
+  await user.click(link("Back to the feed"));
+  expect((await screen.findByRole<HTMLTextAreaElement>("textbox", { name: "Post" })).value).toBe("Half a thou");
+  expect(document.activeElement).toBe(screen.getByRole("main"));
+});
+
+test("it opens before the user is set up, without what belongs to an identity, and leads back to the step", async () => {
+  serve({ status: unready("no-key") });
+  const { user } = show(<App />);
+  await screen.findByRole("heading", { name: "Set up your key" });
+  await user.click(link("Preferences"));
+  expect(await screen.findByRole("group", { name: "Look" })).toBeDefined();
+  expect(location.hash).toBe("#/preferences");
+  expect(within(screen.getByRole("main")).queryByRole("checkbox")).toBeNull();
+  await user.click(link("Back to setting up"));
+  expect(await screen.findByRole("heading", { name: "Set up your key" })).toBeDefined();
+});
+
+test("a reload before the user is set up keeps the page open", async () => {
+  location.hash = "#/preferences";
+  serve({ status: unready("no-key") });
+  show(<App />);
+  expect(await screen.findByRole("link", { name: "Back to setting up" })).toBeDefined();
+  expect(location.hash).toBe("#/preferences");
+});

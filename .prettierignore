@@ -5,3 +5,7 @@ node_modules/
 
 # Documents are wrapped by hand.
 *.md
+
+# Written by scripts/themes.ts.
+/app/web/themes/list.ts
+/app/web/themes/themes.css

@@ -38,6 +38,15 @@ describe("before you are set up", () => {
     await waitFor(() => expect(location.hash).toBe("#/profile"));
   });
 
+  test("the next step gets the focus when one is done", async () => {
+    serve({ status: unready("no-key") });
+    const { user } = show(<App />);
+    vi.mocked(api.keygen).mockResolvedValue(unready("no-profile"));
+    await user.click(await screen.findByRole("button", { name: "Create a new identity" }));
+    await screen.findByRole("heading", { name: "Make your profile" });
+    expect(document.activeElement).toBe(screen.getByRole("main"));
+  });
+
   test("a status that cannot be read is an error and no step", async () => {
     serve();
     vi.mocked(api.status).mockRejectedValue(new Error("the key file is bad"));
@@ -99,6 +108,20 @@ describe("once you are", () => {
     await user.click(modes.getByRole("radio", { name: "CLI" }));
     expect(chosen()).toEqual([false, true]);
     expect(localStorage.getItem("git-mode")).toBe("cli");
+  });
+
+  test("the first button goes past the header and the connections, to the page that shows", async () => {
+    const { user, me } = await open();
+    await user.tab();
+    expect(document.activeElement).toBe(screen.getByRole("button", { name: "Skip to the content" }));
+    await user.keyboard("{Enter}");
+    expect(document.activeElement).toBe(screen.getByRole("main"));
+    await user.click(me);
+    await screen.findByText(ME);
+    await user.click(screen.getByRole("button", { name: "Skip to the content" }));
+    expect(document.activeElement).toBe(screen.getByRole("main"));
+    expect(within(screen.getByRole("main")).getByText(ME)).toBeDefined();
+    expect(location.hash, "the page is the same one").toBe("#/profile");
   });
 
   test("the branch is named when it is not the default one", async () => {

@@ -20,6 +20,12 @@ async function draw(threads: readonly ThreadView[], chosen: readonly ConnectionV
 const entry = (text: string | RegExp) => within(screen.getByText(text).closest("li")!);
 const press = (name: string, within_ = within(document.body)) =>
   within_.getAllByRole<HTMLButtonElement>("button", { name })[0]!;
+/** Everything in the places that are read out when they change. */
+const said = () =>
+  screen
+    .getAllByRole("status")
+    .map((s) => s.textContent)
+    .join("");
 const reaction = (emoji: string, people: readonly string[], change: Partial<ReactionView> = {}): ReactionView => ({
   emoji,
   count: people.length,
@@ -95,7 +101,7 @@ describe("the filter", () => {
     const { user, clear } = await draw(threads, [connection(BRIAN, "brian")]);
     for (const text of ["mine", "answer", "thanks"]) expect(screen.getByText(`The text of ${text}`)).toBeDefined();
     expect(screen.queryByText("The text of other"), "someone else with the same name").toBeNull();
-    expect(screen.getByRole("status").textContent).toContain("Only threads that brian posted or took part in.");
+    expect(said()).toContain("Only threads that brian posted or took part in.");
     await user.click(press("Show all"));
     expect(clear).toHaveBeenCalledTimes(1);
   });
@@ -104,12 +110,12 @@ describe("the filter", () => {
     await draw(threads);
     expect(screen.getByText("The text of mine")).toBeDefined();
     expect(screen.getByText("The text of other")).toBeDefined();
-    expect(screen.getByRole("status").textContent).toBe("");
+    expect(said()).toBe("");
   });
 
   test("says when those chosen are part of nothing", async () => {
     await draw([thread(item(ME, "mine"))], [connection(BRIAN, "brian"), connection(PHIL, "phil")]);
-    expect(screen.getByRole("status").textContent).toContain("brian or phil");
+    expect(said()).toContain("brian or phil");
     expect(screen.getByText("Nothing from them yet.")).toBeDefined();
   });
 });
@@ -119,7 +125,8 @@ describe("responding", () => {
     const { user } = await draw([thread(item(BRIAN, "post", { key: `${BRIAN}/post/2` }))]);
     vi.mocked(api.reply).mockRejectedValueOnce(new Error("the disk is full"));
     await user.click(press("Reply"));
-    const box = screen.getByPlaceholderText<HTMLTextAreaElement>("Write a reply");
+    const box = screen.getByRole<HTMLTextAreaElement>("textbox", { name: "Reply" });
+    expect(document.activeElement, "the box has the focus").toBe(box);
     const send = within(box.closest("form")!).getByRole<HTMLButtonElement>("button", { name: "Reply" });
     expect(send.disabled, "there is nothing to send").toBe(true);
     await user.type(box, "Yes");
@@ -131,15 +138,21 @@ describe("responding", () => {
     await user.click(send);
     expect(await screen.findByText("The text of yes")).toBeDefined();
     expect(api.reply).toHaveBeenLastCalledWith({ ref: `${BRIAN}/post/2`, text: "Yes" });
-    await waitFor(() => expect(screen.queryByPlaceholderText("Write a reply")).toBeNull());
+    await waitFor(() => expect(screen.queryByRole("textbox", { name: "Reply" })).toBeNull());
+    expect(document.activeElement, "the button that opened it has the focus").toBe(press("Reply"));
     expect(screen.queryByRole("alert"), "an old error goes once something works").toBeNull();
   });
 
   test("a response to something missing names it without a version", async () => {
     const { user } = await draw([{ missing: { ref: `${PHIL}/gone`, author: PHIL }, replies: [], reactions: [] }]);
-    vi.mocked(api.react).mockResolvedValue(signed());
-    await user.click(press("+"));
-    await user.click(press("👍"));
+    vi.mocked(api.react).mockResolvedValue(
+      signed({ missing: { ref: `${PHIL}/gone`, author: PHIL }, replies: [], reactions: [] }),
+    );
+    expect(screen.queryByRole("button", { name: "React with 👍" }), "the emoji are not shown yet").toBeNull();
+    await user.click(press("Add a reaction"));
+    await user.click(press("React with 👍"));
+    await waitFor(() => expect(screen.queryByRole("button", { name: "React with 👍" })).toBeNull());
+    expect(document.activeElement).toBe(press("Add a reaction"));
     expect(api.react).toHaveBeenCalledExactlyOnceWith({ ref: `${PHIL}/gone`, emoji: "👍" });
   });
 
@@ -149,8 +162,8 @@ describe("responding", () => {
     ]);
     vi.mocked(api.react).mockResolvedValue(signed(thread(item(BRIAN, "post"), [], [reaction("👍", [ME])])));
     vi.mocked(api.unreact).mockResolvedValue(feed(thread(item(BRIAN, "post"))));
-    expect(press("🎉 1").title).toBe("phil");
-    await user.click(press("🎉 1"));
+    expect(press("🎉 1, phil").title).toBe("phil");
+    await user.click(press("🎉 1, phil"));
     expect(api.react).toHaveBeenCalledExactlyOnceWith({ ref: `${BRIAN}/post/1`, emoji: "🎉" });
     expect(api.unreact).not.toHaveBeenCalled();
     await user.click(await screen.findByRole("button", { name: "👍 1" }));
@@ -160,9 +173,44 @@ describe("responding", () => {
 
   test("an emoji that is already there is not offered again", async () => {
     const { user } = await draw([thread(item(BRIAN, "post"), [], [reaction("👍", [PHIL])])]);
-    await user.click(press("+"));
-    expect(screen.queryByRole("button", { name: "👍" })).toBeNull();
-    expect(screen.getByRole("button", { name: "🎉" })).toBeDefined();
+    await user.click(press("Add a reaction"));
+    expect(screen.queryByRole("button", { name: "React with 👍" })).toBeNull();
+    expect(screen.getByRole("button", { name: "React with 🎉" })).toBeDefined();
+  });
+
+  test("a reaction is called what it shows and who added it, and is pressed when it is yours", async () => {
+    await draw([
+      thread(
+        item(BRIAN, "post"),
+        [],
+        [
+          reaction("👍", [PHIL]),
+          reaction("🎉", [ME, PHIL], { names: ["phil"] }),
+          reaction("😮", [BRIAN, PHIL], { names: ["Brian", "Phil"] }),
+        ],
+      ),
+    ]);
+    const pressed = (name: string) => press(name).getAttribute("aria-pressed");
+    expect(pressed("👍 1")).toBe("false");
+    expect(pressed("🎉 2, phil")).toBe("true");
+    expect(pressed("😮 2, Brian and Phil")).toBe("false");
+  });
+
+  test("what was done is said in a place that was there before", async () => {
+    const { user } = await draw([thread(item(BRIAN, "post"), [], [reaction("👍", [ME])])]);
+    vi.mocked(api.unreact).mockResolvedValue(feed(thread(item(BRIAN, "post"))));
+    const places = screen.getAllByRole("status");
+    expect(said()).toBe("");
+    await user.click(press("👍 1"));
+    expect(places).toContain((await screen.findByText(/copies may remain/)).closest('[role="status"]'));
+  });
+
+  test('"Cancel" closes the reply and gives the focus back', async () => {
+    const { user } = await draw([thread(item(BRIAN, "post"))]);
+    await user.click(press("Reply"));
+    await user.click(press("Cancel"));
+    expect(screen.queryByRole("textbox")).toBeNull();
+    expect(document.activeElement).toBe(press("Reply"));
   });
 });
 
@@ -176,22 +224,29 @@ describe("your own", () => {
 
   test("an edit starts from the text and title, and says that earlier versions stay", async () => {
     const { user } = await draw([thread(item(ME, "mine", { title: "Hello", text: "All" }))]);
-    vi.mocked(api.edit).mockResolvedValue(signed(thread(item(ME, "mine", { title: "Hello!", text: "All of you" }))));
+    vi.mocked(api.edit).mockResolvedValue(
+      signed(thread(item(ME, "mine", { key: `${ME}/mine/2`, title: "Hello!", text: "All of you" }))),
+    );
+    await user.click(press("Edit"));
+    expect(document.activeElement).toBe(screen.getByRole("textbox", { name: "Text" }));
+    await user.click(press("Cancel"));
+    expect(document.activeElement).toBe(press("Edit"));
     await user.click(press("Edit"));
     expect(screen.getByText(/^Earlier versions stay/)).toBeDefined();
-    await user.type(screen.getByDisplayValue("Hello"), "!");
-    await user.type(screen.getByDisplayValue("All"), " of you");
+    await user.type(screen.getByRole("textbox", { name: "Title" }), "!");
+    await user.type(screen.getByRole("textbox", { name: "Text" }), " of you");
     await user.click(press("Save"));
     expect(api.edit).toHaveBeenCalledExactlyOnceWith({ ref: `${ME}/mine/1`, title: "Hello!", text: "All of you" });
     expect(await screen.findByText("All of you")).toBeDefined();
     expect(screen.queryByRole("button", { name: "Save" })).toBeNull();
+    expect(document.activeElement, "also when it is another version").toBe(press("Edit"));
   });
 
   test("a reply has no title to edit", async () => {
     const { user } = await draw([thread(item(BRIAN, "post"), [thread(item(ME, "mine"))])]);
     vi.mocked(api.edit).mockResolvedValue(signed());
     await user.click(press("Edit"));
-    expect(screen.queryByPlaceholderText("Title (optional)")).toBeNull();
+    expect(screen.queryByRole("textbox", { name: "Title" })).toBeNull();
     await user.click(press("Save"));
     expect(api.edit).toHaveBeenCalledExactlyOnceWith({ ref: `${ME}/mine/1`, text: "The text of mine" });
   });
@@ -199,17 +254,31 @@ describe("your own", () => {
   test("a removal asks first, and says that copies may remain", async () => {
     const { user } = await draw([thread(item(ME, "mine"))]);
     vi.mocked(api.remove).mockResolvedValue(feed());
+    const dialog = () => within(screen.getByRole("dialog", { name: "Remove this post?" }));
     await user.click(press("Remove"));
+    expect(dialog().getByText(/every version of it/)).toBeDefined();
+    expect(dialog().getAllByRole("button")[0]!.textContent, "the first button gets the focus").toBe("Cancel");
+    await user.click(press("Cancel", dialog()));
+    expect(screen.queryByRole("dialog")).toBeNull();
     expect(api.remove).not.toHaveBeenCalled();
-    expect(screen.getByText(/^Remove this from your repository/)).toBeDefined();
-    await user.click(press("Cancel"));
-    expect(screen.queryByText(/^Remove this from your repository/)).toBeNull();
 
     await user.click(press("Remove"));
-    await user.click(press("Remove"));
+    await user.click(press("Remove", dialog()));
+    expect(screen.queryByRole("dialog"), "it closes at once").toBeNull();
     expect(api.remove).toHaveBeenCalledExactlyOnceWith(`${ME}/mine`);
     expect((await screen.findByText(/copies may remain/)).textContent).toMatch(/^Removed from your repository\./);
     expect(screen.getByText("No posts yet.")).toBeDefined();
+    expect(document.activeElement).toBe(screen.getByRole("heading", { name: "Feed" }));
+  });
+
+  test("a removal that fails says so above the feed, and the reply stays", async () => {
+    const { user } = await draw([thread(item(BRIAN, "post"), [thread(item(ME, "mine"))])]);
+    vi.mocked(api.remove).mockRejectedValue(new Error("the disk is full"));
+    await user.click(press("Remove"));
+    await user.click(press("Remove", within(screen.getByRole("dialog", { name: "Remove this reply?" }))));
+    expect((await screen.findByRole("alert")).textContent).toBe("the disk is full");
+    expect(screen.getByText("The text of mine")).toBeDefined();
+    expect(document.activeElement).not.toBe(screen.getByRole("heading", { name: "Feed" }));
   });
 });
 
@@ -252,10 +321,10 @@ describe("writing a post", () => {
     const { user, title, input, good, post, container } = draft();
     await user.type(title, "Cats");
     await user.upload(input, good);
-    await user.type(await screen.findByPlaceholderText(/^Describe the image/), "Dropped");
+    await user.type(await screen.findByRole("textbox", { name: "Description of the image" }), "Dropped");
     await user.click(press("Remove image"));
     await user.upload(input, good);
-    await user.type(await screen.findByPlaceholderText(/^Describe the image/), "A cat");
+    await user.type(await screen.findByRole("textbox", { name: "Description of the image" }), "A cat");
     expect(api.post, "nothing is saved yet").not.toHaveBeenCalled();
     await user.click(post);
     const data = btoa("\xff\xd8\xff");

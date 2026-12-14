@@ -1,5 +1,6 @@
 /** Offers to bring your files forward, when the format has changed since they were signed. */
 import { ErrorText } from "./common.tsx";
+import { content, moveFocus } from "./focus.ts";
 import { usePublishState, useUpgrade } from "./queries.ts";
 
 export function Upgrade() {
@@ -22,7 +23,16 @@ export function Upgrade() {
       </p>
       <ErrorText error={upgrade.error} />
       <div className="row">
-        <button onClick={() => upgrade.mutate()} disabled={upgrade.isPending}>
+        <button
+          onClick={({ currentTarget: button }) =>
+            // Nothing here is left once it is done. `ErrorText` shows an error.
+            void upgrade.mutateAsync().then(
+              () => moveFocus(button, content()),
+              () => undefined,
+            )
+          }
+          disabled={upgrade.isPending}
+        >
           Upgrade
         </button>
       </div>
