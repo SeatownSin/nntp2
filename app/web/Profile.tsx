@@ -4,8 +4,8 @@ import { formatConnectionLine } from "../../src/connectionline.ts";
 import { HANDLE } from "../../src/profile.ts";
 import type { Status } from "../types.ts";
 import { ErrorText, when } from "./common.tsx";
+import { usePanelFocus } from "./focus.ts";
 import { useCreateRepository, useInit, useKeygen, useSetProfile, useStatus } from "./queries.ts";
-import { useAskBeforePublishing } from "./useAskBeforePublishing.ts";
 import { useCopy } from "./useCopy.ts";
 import { PAGES } from "./usePage.ts";
 import { Upgrade } from "./Upgrade.tsx";
@@ -15,7 +15,7 @@ export function Profile({ status }: { status: Status }) {
   const profile = status.profile!;
   const [editing, setEditing] = useState(false);
   const close = () => setEditing(false);
-  const [ask, setAsk] = useAskBeforePublishing();
+  const { opener, box } = usePanelFocus<HTMLInputElement>(editing);
   return (
     <>
       <p className="small">
@@ -27,13 +27,13 @@ export function Profile({ status }: { status: Status }) {
         {editing ? (
           <>
             <h2>Edit your profile</h2>
-            <ProfileForm handle={profile.handle} bio={profile.bio} onClose={close} />
+            <ProfileForm handle={profile.handle} bio={profile.bio} onClose={close} box={box} />
           </>
         ) : (
           <>
             <div className="row spread">
               <h2>{profile.handle ?? "(no handle)"}</h2>
-              <button className="secondary" onClick={() => setEditing(true)}>
+              <button ref={opener} className="secondary" onClick={() => setEditing(true)}>
                 Edit
               </button>
             </div>
@@ -51,10 +51,6 @@ export function Profile({ status }: { status: Status }) {
               </dd>
             </dl>
             <CopyMyInfo status={status} />
-            <label className="check small">
-              <input type="checkbox" checked={ask} onChange={(e) => setAsk(e.target.checked)} />
-              Ask before publishing, and show what will be published.
-            </label>
           </>
         )}
       </section>
@@ -269,11 +265,17 @@ function OwnRepository({ status }: { status: Status }) {
 const HANDLE_RULE =
   "Use 1 to 64 letters, digits, dots, underscores or hyphens, with no spaces, starting with a letter or a digit.";
 
-function HandleField({ value, onChange }: { value: string; onChange: (value: string) => void }) {
+function HandleField(props: {
+  value: string;
+  onChange: (value: string) => void;
+  box?: React.Ref<HTMLInputElement> | undefined;
+}) {
+  const { value, onChange, box } = props;
   return (
     <label>
       Handle
       <input
+        ref={box}
         value={value}
         onChange={(e) => {
           const ok = e.target.value === "" || HANDLE.test(e.target.value.trim());
@@ -328,8 +330,16 @@ function NoKey({ status }: { status: Status }) {
   );
 }
 
-/** The form for your handle and bio. `onClose`, once there is a profile to go back to, adds "Cancel". */
-function ProfileForm(props: { handle?: string | undefined; bio?: string; onClose?: () => void }) {
+/**
+ * The form for your handle and bio. `onClose`, once there is a profile to go
+ * back to, adds "Cancel". `box` is given the first box, for the focus.
+ */
+function ProfileForm(props: {
+  handle?: string | undefined;
+  bio?: string;
+  onClose?: () => void;
+  box?: React.Ref<HTMLInputElement>;
+}) {
   const { onClose } = props;
   const [handle, setHandle] = useState(props.handle ?? "");
   const [bio, setBio] = useState(props.bio ?? "");
@@ -341,7 +351,7 @@ function ProfileForm(props: { handle?: string | undefined; bio?: string; onClose
         save.mutate({ handle: handle.trim(), bio }, { onSuccess: () => onClose?.() });
       }}
     >
-      <HandleField value={handle} onChange={setHandle} />
+      <HandleField value={handle} onChange={setHandle} box={props.box} />
       <p className="muted small">
         The name people see on your posts. It proves nothing: anyone can pick any handle. Your repository does not have
         to be named after it, and keeps its name when you change it.

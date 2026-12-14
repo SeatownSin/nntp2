@@ -68,10 +68,11 @@ export function Chosen(props: { image: ChosenImage; onChange: (image: ChosenImag
       () => setFailed(true),
     );
   return (
-    <div className="chosen">
+    <div className="chosen" data-testid="chosen-image">
       {image.problem !== "not an image" && <Preview file={image.file} />}
       <div>
         <input
+          aria-label="Description of the image"
           value={image.alt}
           onChange={(e) => onChange({ ...image, alt: e.target.value })}
           placeholder="Describe the image, for someone who cannot see it"

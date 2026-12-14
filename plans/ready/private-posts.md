@@ -116,7 +116,7 @@ about each on its own.
 7. `useAskBeforePublishing` takes which question it is about. The public one
    keeps the key it has in `localStorage`, so a choice already made holds.
    Both can be turned back on where "Ask before publishing" is: the
-   Preferences page if [preferences](preferences.md) is built, else the
+   Preferences page if [preferences](../done/preferences.md) is built, else the
    profile page.
 8. `nntp2 repository publish` prints the same two lists, each with its
    warning, and asks once. `--yes` answers for both.

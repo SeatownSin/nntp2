@@ -166,3 +166,37 @@ Beside the code in `app/web/`, unless another place is named.
 Every task in `docs/accessibility.md` can be done with the keyboard alone and
 with VoiceOver, `scripts/walkthrough.ts` names no CSS class, and
 `npm run check` passes.
+
+## Result
+
+Built as planned, but for the part with VoiceOver, below. `src/contrast.ts`,
+`app/web/focus.ts` and `docs/accessibility.md` are new. axe found nothing on
+any screen before the work began, so all that the plan lists under "Design" is
+what axe does not see.
+
+Going through the app with the keyboard, at 320 pixels wide and with text at
+200%, found these, which are fixed:
+
+1. The size of text was on `:root`, which made `1rem` 15 pixels and a button
+   of `1.5rem` too small. It is on `body` now.
+2. The column at the side and the widths at which the layout changes were in
+   pixels, so large text broke the word "Connections" in two.
+3. The example in an empty box had the browser's own grey and not a colour of
+   the theme.
+4. A control could get the focus while it was under the bar at the top.
+5. An edit changed the key that React knows a thread by, so the thread was
+   taken out and put in again and the focus was lost. `threadKey` has no
+   version now.
+6. The focus was also lost after a setup step, after "Back to the feed",
+   after a disconnect, after an upgrade of the format, and around the form for
+   the profile.
+
+`scripts/walkthrough.ts` names no CSS class. It passed with three users
+whose repositories were on the same disk, so nothing was published to GitHub.
+
+The rules that this plan links to in the front-end skill are now a skill of
+their own, [accessibility](../../.claude/skills/accessibility/SKILL.md), because
+that one had grown too long.
+
+What is left: nobody has gone through the list with VoiceOver, which takes a
+person. That is [voiceover-check](../todo/voiceover-check.md).

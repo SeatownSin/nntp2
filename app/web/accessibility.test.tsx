@@ -1,0 +1,134 @@
+/** Every screen, checked by axe. What only a person can check is in docs/accessibility.md. */
+import { screen, waitFor, within } from "@testing-library/react";
+import { expect, test, vi } from "vitest";
+import { api } from "./api.ts";
+import { App } from "./App.tsx";
+import {
+  BRIAN,
+  connection,
+  connections,
+  expectAccessible,
+  feed,
+  item,
+  ME,
+  PHIL,
+  serve,
+  show,
+  status,
+  thread,
+  unpublished,
+  unready,
+} from "./testing.tsx";
+
+vi.mock("./api.ts");
+
+/** The whole app, with something of every kind in it. */
+async function open(change: Parameters<typeof serve>[0] = {}) {
+  const image = { name: "0".repeat(64) + ".png", alt: "A cat" };
+  serve({
+    connections: connections(
+      [connection(BRIAN, "brian", { warnings: ["could not reach them"], unreachable: true }), connection(PHIL, "phil")],
+      ["stray"],
+    ),
+    feed: feed(
+      thread(
+        item(ME, "mine", { title: "Hello", text: `A cat: ![A cat](files/${image.name})`, files: [image.name] }),
+        [thread(item(BRIAN, "answer"))],
+        [{ emoji: "👍", count: 2, mine: true, names: ["brian"], people: [ME, BRIAN] }],
+      ),
+      { missing: { ref: `${PHIL}/gone`, author: PHIL }, replies: [thread(item(ME, "reply"))], reactions: [] },
+    ),
+    publish: unpublished({ changes: [{ path: "items/1", kind: "new", what: "your post" }], warnings: ["Large."] }),
+    ...change,
+  });
+  const shown = show(<App />);
+  await screen.findByRole("button", { name: "phil" });
+  await screen.findByText("Hello");
+  return shown;
+}
+const press = (name: string | RegExp, scope: HTMLElement = document.body) =>
+  within(scope).getAllByRole("button", { name })[0]!;
+
+test.each(["no-repo", "no-key", "no-profile"] as const)("setting up, at %s", async (stage) => {
+  serve({ status: unready(stage) });
+  const { container } = show(<App />);
+  await screen.findByRole("heading", { level: 2 });
+  await expectAccessible(container);
+});
+
+test("the feed and the connections, with an image, a placeholder and a warning", async () => {
+  const { container } = await open();
+  expect(container.querySelector(".markdown img"), "the image is shown").not.toBeNull();
+  expect(screen.getByText("could not reach them")).toBeDefined();
+  await expectAccessible(container);
+});
+
+test("an open edit, an open reply and the emoji to add", async () => {
+  const { user, container } = await open();
+  await user.click(press("Edit"));
+  await user.click(press("Reply"));
+  await user.click(press("Add a reaction"));
+  await expectAccessible(container);
+});
+
+test("an image that is chosen", async () => {
+  const { user, container } = await open();
+  const input = container.querySelector<HTMLInputElement>("input[type=file]")!;
+  await user.upload(input, new File([new Uint8Array([0xff, 0xd8, 0xff])], "cat.jpg", { type: "image/jpeg" }));
+  await screen.findByRole("button", { name: "Remove image" });
+  await expectAccessible(container);
+});
+
+test("the profile, and the form that changes it", async () => {
+  const { user, container } = await open({
+    status: status({ otherProfiles: [BRIAN] }),
+    publish: unpublished({ older: 3, upgrades: ["Titles can be longer."] }),
+  });
+  location.hash = "#/profile";
+  await screen.findByRole("heading", { name: "facetcounter-test" });
+  await expectAccessible(container);
+  await user.click(press("Edit", screen.getByRole("main")));
+  await expectAccessible(container);
+});
+
+test("the preferences, before and after setting up", async () => {
+  const { container, unmount } = await open();
+  location.hash = "#/preferences";
+  await screen.findByRole("checkbox", { name: /^Ask before publishing/ });
+  await expectAccessible(container);
+  unmount();
+  serve({ status: unready("no-repo") });
+  const before = show(<App />);
+  await screen.findByRole("radio", { name: "Match the system" });
+  await expectAccessible(before.container);
+});
+
+test.each([
+  ["Publish", "Publish"],
+  ["Fetch and publish", "Fetch and publish"],
+  ["Add connection", "Add connection"],
+  ["Details of brian", "brian"],
+  ["Remove", "Remove this post?"],
+] as const)('the dialog that "%s" opens', async (name, title) => {
+  const { user, container } = await open();
+  await user.click(press(name));
+  expect(screen.getByRole("dialog", { name: title })).toBeDefined();
+  await expectAccessible(container);
+});
+
+test("the dialogs for disconnecting and troubleshooting", async () => {
+  const { user, container } = await open();
+  await user.click(press("Details of brian"));
+  await user.click(press("Disconnect"));
+  await expectAccessible(container);
+  await user.click(press("Cancel"));
+  await user.click(press("Close"));
+
+  vi.mocked(api.troubleshoot).mockResolvedValue({
+    location: "https://example.com/a.git",
+    checks: [{ name: "The network", result: "problem", detail: "No answer.", fix: "Connect to it." }],
+  });
+  await user.click(press("Troubleshoot"));
+  await waitFor(() => expect(screen.getByTestId("check")).toBeDefined());
+  await expectAccessible(container);
+});

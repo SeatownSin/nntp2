@@ -1,0 +1,53 @@
+import assert from "node:assert/strict";
+import fs from "node:fs/promises";
+import path from "node:path";
+import { test } from "node:test";
+import { root } from "../src/config.ts";
+import { contrast, mix, tooWeak } from "../src/contrast.ts";
+import { looks } from "./css.ts";
+
+const style = await fs.readFile(path.join(root, "app/web/style.css"), "utf8");
+const [own] = looks(style);
+
+test("contrast is as WCAG measures it", () => {
+  assert.equal(contrast("#000000", "#ffffff"), 21);
+  assert.equal(contrast("#ffffff", "#000000"), 21);
+  assert.equal(contrast("#cba6f7", "#CBA6F7"), 1);
+  // The grey that is known for just missing 4.5 on white, and the one that just makes it.
+  assert.ok(contrast("#777777", "#ffffff") < 4.5);
+  assert.ok(contrast("#767676", "#ffffff") >= 4.5);
+  assert.throws(() => contrast("#fff", "#000000"), /not a colour/);
+});
+
+test("colours mix in sRGB, each channel rounded", () => {
+  assert.equal(mix("#000000", "#ffffff", 0), "#000000");
+  assert.equal(mix("#000000", "#ffffff", 1), "#ffffff");
+  assert.equal(mix("#000000", "#ffffff", 0.5), "#808080");
+  assert.equal(mix("#ff0000", "#0000ff", 0.25), "#bf0040");
+});
+
+test("every colour the app puts on another stands out enough", () => {
+  assert.equal(own?.selector, ":root");
+  assert.deepEqual(tooWeak(own.colours), []);
+});
+
+test("a colour that is too weak is named, with what it is on", () => {
+  const weak = tooWeak({ ...own!.colours, "--field": "#45475a" });
+  assert.equal(weak.length, 2);
+  assert.match(weak[0]!, /^--field on --bg is 1\.9\d? to 1, under 3$/);
+  assert.throws(() => tooWeak({ "--ink": "#ffffff" }), /no colour --bg/);
+});
+
+test("what is chosen is marked with as much of the accent as is measured", () => {
+  const shares = [...style.matchAll(/background: color-mix\(in srgb, var\(--accent\) (\d+)%, transparent\)/g)];
+  assert.ok(shares.length > 0);
+  for (const [, share] of shares) assert.equal(share, "20");
+});
+
+test("every rule takes its colour from a property, and no text has a size in pixels", () => {
+  const rules = style.slice(style.indexOf("}"));
+  assert.doesNotMatch(rules, /#[0-9a-f]{3,8}\b(?=[^{}]*;)|\brgba?\(/i);
+  assert.doesNotMatch(style, /font(-size)?:[^;]*\dpx/);
+  // With one, 1.5rem would no longer be the 24 pixels that a button must be.
+  assert.doesNotMatch(style.slice(style.indexOf(":root {"), style.indexOf("}")), /\n {2}font/);
+});

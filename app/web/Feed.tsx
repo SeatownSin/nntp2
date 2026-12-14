@@ -1,7 +1,8 @@
-import { useState } from "react";
+import { useId, useRef, useState } from "react";
 import { MAX_IMAGES } from "../../src/image.ts";
 import type { ItemView, MissingView, ReactionView, ThreadView } from "../types.ts";
-import { ErrorText, PublicKey, when } from "./common.tsx";
+import { Dialog, ErrorText, Notice, PublicKey, when } from "./common.tsx";
+import { moveFocus, usePanelFocus } from "./focus.ts";
 import { AddImage, Chosen, type ChosenImage } from "./Images.tsx";
 import { involves } from "./involves.ts";
 import { lastError } from "./lastError.ts";
@@ -28,13 +29,15 @@ interface Actions {
   readonly reply: (ref: string, text: string) => Promise<boolean>;
   readonly react: (ref: string, emoji: string, remove: boolean) => Promise<boolean>;
   readonly edit: (ref: string, change: { title?: string; text: string }) => Promise<boolean>;
-  readonly remove: (ref: string) => Promise<boolean>;
+  /** `button` is the one that asked, which goes when the item does. */
+  readonly remove: (ref: string, button: Element | null) => Promise<boolean>;
 }
 
 /** The threads from your tree and your connections' trees, or those the chosen connections are part of. */
 export function Feed({ filter }: { filter: ConnectionFilter }) {
   const { data: feed, error } = useFeed();
   const [notice, setNotice] = useState<string>();
+  const heading = useRef<HTMLHeadingElement>(null);
   const busy = useFeedBusy();
   const [reply, react, unreact, edit, remove] = [useReply(), useReact(), useUnreact(), useEdit(), useRemove()];
 
@@ -58,21 +61,23 @@ export function Feed({ filter }: { filter: ConnectionFilter }) {
     react: (ref, emoji, remove) =>
       remove ? done(unreact.mutateAsync({ ref, emoji }), REMOVED) : done(react.mutateAsync({ ref, emoji })),
     edit: (ref, change) => done(edit.mutateAsync({ ref, ...change })),
-    remove: (ref) => done(remove.mutateAsync(ref), REMOVED),
+    remove: async (ref, button) => {
+      const worked = await done(remove.mutateAsync(ref), REMOVED);
+      if (worked) moveFocus(button, heading.current);
+      return worked;
+    },
   };
 
   const people = new Set(filter.chosen.map((c) => c.connection.publicKey));
   const threads = people.size === 0 ? feed?.threads : feed?.threads.filter((t) => involves(t, people));
   return (
     <section className="card">
-      <h2>Feed</h2>
+      <h2 ref={heading} tabIndex={-1}>
+        Feed
+      </h2>
       <Filtered filter={filter} />
       <ErrorText error={lastError([reply, react, unreact, edit, remove]) ?? error} />
-      {notice && (
-        <p role="status" className="notice small">
-          {notice}
-        </p>
-      )}
+      <Notice>{notice}</Notice>
       {threads === undefined ? null : threads.length === 0 ? (
         <p className="muted">{people.size === 0 ? "No posts yet." : "Nothing from them yet."}</p>
       ) : (
@@ -103,8 +108,14 @@ function Filtered({ filter }: { filter: ConnectionFilter }) {
   );
 }
 
+/** The same for every version of an item, so that an edit does not take the thread out and put in another. */
 function threadKey(t: ThreadView): string {
-  return t.item?.key ?? t.missing!.ref;
+  return t.item === undefined ? t.missing!.ref : everyVersion(t.item);
+}
+
+/** An item's key without its version, which means every version of it. */
+function everyVersion(item: ItemView): string {
+  return item.key.slice(0, item.key.lastIndexOf("/"));
 }
 
 /** The version in an item's key, `<public key>/<contentid>/<version>`. */
@@ -185,7 +196,7 @@ function Thread(props: { thread: ThreadView; depth: number; actions: Actions; pa
   const ref = thread.item?.key ?? thread.missing!.ref;
   const shown = thread.item === undefined ? undefined : versionOf(thread.item);
   return (
-    <li>
+    <li data-testid="thread">
       {thread.item !== undefined ? (
         <Own item={thread.item} isPost={depth === 0} actions={actions}>
           <Item item={thread.item} toVersion={thread.toVersion} parentVersion={parentVersion} />
@@ -248,8 +259,8 @@ function Own(props: { item: ItemView; isPost: boolean; actions: Actions; childre
   const [mode, setMode] = useState<"view" | "edit" | "remove">("view");
   const [title, setTitle] = useState("");
   const [text, setText] = useState("");
-  // Without its version, which means every version of it.
-  const everyVersion = item.key.slice(0, item.key.lastIndexOf("/"));
+  const { opener, box } = usePanelFocus<HTMLTextAreaElement>(mode === "edit");
+  const removeButton = useRef<HTMLButtonElement>(null);
   if (!item.mine) return <>{props.children}</>;
   if (mode === "edit") {
     return (
@@ -260,8 +271,22 @@ function Own(props: { item: ItemView; isPost: boolean; actions: Actions; childre
           void actions.edit(item.key, { ...(isPost ? { title } : {}), text }).then((ok) => ok && setMode("view"));
         }}
       >
-        {isPost && <input value={title} onChange={(e) => setTitle(e.target.value)} placeholder="Title (optional)" />}
-        <textarea value={text} onChange={(e) => setText(e.target.value)} rows={3} required />
+        {isPost && (
+          <input
+            aria-label="Title"
+            value={title}
+            onChange={(e) => setTitle(e.target.value)}
+            placeholder="Title (optional)"
+          />
+        )}
+        <textarea
+          ref={box}
+          aria-label="Text"
+          value={text}
+          onChange={(e) => setText(e.target.value)}
+          rows={3}
+          required
+        />
         <div className="row">
           <button type="submit" disabled={actions.busy || text.trim() === ""}>
             Save
@@ -277,36 +302,42 @@ function Own(props: { item: ItemView; isPost: boolean; actions: Actions; childre
   return (
     <>
       {props.children}
-      {mode === "remove" ? (
-        <div className="panel small">
+      <div className="row own">
+        {item.text !== undefined && (
+          <button
+            ref={opener}
+            className="link small"
+            onClick={() => {
+              setTitle(item.title ?? "");
+              setText(item.text ?? "");
+              setMode("edit");
+            }}
+          >
+            Edit
+          </button>
+        )}
+        <button ref={removeButton} className="link small" onClick={() => setMode("remove")}>
+          Remove
+        </button>
+      </div>
+      {mode === "remove" && (
+        <Dialog title={isPost ? "Remove this post?" : "Remove this reply?"} onClose={() => setMode("view")}>
           <p>Remove this from your repository, every version of it? If you had published it, copies may remain.</p>
-          <div className="row">
-            <button disabled={actions.busy} onClick={() => void actions.remove(everyVersion)}>
-              Remove
-            </button>
+          <div className="row end">
             <button className="secondary" onClick={() => setMode("view")}>
               Cancel
             </button>
-          </div>
-        </div>
-      ) : (
-        <div className="row own">
-          {item.text !== undefined && (
             <button
-              className="link small"
+              disabled={actions.busy}
               onClick={() => {
-                setTitle(item.title ?? "");
-                setText(item.text ?? "");
-                setMode("edit");
+                setMode("view");
+                void actions.remove(everyVersion(item), removeButton.current);
               }}
             >
-              Edit
+              Remove
             </button>
-          )}
-          <button className="link small" onClick={() => setMode("remove")}>
-            Remove
-          </button>
-        </div>
+          </div>
+        </Dialog>
       )}
     </>
   );
@@ -326,6 +357,12 @@ function Author({ name, publicKey }: { name: string | undefined; publicKey: stri
   return name !== undefined ? <strong>{name}</strong> : <PublicKey id={publicKey} />;
 }
 
+/** What a reaction's button is called: what it shows, then who. A count of people you have no name for is all there is. */
+function reactionLabel({ emoji, count, names }: ReactionView): string {
+  const shown = `${emoji} ${count}`;
+  return names.length === 0 ? shown : `${shown}, ${new Intl.ListFormat().format(names)}`;
+}
+
 /** The reactions on one item, the emoji to add, and the reply box. */
 function Respond({
   reactions,
@@ -336,8 +373,11 @@ function Respond({
   refKey: string;
   actions: Actions;
 }) {
-  const [picking, setPicking] = useState(false);
   const [replying, setReplying] = useState(false);
+  const { opener, box } = usePanelFocus<HTMLTextAreaElement>(replying);
+  const pickerId = useId();
+  const picker = useRef<HTMLDivElement>(null);
+  const add = useRef<HTMLButtonElement>(null);
   const [text, setText] = useState("");
   const used = new Set(reactions.map((r) => r.emoji));
   return (
@@ -347,6 +387,8 @@ function Respond({
           <button
             key={r.emoji}
             className={r.mine ? "reaction mine" : "reaction"}
+            aria-pressed={r.mine}
+            aria-label={reactionLabel(r)}
             title={r.names.length > 0 ? r.names.join(", ") : undefined}
             disabled={actions.busy}
             onClick={() => void actions.react(refKey, r.emoji, r.mine)}
@@ -354,32 +396,35 @@ function Respond({
             {r.emoji} {r.count}
           </button>
         ))}
-        <button
-          className="reaction"
-          disabled={actions.busy}
-          onClick={() => setPicking(!picking)}
-          title="Add a reaction"
-        >
+        <button ref={add} className="reaction" popoverTarget={pickerId} aria-label="Add a reaction">
           +
         </button>
-        <button className="link small" onClick={() => setReplying(!replying)}>
+        <button ref={opener} className="link small" onClick={() => setReplying(!replying)}>
           Reply
         </button>
       </div>
-      {picking && (
+      <div ref={picker} id={pickerId} popover="auto" className="picker">
         <div className="row reactions">
           {OFFERED.filter((e) => !used.has(e)).map((e) => (
             <button
               key={e}
               className="reaction"
+              aria-label={`React with ${e}`}
               disabled={actions.busy}
-              onClick={() => void actions.react(refKey, e, false).then((ok) => ok && setPicking(false))}
+              onClick={() =>
+                void actions.react(refKey, e, false).then((ok) => {
+                  if (!ok) return;
+                  picker.current?.hidePopover();
+                  // The button pressed was disabled while this ran, so the browser has no focus to give back.
+                  moveFocus(picker.current, add.current);
+                })
+              }
             >
               {e}
             </button>
           ))}
         </div>
-      )}
+      </div>
       {replying && (
         <form
           className="compose"
@@ -394,6 +439,8 @@ function Respond({
           }}
         >
           <textarea
+            ref={box}
+            aria-label="Reply"
             value={text}
             onChange={(e) => setText(e.target.value)}
             rows={2}

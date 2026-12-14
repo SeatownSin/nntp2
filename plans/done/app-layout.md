@@ -95,4 +95,4 @@ Built as planned.
 5. `refreshConnections` puts the time of the last fetch back when a fetch
    fails. Git changes it either way, and "Last fetched" would be wrong.
 6. `dark-mode-toggle` went back to `todo/`: it was planned around the light
-   colours that this removed. It is now part of [themes](../ready/themes.md).
+   colours that this removed. It is now part of [themes](themes.md).

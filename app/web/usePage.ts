@@ -4,10 +4,14 @@
  */
 import { useSyncExternalStore } from "react";
 
-export type Page = "feed" | "profile";
+export type Page = "feed" | "profile" | "preferences";
 
 /** The address of each page, for `href`. */
-export const PAGES: Readonly<Record<Page, string>> = { feed: "#/", profile: "#/profile" };
+export const PAGES: Readonly<Record<Page, string>> = {
+  feed: "#/",
+  profile: "#/profile",
+  preferences: "#/preferences",
+};
 
 export function usePage(): Page {
   const hash = useSyncExternalStore(
@@ -17,5 +21,6 @@ export function usePage(): Page {
     },
     () => location.hash,
   );
-  return hash === PAGES.profile ? "profile" : "feed";
+  // Anything else is the feed.
+  return (Object.keys(PAGES) as Page[]).find((page) => PAGES[page] === hash) ?? "feed";
 }

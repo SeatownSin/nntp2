@@ -9,6 +9,7 @@ test.each([
   ["", "feed"],
   [PAGES.feed, "feed"],
   [PAGES.profile, "profile"],
+  [PAGES.preferences, "preferences"],
   ["#/nowhere", "feed"],
 ])("the address %j is the page %s", (hash, page) => {
   history.replaceState(null, "", `/${hash}`);

@@ -67,7 +67,7 @@ describe("a chosen image", () => {
     const { user, container, unmount, onChange, onRemove } = draw(image);
     const address = container.querySelector("img")!.src;
     expect(address).toMatch(/^blob:/);
-    await user.type(screen.getByRole("textbox"), "t");
+    await user.type(screen.getByRole("textbox", { name: "Description of the image" }), "t");
     expect(onChange).toHaveBeenCalledWith({ ...image, alt: "A cat" });
     await user.click(screen.getByRole("button", { name: "Remove image" }));
     expect(onRemove).toHaveBeenCalledTimes(1);

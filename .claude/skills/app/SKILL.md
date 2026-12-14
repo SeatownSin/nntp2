@@ -75,8 +75,10 @@ does is in "The local app" in the [README](../../../README.md).
 ## The front end
 
 1. Show the first setup step that is not done, as `ownStatus` reports it,
-   on the profile page, and send the user there from any other page. Do not
-   let them skip ahead: nothing else works before the steps are done.
+   on the profile page, and send the user there from any other page but
+   Preferences. Do not let them skip ahead: nothing else works before the
+   steps are done. What Preferences holds, such as the look, may be what
+   someone needs to get past the step they are on.
 2. Commands shown to the user start with a `cd` to the directory they run
    in, using the real paths from `Status`.
 3. Say when something is saved but not published. `SyncBar`, above
@@ -136,7 +138,12 @@ does is in "The local app" in the [README](../../../README.md).
 16. Send the git mode from `useGitMode` with every request that reads from
    GitHub, in the hooks in `app/web/queries.ts`. It is kept in the browser,
    and the server has no setting for it.
-17. Put `Troubleshoot` wherever the page says that a repository could not be
+17. Put a choice about how the app behaves in this browser on the
+   Preferences page, `app/web/Preferences.tsx`, in a section of its own. It
+   takes effect at once, with no "Save". What is content or is published, such
+   as the handle, goes on the profile page. Leave a section out before the user
+   is set up when what it keeps belongs to an identity.
+18. Put `Troubleshoot` wherever the page says that a repository could not be
    read. The message says what failed, and the user needs what to do.
 
 ## Tests

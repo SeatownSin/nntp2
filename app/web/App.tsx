@@ -1,27 +1,44 @@
-import { useEffect } from "react";
+import { useEffect, useLayoutEffect, useRef } from "react";
 import type { Status } from "../types.ts";
 import { ErrorText, PublicKey } from "./common.tsx";
 import { ConnectionsBar } from "./Connections.tsx";
 import { Compose, Feed } from "./Feed.tsx";
+import { content, moveFocus } from "./focus.ts";
 import { GitModeSwitch } from "./GitMode.tsx";
 import { Operations } from "./Operations.tsx";
+import { Preferences } from "./Preferences.tsx";
 import { Profile, Setup } from "./Profile.tsx";
 import { SyncBar } from "./Publish.tsx";
 import { useStatus } from "./queries.ts";
 import { useConnectionFilter } from "./useConnectionFilter.ts";
 import { PAGES, usePage } from "./usePage.ts";
+import { useTheme } from "./useTheme.ts";
 
 export function App() {
   const { data: status, error } = useStatus();
   const ready = status?.stage === "ready";
   const page = usePage();
-  // Nothing but the setup steps works before they are done, so they are the page to be on.
+  useTheme();
+  // Nothing but the setup steps and the preferences works before the steps are done.
   useEffect(() => {
-    if (status !== undefined && !ready && page !== "profile") location.replace(PAGES.profile);
+    if (status !== undefined && !ready && page === "feed") location.replace(PAGES.profile);
   }, [status, ready, page]);
+  // A step that is done takes its button out of the page, and a page that closes
+  // takes the link that closed it. What shows next gets the focus.
+  const shown = status && `${status.stage} ${page}`;
+  const was = useRef(shown);
+  useLayoutEffect(() => {
+    // Not when the page first opens: the focus then starts at its top.
+    if (was.current !== undefined && was.current !== shown) moveFocus(null, content());
+    was.current = shown;
+  }, [shown]);
 
   return (
     <>
+      {/* Not a link: the part of the address after the `#` names the page. */}
+      <button className="skip" onClick={() => content()?.focus()}>
+        Skip to the content
+      </button>
       <header>
         <h1>
           <a className="wordmark" href={PAGES.feed}>
@@ -34,13 +51,18 @@ export function App() {
           </a>
         )}
         {ready && <GitModeSwitch />}
+        <a className="preferences" href={PAGES.preferences} aria-current={page === "preferences" ? "page" : undefined}>
+          Preferences
+        </a>
       </header>
       {ready ? (
         <Ready status={status} error={error} />
       ) : (
-        <main className="setup">
+        <main className="setup" tabIndex={-1}>
           <ErrorText error={error} />
-          {status !== undefined ? (
+          {page === "preferences" ? (
+            <Preferences ready={false} />
+          ) : status !== undefined ? (
             <Setup status={status} />
           ) : (
             error === null && <p className="muted">Working out who you are…</p>
@@ -64,7 +86,7 @@ function Branch({ name }: { name: string | undefined }) {
   );
 }
 
-/** Your connections at the side, and beside them the feed or your profile. */
+/** Your connections at the side, and beside them the feed, your profile or the preferences. */
 function Ready({ status, error }: { status: Status; error: Error | null }) {
   const page = usePage();
   const filter = useConnectionFilter();
@@ -84,17 +106,23 @@ function Ready({ status, error }: { status: Status; error: Error | null }) {
       </div>
       <div className="column">
         <SyncBar />
-        {/* Hidden and not taken out, so that a post being written is still there after a look at the profile. */}
-        <main hidden={page !== "feed"}>
+        {/* Hidden and not taken out, so that a post being written is still there after a look at another page. */}
+        <main hidden={page !== "feed"} tabIndex={-1}>
           <ErrorText error={error} />
           {/* A new post shows at once, also when the connections chosen have no part in it. */}
           <Compose onPosted={filter.clear} />
           <Feed filter={filter} />
         </main>
         {page === "profile" && (
-          <main>
+          <main tabIndex={-1}>
             <ErrorText error={error} />
             <Profile status={status} />
+          </main>
+        )}
+        {page === "preferences" && (
+          <main tabIndex={-1}>
+            <ErrorText error={error} />
+            <Preferences ready />
           </main>
         )}
       </div>

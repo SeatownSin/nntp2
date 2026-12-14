@@ -219,6 +219,7 @@ src/changesets/  what takes a file from one version of the format to the next (n
 src/item.ts      items
 src/profile.ts   profiles and connections
 src/connectionline.ts a connection line as text to copy, paste and edit
+src/contrast.ts  how well one colour stands out on another, for the themes and their tests
 src/image.ts     images: their names and limits, and removing what a camera wrote in them
 src/ref.ts       references
 src/githubaddress.ts the addresses of repositories on GitHub, and what someone types to find one
@@ -248,6 +249,7 @@ web/             static reader: verifies items, shows threads     (not written)
 site/            the pages on GitHub Pages: overview, verbs, cryptography, groups, roadmap
 install/install.sh   installs what nntp2 needs, sets up your terminal, and signs you in to GitHub
 install/Brewfile     the tools Homebrew installs
+docs/accessibility.md  what to check by hand in the app, with the keyboard and with a screen reader
 scripts/worktree.sh  makes a worktree for a branch, set up to act as a user
 scripts/sim.sh       runs the app for several users
 scripts/experiment.ts starts and resets a branch of everyone's content repository
@@ -255,6 +257,7 @@ scripts/walkthrough.ts runs docs/walkthrough.md in Chrome, on a branch
 scripts/format-fixtures.ts writes the files in test/formats/, once for each version of the format
 scripts/trial-format.ts copies this checkout with a newer format in it, to try an upgrade with
 scripts/web-guides.ts  copies the guides of Modern Web Guidance into the web-platform skill
+scripts/themes.ts      makes the app's themes from terminal colour schemes
 scripts/site.ts        serves or builds the site in site/
 test/
 ```
@@ -451,7 +454,8 @@ with each verb at `/api/<thing>/<action>`, and
 the React front end, built by Vite, with live reload while you edit.
 
 When it opens, the app works out who you are. Until you are set up it opens
-on the profile page, which shows the first step that is not done yet:
+on the profile page, which shows the first step that is not done yet. Only
+the Preferences page can be opened before then:
 
 1. **No content repository.** `me/` is missing or is not a git repository.
    The app asks for a handle, and "Make my repository" runs the same code as
@@ -481,8 +485,9 @@ on the profile page, which shows the first step that is not done yet:
 The page has three parts:
 
 1. **The top** has your name, which is a link to your profile page, and at the
-   right the switch for the git mode, HTTPS or CLI. The choice is kept in the
-   browser and goes with everything there that reads from GitHub.
+   right the switch for the git mode, HTTPS or CLI, and "Preferences". The git
+   mode is kept in the browser and goes with everything there that reads from
+   GitHub.
 2. **The left column** has your connections, with "Add" below them. At its
    foot is the branch you publish to, when it is not the default one, and a
    box that says what the app is doing now and how the last three things
@@ -496,11 +501,22 @@ The page has three parts:
    it runs. Something you write after that waits for the next publish.
    "Don't show this again" makes both publish at once from then on. It is
    kept in the browser, for one identity on one branch, and "Ask before
-   publishing" on the profile page turns the question back on. At the right of the buttons is when you last fetched, and
+   publishing" under "Preferences" turns the question back on. At the right of the buttons is when you last fetched, and
    under it how much is not published, such as "2 changes not published".
    Pressing that shows the list without publishing, and what stops a
    publish if something does. Below the bar is the box for a new post, then
    the feed.
+
+**Preferences** holds how the app behaves in this browser. A choice there
+takes effect at once and is never published:
+
+1. **Look.** "Match the system", which is the choice at first, "Light" or
+   "Dark". "More themes" has twelve light and twelve dark themes, one of each
+   to use. They are well-known terminal colour schemes, come with the app, and
+   are all easy to read: text has the contrast that
+   [WCAG 2.2](https://www.w3.org/TR/WCAG22/) asks for at level AA.
+   `app/web/themes/NOTICE.md` says whose they are.
+2. **Publishing.** "Ask before publishing". It shows once you are set up.
 
 Pressing a connection shows only the threads they are part of: those where
 they posted, replied or reacted. Pressing more than one shows the threads
@@ -532,7 +548,7 @@ The feed:
    then shows there is something to publish. Taking a reaction back says that
    copies may remain.
 5. Your own posts and replies have "Edit", which opens the text, and for a
-   post the title, in place, and "Remove", which asks first and removes
+   post the title, in place, and "Remove", which asks in a dialog and removes
    every version. They run the same code as `nntp2 item edit` and
    `nntp2 item remove`. A removed post's replies stay, under a placeholder.
 6. Each item shows the author's name by the rules under "Trust", or the

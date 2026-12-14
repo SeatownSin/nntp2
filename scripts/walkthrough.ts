@@ -32,19 +32,30 @@ function check(what: string, passed: boolean): void {
 }
 
 /** Where things are on the page, as code that finds them. */
-const TOP = `document.querySelector(".posts > li")`;
+const THREAD = "[data-testid=thread]";
+const TOP = `document.querySelector("${THREAD}")`;
 const item = (text: string) =>
-  `[...document.querySelectorAll(".posts li")].filter((l) => l.innerText.includes(${js(text)})).at(-1)`;
-const field = (label: string) =>
-  `[...document.querySelectorAll("label")].find((l) => l.innerText.trim().startsWith(${js(label)}))?.querySelector("input,textarea")`;
+  `[...document.querySelectorAll("${THREAD}")].filter((l) => l.innerText.includes(${js(text)})).at(-1)`;
+/** A box by its label, in `scope`. */
+const field = (label: string, scope = "document") =>
+  `[...${scope}.querySelectorAll("input, textarea")].find((b) => (b.ariaLabel ?? b.labels?.[0]?.innerText ?? "").trim().startsWith(${js(label)}))`;
+const COMPOSE = `document.querySelector("[data-testid=compose]")`;
+const POST = field("Post", COMPOSE);
+/** The box of the open reply, and of the open edit. */
+const REPLY = field("Reply");
+const EDIT = field("Text");
+const formOf = (box: string) => `${box}.closest("form")`;
+/** An image chosen for a post, and the box for its description. */
+const CHOSEN = `document.querySelectorAll("[data-testid=chosen-image]")`;
+const chosen = (n: number) => `${CHOSEN}[${n}]`;
+const description = (n: number) => field("Description of the image", chosen(n));
 const LINE = field("Connection");
 const DIALOG = `document.querySelector("dialog[open]")`;
 /** Beside "Publish": how much is not published, and the list that the button there opens. */
 const SUMMARY = `document.querySelector("[data-testid=publish-summary]").innerText`;
 const UNPUBLISHED = `document.querySelector("[data-testid=unpublished]").textContent`;
-const person = (name: string) =>
-  `[...document.querySelectorAll("[data-testid=connection-row]")].find((l) => l.querySelector("button").innerText === ${js(name)})`;
-const FEED = `(document.querySelector(".posts")?.innerText ?? "")`;
+/** The text of every thread. */
+const FEED = `[...document.querySelectorAll("${THREAD}")].filter((l) => !l.parentElement.closest("${THREAD}")).map((l) => l.innerText).join()`;
 
 interface Share {
   readonly line: string;
@@ -144,9 +155,9 @@ class Page {
   sees = (text: string) => this.until(`document.body.innerText.includes(${js(text)})`, js(text));
   feedHas = (text: string) => this.until(`${FEED}.includes(${js(text)})`, `${js(text)} in the feed`);
 
-  /** Presses the first button or link in `scope` that says exactly `label`, with the mouse. */
+  /** Presses the first button or link in `scope` that shows `label` or is called that, with the mouse. */
   async press(label: string, scope = "document"): Promise<void> {
-    const button = `[...((${scope})?.querySelectorAll("button, a") ?? [])].find((b) => b.innerText.trim() === ${js(label)} && !b.disabled && b.checkVisibility())`;
+    const button = `[...((${scope})?.querySelectorAll("button, a") ?? [])].find((b) => [b.innerText.trim(), b.ariaLabel].includes(${js(label)}) && !b.disabled && b.checkVisibility())`;
     await this.click(button, `the button ${js(label)}`);
   }
 
@@ -192,14 +203,14 @@ class Page {
 
   /** Chooses a file in the box that "Add image" opens. */
   async choose(file: string): Promise<void> {
-    const before = await this.eval<number>(`document.querySelectorAll(".chosen").length`);
+    const before = await this.eval<number>(`${CHOSEN}.length`);
     const found = (await this.send("Runtime.evaluate", {
       expression: `document.querySelector("input[type=file]")`,
     })) as {
       result: { objectId: string };
     };
     await this.send("DOM.setFileInputFiles", { files: [file], objectId: found.result.objectId });
-    await this.until(`document.querySelectorAll(".chosen").length === ${before + 1}`, "the chosen file");
+    await this.until(`${CHOSEN}.length === ${before + 1}`, "the chosen file");
   }
 
   async publish(): Promise<void> {
@@ -255,7 +266,7 @@ class Page {
         (await this.value(field("Their public key"))) === them.key &&
         (await this.value(LINE)) === them.line + (alias === undefined ? "" : ` alias=${alias}`),
     );
-    await this.press("Add connection");
+    await this.press("Add connection", DIALOG);
     await this.until(
       `document.querySelector("[data-testid=added-key]")?.innerText === ${js(them.key)}`,
       "the new connection",
@@ -312,7 +323,6 @@ async function scenarios(
   restart: (newer: readonly string[]) => Promise<void>,
 ): Promise<void> {
   const everyone = [facet, brian, phil];
-  const respond = `${TOP}.querySelector(".respond")`;
 
   for (const p of everyone) {
     await p.sees("Everything is published");
@@ -321,8 +331,8 @@ async function scenarios(
   }
   check("1 everyone starts published, with no posts and no connections", true);
 
-  await phil.type(`document.querySelector(".compose input")`, "First post");
-  await phil.type(`document.querySelector(".compose textarea")`, "original text with **bold words**");
+  await phil.type(field("Title", COMPOSE), "First post");
+  await phil.type(POST, "original text with **bold words**");
   await phil.press("Post");
   await phil.until(`${UNPUBLISHED}.includes('your post "First post"')`, "the post among what is not published");
   await phil.publish();
@@ -331,15 +341,15 @@ async function scenarios(
   await brian.feedHas("original text");
   check(
     "2 Brian sees Phil's post, with its Markdown shown",
-    await brian.eval<boolean>(`${TOP}.querySelector(".markdown strong")?.innerText === "bold words"`),
+    await brian.eval<boolean>(`[...${TOP}.querySelectorAll("strong")].some((s) => s.innerText === "bold words")`),
   );
 
   await brian.press("Reply", item("original text"));
-  await brian.type(`document.querySelector(".posts form textarea")`, "reply from brian");
-  await brian.press("Reply", `document.querySelector(".posts form")`);
+  await brian.type(REPLY, "reply from brian");
+  await brian.press("Reply", formOf(REPLY));
   await brian.feedHas("reply from brian");
-  await brian.press("+", respond);
-  await brian.press("👍", respond);
+  await brian.press("Add a reaction", TOP);
+  await brian.press("React with 👍", TOP);
   await brian.feedHas("👍 1");
   await brian.publish();
   await phil.fetchAll();
@@ -364,10 +374,10 @@ async function scenarios(
   await facet.publish();
 
   await facet.press("Reply", item("reply from brian"));
-  await facet.type(`document.querySelector(".posts form textarea")`, "answer from facetcounter-test");
-  await facet.press("Reply", `document.querySelector(".posts form")`);
+  await facet.type(REPLY, "answer from facetcounter-test");
+  await facet.press("Reply", formOf(REPLY));
   await facet.feedHas("answer from facetcounter-test");
-  await facet.press("👍 1", respond);
+  await facet.press("👍 1", TOP);
   await facet.feedHas("👍 2");
   await facet.publish();
   await brian.add(await facet.share());
@@ -380,7 +390,7 @@ async function scenarios(
   check("5 Phil does not", !unconnected.includes("answer from facetcounter-test") && unconnected.includes("👍 1"));
 
   await phil.press("Edit", TOP);
-  await phil.type(`document.querySelector(".posts form textarea")`, "changed text");
+  await phil.type(EDIT, "changed text");
   await phil.press("Save");
   await phil.feedHas("changed text");
   await phil.publish();
@@ -391,10 +401,15 @@ async function scenarios(
       `6 ${p.name} sees the edit`,
       ["changed text", "edited", "to an earlier version", "👍 2"].every((t) => feed.includes(t)),
     );
-    check(`6 ${p.name} cannot edit it`, await p.eval<boolean>(`!${TOP}.querySelector(":scope > .own")`));
+    check(
+      `6 ${p.name} cannot edit it`,
+      await p.eval<boolean>(
+        `[...${TOP}.querySelectorAll("button")].every((b) => b.closest("${THREAD}") !== ${TOP} || b.innerText !== "Edit")`,
+      ),
+    );
   }
 
-  await brian.press("👍 2", respond);
+  await brian.press("👍 2", TOP);
   await brian.sees("copies may remain");
   await brian.feedHas("👍 1");
   await brian.publish();
@@ -409,13 +424,13 @@ async function scenarios(
   await brian.press("Back to the feed");
   await brian.publish();
   await facet.fetchAll();
-  await facet.press("⋯", person("brian"));
+  await facet.press("Details of brian");
   await facet.sees("new words about me");
   check("8 facetcounter-test sees Brian's new profile", (await facet.text()).includes("Calls themselves brianKantor"));
   await facet.press("Close", DIALOG);
 
   await phil.press("Remove", TOP);
-  await phil.press("Remove", `${TOP}.querySelector(".panel")`);
+  await phil.press("Remove", DIALOG);
   await phil.feedHas("that is not here");
   await phil.publish();
   await brian.fetchAll();
@@ -431,7 +446,7 @@ async function scenarios(
   }
 
   const before = await facet.feed();
-  await brian.press("⋯", person("facetcounter-test"));
+  await brian.press("Details of facetcounter-test");
   await brian.press("Disconnect", DIALOG);
   await brian.sees("Disconnect from facetcounter-test?");
   await brian.press("Disconnect", DIALOG);
@@ -446,11 +461,11 @@ async function scenarios(
   check("10 facetcounter-test's feed is as it was", (await facet.feed()) === before);
 
   await phil.look();
-  await phil.type(`document.querySelector(".compose textarea")`, "look at this");
+  await phil.type(POST, "look at this");
   await phil.choose(files.photo);
-  await phil.type(`document.querySelector(".chosen input")`, "a colorful square");
+  await phil.type(description(0), "a colorful square");
   await phil.press("Post");
-  const image = `${TOP}.querySelector(".markdown img")`;
+  const image = `${TOP}.querySelector("img")`;
   // The photo is 24 by 16 and says to turn it on its side.
   const upright = `${image}?.naturalWidth === 16 && ${image}.naturalHeight === 24 && ${image}.alt === "a colorful square"`;
   await phil.until(upright, "the photo");
@@ -470,9 +485,8 @@ async function scenarios(
     await brian.eval<boolean>(`!window.served.includes(${js(SECRET)})`),
   );
 
-  const chosen = (n: number) => `document.querySelectorAll(".chosen")[${n}]`;
-  const cannotPost = `document.querySelector(".compose button[type=submit]").disabled`;
-  const pictures = `[...${TOP}.querySelectorAll(".markdown img")]`;
+  const cannotPost = `${COMPOSE}.querySelector("button[type=submit]").disabled`;
+  const pictures = `[...${TOP}.querySelectorAll("img")]`;
   const shown = (...alts: string[]) =>
     `${pictures}.every((i) => i.naturalWidth > 0) && ${pictures}.map((i) => i.alt).join() === ${js(alts.join())}`;
   await phil.look();
@@ -488,8 +502,8 @@ async function scenarios(
   await phil.choose(files.small);
   await phil.choose(files.moving);
   await phil.press("Remove image", chosen(2));
-  await phil.type(`${chosen(0)}.querySelector("input")`, "a tall square");
-  await phil.type(`${chosen(1)}.querySelector("input")`, "a small square");
+  await phil.type(description(0), "a tall square");
+  await phil.type(description(1), "a small square");
   await phil.press("Post");
   await phil.until(shown("a tall square", "a small square"), "both pictures");
   await phil.until(`${SUMMARY}.includes("3 changes")`, "the post and two images to publish");
@@ -501,10 +515,9 @@ async function scenarios(
 
   await phil.look();
   await phil.press("Edit", TOP);
-  const box = `document.querySelector(".posts form textarea")`;
-  const lines = await phil.value(box);
+  const lines = await phil.value(EDIT);
   await phil.type(
-    box,
+    EDIT,
     lines
       .split("\n")
       .filter((l) => !l.includes("a small square"))
@@ -520,7 +533,7 @@ async function scenarios(
 
   await phil.look();
   await phil.press("Remove", TOP);
-  await phil.press("Remove", `${TOP}.querySelector(".panel")`);
+  await phil.press("Remove", DIALOG);
   await phil.until(
     `${SUMMARY}.includes("4 changes") && (${UNPUBLISHED}.match(/removed an image/g) ?? []).length === 2`,
     "two versions and two images to publish",
@@ -532,7 +545,7 @@ async function scenarios(
     await brian.eval<boolean>(`${TOP}.innerText.includes("look at this")`),
   );
 
-  await phil.type(`document.querySelector(".compose textarea")`, "![a cat](https://example.com/cat.png)");
+  await phil.type(POST, "![a cat](https://example.com/cat.png)");
   await phil.press("Post");
   await phil.feedHas("[image: a cat]");
   await phil.publish();
@@ -547,12 +560,12 @@ async function scenarios(
   }
 
   await brian.press("Reply", item("look at this"));
-  await brian.type(box, "nice foto");
-  await brian.press("Reply", `document.querySelector(".posts form")`);
+  await brian.type(REPLY, "nice foto");
+  await brian.press("Reply", formOf(REPLY));
   await brian.feedHas("nice foto");
   await brian.press("Edit", item("nice foto"));
-  check("16 a reply has no title to edit", await brian.eval<boolean>(`!document.querySelector(".posts form input")`));
-  await brian.type(box, "nice photo");
+  check("16 a reply has no title to edit", await brian.eval<boolean>(`!${field("Title", formOf(EDIT))}`));
+  await brian.type(EDIT, "nice photo");
   await brian.press("Save");
   await brian.feedHas("nice photo");
   await brian.publish();
@@ -562,7 +575,7 @@ async function scenarios(
     await phil.eval<boolean>(`!!${item("nice photo")}?.innerText.includes("edited")`),
   );
   await brian.press("Remove", item("nice photo"));
-  await brian.press("Remove", `document.querySelector(".posts .panel")`);
+  await brian.press("Remove", DIALOG);
   await brian.until(`!${FEED}.includes("nice photo")`, "the reply to go");
   await brian.publish();
   await phil.fetchAll();
@@ -573,11 +586,11 @@ async function scenarios(
   await brian.press("Add");
   await brian.type(LINE, facetLine.line);
   await brian.type(field("Their public key"), philLine.key);
-  await brian.press("Add connection");
+  await brian.press("Add connection", DIALOG);
   await brian.sees("not the public key you gave");
   await brian.type(field("Their public key"), facetLine.key);
   await brian.type(field("Display name"), "philLapsley");
-  await brian.press("Add connection");
+  await brian.press("Add connection", DIALOG);
   await brian.sees("another connection is already called philLapsley");
   check("17 neither mistake added anyone", await brian.eval<boolean>(`${SUMMARY}.includes("Everything is published")`));
   await brian.press("Cancel", DIALOG);
@@ -587,14 +600,14 @@ async function scenarios(
   check("17 the answer is back for Brian", true);
 
   await facet.fetchAll();
-  await facet.type(`document.querySelector(".compose textarea")`, "talking to myself");
+  await facet.type(POST, "talking to myself");
   await facet.press("Post");
   await facet.feedHas("talking to myself");
   check("18 the new post is first", await facet.eval<boolean>(`${TOP}.innerText.includes("talking to myself")`));
   // Times are in whole seconds, so let one pass: the reaction has to be later than the post.
   await sleep(1100);
-  await facet.press("+", item("look at this"));
-  await facet.press("🎉", item("look at this"));
+  await facet.press("Add a reaction", item("look at this"));
+  await facet.press("React with 🎉", item("look at this"));
   await facet.until(`${TOP}.innerText.includes("look at this")`, "the photo first");
   check("18 a reaction brings the photo to the top", true);
   const everything = await facet.feed();
@@ -612,7 +625,7 @@ async function scenarios(
   await facet.press("phil");
   check("18 everything again", (await facet.feed()) === everything);
 
-  await phil.type(`document.querySelector(".compose textarea")`, "one more thing");
+  await phil.type(POST, "one more thing");
   await phil.press("Post");
   await phil.publish();
   await facet.press("Fetch and publish");

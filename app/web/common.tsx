@@ -25,6 +25,15 @@ export function ErrorText({ error }: { error: Error | null }) {
 }
 
 /**
+ * Something to say that is no error, read out when it appears. It is in the
+ * page with nothing in it before then: a screen reader watches for a change
+ * inside it, and may say nothing about one that arrives with its words.
+ */
+export function Notice({ className = "notice", children }: { className?: string; children: React.ReactNode }) {
+  return <div role="status">{children ? <p className={`${className} small`}>{children}</p> : null}</div>;
+}
+
+/**
  * A modal dialog, open for as long as it is in the page. `onClose` must take
  * it out. It is called when the user presses Escape.
  */

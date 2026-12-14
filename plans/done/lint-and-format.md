@@ -36,7 +36,7 @@ from a command, not from a review.
    formatting.
 3. Write `eslint.config.js`. Fix what it finds. Where a finding in
    `app/web/` or `site/` is a missing label or role, fix it if it is one
-   line, and leave the rest to [accessibility](../ready/accessibility.md)
+   line, and leave the rest to [accessibility](accessibility.md)
    with the rule set to warn and a note of that in the stub.
 4. Add scripts: `lint` runs `eslint .`, `format` runs `prettier --write .`,
    and `check` becomes format check, lint, typecheck, test, in that order,
@@ -79,7 +79,7 @@ Built as planned, with these differences.
 5. `Fallback` in `app/web/Markdown.ts` stays a class, with the rule turned
    off in that line. React catches a failed render only in a class.
 6. No accessibility rule had to be set to warn: none found anything. The
-   [accessibility](../ready/accessibility.md) stub says what they miss.
+   [accessibility](accessibility.md) stub says what they miss.
 
 The linter's findings were fixed in `app/web/Images.tsx`, `site/Mix.tsx`,
 `site/steps.ts`, `src/git.ts`, `src/item.ts`, `scripts/walkthrough.ts` and two

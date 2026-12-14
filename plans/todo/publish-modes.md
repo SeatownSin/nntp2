@@ -46,7 +46,7 @@ the plan.
 2. What a new user starts with. On demand is the careful one. The choice
    can be kept as "Don't show this again" is, in the browser, for one
    identity on one branch, and be on the
-   [Preferences page](../ready/preferences.md) as well as or in place of the
+   [Preferences page](../done/preferences.md) as well as or in place of the
    header. The command line would not see it there.
 3. Is it one verb that does all three, such as `post create` with the mode
    on, or does the caller run `post create`, `repository publish` and
@@ -69,5 +69,5 @@ the plan.
    `src/views.ts`, but none of them says when a pull last ran.
 10. Whether the toggle is a `switch` and how it is named, by the
     [web-platform skill](../../.claude/skills/web-platform/SKILL.md)'s
-    guides and "Accessibility and hooks for automation" in the
-    [front-end skill](../../.claude/skills/front-end/SKILL.md).
+    guides and the
+    [accessibility skill](../../.claude/skills/accessibility/SKILL.md).

@@ -57,7 +57,8 @@ MDN teams. How the front end's own code is built is in the
    cannot be undone: the first button has the focus, so a second Enter then
    does nothing.
 3. Show a menu or a picker that floats over the page, such as the list of
-   unpublished changes in `app/web/Publish.tsx`, with `popover`. It closes when the user clicks elsewhere or
+   unpublished changes in `app/web/Publish.tsx` or the emoji in
+   `app/web/Feed.tsx`, with `popover`. It closes when the user clicks elsewhere or
    presses Escape.
 4. Let the browser check a form: `required`, `type`, `pattern`,
    `maxlength`. Style a field that fails with `:user-invalid`, which waits
@@ -70,12 +71,16 @@ MDN teams. How the front end's own code is built is in the
 
 1. Wrap every animation and transition so that it does not run under
    `prefers-reduced-motion: reduce`. Motion makes some people ill.
-2. Declare the look with `color-scheme`, in `app/web/index.html` and on
-   `:root`, so that the browser's own controls and scrollbars follow. The
-   app has one look, and it is dark.
-3. Size text and spacing so that the page still works when the user has
-   made the system's text larger. Do not fix a height on anything that
-   holds text.
+2. Each theme sets `color-scheme`, so that the browser's own controls and
+   scrollbars follow. The `meta` in `app/web/index.html` says it for the empty
+   page before any style has loaded, and the script after it applies what the
+   user chose. Keep that script, or the page flashes in the other scheme on
+   each load.
+3. Size text in `rem`, and never in pixels, so that it grows when the user
+   has made the browser's text larger. Do not set a size on `:root`: `1rem` is
+   then no longer the browser's own. Do not fix a height on anything that
+   holds text. The smallest size of a button, 24 by 24 pixels, is a
+   `min-height` and a `min-width` on `button` in `app/web/style.css`.
 
 ## Loading and speed
 
@@ -97,9 +102,5 @@ first: a guide that says to sanitize HTML does not make it safe to accept.
 
 1. No browser target is written in any setting. `app/web/tsconfig.json`
    has `esnext`.
-2. Removing a post or a reply is confirmed in a panel in the page, and the
-   emoji picker is a row of buttons. Neither is a `dialog` or a `popover`.
-3. Images in a post have no size, so the feed jumps as they arrive.
-
-The work for 2 is in [accessibility](../../../plans/ready/accessibility.md), and
-for 3 in [image-sizes](../../../plans/todo/image-sizes.md).
+2. Images in a post have no size, so the feed jumps as they arrive:
+   [image-sizes](../../../plans/todo/image-sizes.md).

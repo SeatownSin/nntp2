@@ -7,7 +7,9 @@ description: Read this when you write, change or test a React component, a hook 
 
 What the front end shows and what it must never do is under "The front end"
 in the [app skill](../app/SKILL.md). This skill says how its code is built.
-Which browser features to use is in the [web-platform skill](../web-platform/SKILL.md).
+Which browser features to use is in the [web-platform skill](../web-platform/SKILL.md),
+and how everyone can use the page, and a script can find things in it, is in the
+[accessibility skill](../accessibility/SKILL.md).
 
 ## Components
 
@@ -76,42 +78,31 @@ There are three places for state. Choose by where the state comes from.
    property on `:root` in `app/web/style.css`. Do not write a colour in a
    rule or in a `style` attribute. A theme is another set of values for
    those properties, so a colour written anywhere else stays behind when
-   the theme changes. The app has one look, dark, in the colours of
-   Catppuccin Mocha, with the same values as `site/style.css`. Change both
-   together.
-2. Write text that the user reads so that it can be translated: whole
+   the theme changes. Those on `:root` are Catppuccin Mocha, the dark
+   default, with the same values as `site/style.css`. Change both together.
+   The other themes are in `app/web/themes/themes.css`, which `npm run themes`
+   writes from terminal colour schemes, by the rule in `scripts/themes.ts`.
+   Add a new colour on `:root` and to that rule together.
+2. To add a theme, add it to `SOURCES` in `scripts/themes.ts`, run
+   `npm run themes`, and add its project, copyright line and licence to
+   `app/web/themes/NOTICE.md`. Never change a published colour to make a theme
+   pass the contrast test: leave the theme out. Add only a theme whose licence
+   is known and is one that `NOTICE.md` already has. This repository has no
+   licence of its own yet, so one under the GPL would choose it.
+3. Use `--field` for the edge of a thing the user can type in or press, and
+   `--line` only for a line that divides. `--line` is too weak to find a
+   control by.
+4. When the page puts a colour on another that it was not on before, add the
+   pair to `PAIRS` in `src/contrast.ts`. The test then measures it in every
+   theme.
+5. Write text that the user reads so that it can be translated: whole
    sentences in one piece, never built by joining parts, and with the
    number passed in, never tested by hand for "s". Word order and plurals
    differ between languages.
-3. Format dates and numbers with `Intl` or `toLocaleString`, as `when` in
+6. Format dates and numbers with `Intl` or `toLocaleString`, as `when` in
    `app/web/common.tsx` does.
-4. Never translate or restyle what someone else wrote: a post, a handle, an
+7. Never translate or restyle what someone else wrote: a post, a handle, an
    alias. It is theirs, and it is signed.
-
-## Accessibility and hooks for automation
-
-1. Use the element that means what the thing is: `button` for an action,
-   `a` for a link, a heading for a heading, `ul` for a list. A screen
-   reader and a keyboard get their behaviour from the element.
-2. Give every input a `label`. A `placeholder` is a hint, and it is gone
-   once the user types.
-3. Give a button that shows only a symbol, such as an emoji, an
-   `aria-label` that says what it does.
-4. Show an error with `ErrorText` from `app/web/common.tsx`, which has
-   `role="alert"`, and a notice in an element with `role="status"`, so that
-   it is read out when it appears.
-5. Everything works with the keyboard alone, and the focus goes somewhere
-   sensible when a panel opens or closes.
-6. A test or a script finds an element the way a person does: by its role
-   and name, or by its label. An element found that way is also one a
-   screen reader can find, so the test checks both.
-7. Add `data-testid` only where role and name cannot tell elements apart
-   or will not stay the same, such as one thread in the feed, one
-   connection's row, or the publish bar's summary. Name it for what the
-   thing is, in lowercase with hyphens: `thread`, `connection-row`. Do not
-   put one on every element. Each is a promise to keep.
-8. Do not find an element by a CSS class. A class is for looks and changes
-   with them.
 
 ## Tests and tools
 
@@ -132,8 +123,9 @@ There are three places for state. Choose by where the state comes from.
    `GET` returns. It also makes the people, posts and connections to show.
    Every `QueryClient` reports to one list in `app/web/operations.ts`, which
    is not emptied between tests, so test what that list says in one test.
-5. The stand-in page, jsdom, has no layout, focus in a `dialog`, `popover` or
-   canvas. `npm run walkthrough` and a look in a browser show those.
+5. The stand-in page, jsdom, has no layout, focus in a `dialog`, `popover`,
+   `matchMedia` or canvas. `app/web/testing.tsx` stands in for what the tests
+   need of them. `npm run walkthrough` and a look in a browser show the rest.
 6. After writing a test, break the code it is for and see it fail. A test that
    looks before an answer arrives passes whatever the answer does.
 7. Code passes `npm run lint` and is formatted by `npm run format` before
@@ -144,9 +136,5 @@ There are three places for state. Choose by where the state comes from.
 
 1. Most logic is inside components:
    [component-hooks](../../../plans/todo/component-hooks.md).
-2. There is no way to choose another look: [themes](../../../plans/ready/themes.md).
-3. All text is English, written in the markup:
+2. All text is English, written in the markup:
    [localization](../../../plans/todo/localization.md).
-4. The boxes for an edit, a reply and an image's description have no
-   label, and the button that adds a reaction has no `aria-label`:
-   [accessibility](../../../plans/ready/accessibility.md).

@@ -128,10 +128,13 @@ describe("the details", () => {
     await user.click(button("Disconnect"));
     await user.click(button("Disconnect"));
     expect(api.disconnect).toHaveBeenCalledExactlyOnceWith(BRIAN);
-    expect((await screen.findByRole("status")).textContent).toMatch(
-      /^Removed brian from your profile\. .*copies of that profile may remain\./,
+    expect((await screen.findByText(/^Removed brian from your profile\./)).textContent).toMatch(
+      /copies of that profile may remain\./,
     );
     expect(screen.getAllByTestId("connection-row")).toHaveLength(1);
+    expect(document.activeElement, "the button that opened the details is gone").toBe(
+      screen.getByRole("heading", { name: "Connections" }),
+    );
   });
 
   test("a disconnect that is refused leaves the connection and says nothing was removed", async () => {
@@ -270,9 +273,13 @@ describe("adding one", () => {
 
   test("a line that is wrong says why and cannot be sent", async () => {
     const { user, dialog } = await open();
+    // A place that is there before there is anything to say.
+    const place = dialog.getAllByRole("status").at(-1);
     await user.click(box(CONNECTION));
     await user.paste(`key=short location=${LOCATION}`);
-    expect(dialog.getByText("The public key must be 64 lowercase hex characters.").role).toBe("status");
+    expect(dialog.getByText("The public key must be 64 lowercase hex characters.").closest('[role="status"]')).toBe(
+      place,
+    );
     expect(dialog.getByRole<HTMLButtonElement>("button", { name: "Add connection" }).disabled).toBe(true);
   });
 

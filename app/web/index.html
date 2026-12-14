@@ -3,7 +3,17 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <meta name="color-scheme" content="dark" />
+    <meta name="color-scheme" content="light dark" />
+    <script>
+      // Before anything is drawn, so that the empty page is not white for someone who chose dark, or the reverse.
+      // `look` is kept by useTheme.ts, which puts the theme itself on.
+      try {
+        const look = localStorage.getItem("look");
+        if (look === "light" || look === "dark") document.querySelector("meta[name=color-scheme]").content = look;
+      } catch {
+        // The browser keeps nothing for this page, so it follows the system.
+      }
+    </script>
     <title>nntp2</title>
   </head>
   <body>
