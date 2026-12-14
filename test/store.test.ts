@@ -5,6 +5,7 @@ import { test } from "node:test";
 import { readItem } from "../src/item.ts";
 import {
   editOwnItem,
+  ownStatus,
   publish,
   publishState,
   removeOwnItem,
@@ -12,7 +13,7 @@ import {
   writeOwnItem,
   writeOwnPost,
 } from "../src/store.ts";
-import { newUser, type NewUser, remoteFiles } from "./helpers.ts";
+import { git, newUser, type NewUser, remoteFiles } from "./helpers.ts";
 import { IMAGES, SECRET, SVG, TAGGED } from "./images.ts";
 
 const text = (s: string) => new TextEncoder().encode(s);
@@ -144,4 +145,31 @@ test("publish refuses a changed image and one no post uses, and warns about a ve
   assert.match(state.warnings.join(), /comes to 500\.1 MB/);
   fs.rmSync(loose);
   await publish(user.me, user.keyFile);
+});
+
+test("the status names other profiles that are committed, until their removal is committed", async () => {
+  const user = await newUser("brianKantor");
+  const other = await newUser("philLapsley");
+  const key = other.identity.publicKey;
+  const others = async () => (await ownStatus(user.me, user.keyFile)).otherProfiles;
+  await publish(user.me, user.keyFile);
+  assert.equal(await others(), undefined);
+
+  fs.cpSync(path.join(other.me, key), path.join(user.me, key), { recursive: true });
+  const invalid = "a".repeat(64);
+  fs.mkdirSync(path.join(user.me, invalid));
+  fs.writeFileSync(path.join(user.me, invalid, "profile.txt"), "not a profile");
+  assert.equal(await others(), undefined, "what is not committed is not published");
+
+  git(user.me, "add", key, invalid);
+  git(user.me, "commit", "-qm", "another user");
+  assert.deepEqual(await others(), [key], "an invalid profile stops no one");
+
+  fs.rmSync(path.join(user.me, key), { recursive: true });
+  await publish(user.me, user.keyFile);
+  assert.deepEqual(await others(), [key], "a publish does not commit the removal");
+
+  git(user.me, "rm", "-rq", key);
+  git(user.me, "commit", "-qm", "remove");
+  assert.equal(await others(), undefined);
 });
