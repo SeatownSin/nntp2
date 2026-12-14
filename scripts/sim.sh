@@ -3,7 +3,7 @@
 # as this checkout's configuration says, on 4000, and each simulated user in
 # nntp2-sim/ beside the main checkout on 4001, 4002 and so on, in name order.
 # Name users to run only those; "me" is you. Set PORT to start somewhere
-# other than 4000, such as in a worktree. Each page opens in the browser once
+# other than the `port` setting, 4000, such as in a worktree. Each page opens in the browser once
 # its server answers, unless you pass --no-open. Ctrl-C stops them all.
 # With --branch, everyone works on that branch of their content repository,
 # in a checkout of its own that "npm run experiment -- reset" deletes.
@@ -16,9 +16,20 @@ here=$(cd "$(dirname "$0")/.." && pwd)
 # The main checkout holds the shared .git directory, so this finds nntp2-sim
 # from a worktree too.
 main=$(cd "$(git -C "$here" rev-parse --path-format=absolute --git-common-dir)/.." && pwd)
-sim="${NNTP2_SIM_DIR:-$(dirname "$main")/nntp2-sim}"
-base=${PORT:-4000}
-case "$base" in *[!0-9]* | '') echo "bad PORT $base" >&2; exit 2 ;; esac
+node=(node)
+command -v mise >/dev/null && node=(mise exec -C "$here" -- node)
+
+# The settings, as src/config.ts reads them, one on each line.
+settings=$("${node[@]}" --input-type=module -e '
+  const [file, beside] = process.argv.slice(1);
+  try {
+    const { appPort, config, simulationDirIn } = await import(file);
+    console.log([appPort(), simulationDirIn(beside), config.meDir].join("\n"));
+  } catch (e) {
+    console.error(e.message);
+    process.exit(2);
+  }' "$here/src/config.ts" "$(dirname "$main")")
+{ IFS= read -r base; IFS= read -r sim; IFS= read -r me_dir; } <<<"$settings"
 
 # Every simulated user: a directory in nntp2-sim holding me/ and connections/.
 all=()
@@ -61,8 +72,6 @@ if [ ${#newer[@]} -gt 0 ] && [ -z "$branch" ]; then
   echo "--newer needs --branch: what it publishes is only for trying out" >&2
   exit 2
 fi
-node=(node)
-command -v mise >/dev/null && node=(mise exec -C "$here" -- node)
 
 # The public key a content repository holds: the name of its one tree. Prints
 # nothing, and still succeeds, for a user who has not made an identity yet.
@@ -73,7 +82,6 @@ key_of() {
 if [ ${#wanted[@]} -eq 0 ]; then
   # Everyone, but each identity once: a simulated user who is a copy of you,
   # or of someone already started, would open the same person twice.
-  me_dir=$("${node[@]}" --input-type=module -e "import { config } from '$here/src/config.ts'; console.log(config.meDir)")
   seen=" $(key_of "$me_dir") "
   wanted=(me)
   for name in ${all[@]+"${all[@]}"}; do

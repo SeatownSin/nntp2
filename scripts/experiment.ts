@@ -13,7 +13,7 @@
 import { spawnSync } from "node:child_process";
 import fs from "node:fs/promises";
 import path from "node:path";
-import { branchName, config, root } from "../src/config.ts";
+import { branchName, config, experimentsDirIn, root, simulationDirIn } from "../src/config.ts";
 import { currentBranch, deleteRemoteBranch, isRepository, remoteUrl } from "../src/git.ts";
 import { loadKeyFile } from "../src/own/keyfile.ts";
 import { initRepository } from "../src/own/repository.ts";
@@ -40,8 +40,9 @@ function beside(): string {
   return path.resolve(stdout.trim(), "../..");
 }
 
-const simDir = process.env["NNTP2_SIM_DIR"] ?? path.join(beside(), "nntp2-sim");
-const experimentsDir = process.env["NNTP2_EXPERIMENTS_DIR"] ?? path.join(beside(), "nntp2-experiments");
+const parent = beside();
+const simDir = simulationDirIn(parent);
+const experimentsDir = experimentsDirIn(parent);
 
 async function directories(dir: string): Promise<string[]> {
   try {

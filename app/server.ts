@@ -6,12 +6,11 @@ import http from "node:http";
 import path from "node:path";
 import react from "@vitejs/plugin-react";
 import { createServer as createVite } from "vite";
-import { config, root } from "../src/config.ts";
+import { appPort, config, root } from "../src/config.ts";
 import { keepBytesOf } from "../src/own/bytes.ts";
 import { handleApi, isOwnOrigin } from "./api.ts";
 
-const port = Number(process.env["PORT"] ?? 4000);
-if (!Number.isInteger(port) || port <= 0 || port > 65535) throw new Error(`bad PORT ${process.env["PORT"]}`);
+const port = appPort();
 
 try {
   await keepBytesOf(config.meDir, config.keyFile);
