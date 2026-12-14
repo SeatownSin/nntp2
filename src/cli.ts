@@ -10,7 +10,14 @@ import { parseArgs } from "node:util";
 import { config } from "./config.ts";
 import { DISCONNECTED } from "./connections.ts";
 import { edited, keepBytesOf, REMOVED } from "./store.ts";
-import { connectionCreate, connectionList, connectionPull, connectionRemove } from "./verbs/connection.ts";
+import {
+  connectionCreate,
+  connectionFind,
+  connectionList,
+  connectionPull,
+  connectionRemove,
+  connectionTroubleshoot,
+} from "./verbs/connection.ts";
 import { feedShow } from "./verbs/feed.ts";
 import { fileGet } from "./verbs/file.ts";
 import { identityCreate, identitySet, identityShow } from "./verbs/identity.ts";
@@ -286,6 +293,9 @@ async function confirmPublish(yes: boolean, json: boolean): Promise<{ confirm: t
   return undefined;
 }
 
+/** What to try first on GitHub. */
+const GIT = { git: { type: "string" } } as const;
+
 const REF = "<public key>/<contentid>[/<version>]";
 
 const COMMANDS: readonly Command[] = [
@@ -363,11 +373,26 @@ const COMMANDS: readonly Command[] = [
   }),
 
   command(connectionList, { does: "list your connections and their copies", print: sayYourConnections }),
+  command(connectionFind, {
+    does: "look for someone on GitHub, or read whose profile is at an address",
+    args: ["who"],
+    options: GIT,
+    usage: "<GitHub username or address> [--git https|cli]",
+    print({ account, found }) {
+      if (found.length === 0) say(`${account} has no repository on GitHub whose name ends in -nntp2.`);
+      for (const f of found) {
+        say(f.location);
+        if (f.publicKey !== undefined) say(`  public key: ${f.publicKey}\n  handle:     ${f.handle ?? "(none)"}`);
+        if (f.problem !== undefined) say(`  cannot be added: ${f.problem}`);
+      }
+      if (found.some((f) => f.problem === undefined)) say(`Add one with "nntp2 connection create <location>".`);
+    },
+  }),
   command(connectionCreate, {
     does: "add a pull connection and copy their repository",
     args: ["location"],
-    options: { alias: { type: "string" }, key: { type: "string" } },
-    usage: "<location> [--alias <a>] [--key <public key>]",
+    options: { alias: { type: "string" }, key: { type: "string" }, ...GIT },
+    usage: "<location> [--alias <a>] [--key <public key>] [--git https|cli]",
     print({ connections }) {
       const { connection: c, dir } = connections.at(-1)!;
       say(`Connected to ${c.alias ?? c.handle ?? c.publicKey.slice(0, 16)}.`);
@@ -396,7 +421,22 @@ const COMMANDS: readonly Command[] = [
   }),
   command(connectionPull, {
     does: "fetch every connection, resetting each copy to theirs",
+    options: GIT,
+    usage: "[--git https|cli]",
     print: sayYourConnections,
+  }),
+  command(connectionTroubleshoot, {
+    does: "test what fetching a connection needs, and say what to do",
+    args: ["who"],
+    usage: "<name, public key or address>",
+    print({ location, checks }) {
+      say(`Reading ${location}:`);
+      for (const { name, result, detail, fix } of checks) {
+        say(`${result.padEnd(7)}  ${name}: ${detail}`);
+        if (fix !== undefined) say(`${" ".repeat(9)}${fix}`);
+      }
+    },
+    failed: ({ checks }) => (checks.some((c) => c.result === "problem") ? "found something to put right" : undefined),
   }),
 
   command(feedShow, {

@@ -70,6 +70,11 @@ export const VERBS: readonly Verb[] = [
     does: "Lists your connections, each with their verified profile, when their copy was fetched, and any warning.",
   },
   {
+    name: "connection find",
+    changes: false,
+    does: "Looks through someone's GitHub account, or at an address, and shows whose verified profile is there. It adds nothing.",
+  },
+  {
     name: "connection create",
     changes: true,
     context: "connecting",
@@ -85,6 +90,11 @@ export const VERBS: readonly Verb[] = [
     changes: true,
     context: "reading",
     does: "Fetches every connection, so that each copy is what that person publishes now, edits and removals included.",
+  },
+  {
+    name: "connection troubleshoot",
+    changes: false,
+    does: "Tests what fetching a connection needs, from the network to the profile in their repository, and says what to do about what is wrong.",
   },
   {
     name: "feed show",

@@ -24,14 +24,18 @@ What a command is called, what it takes and how it prints are in the
    three take every path as an argument and never import `src/config.ts`.
    Tests then point them anywhere, and simulated users need nothing more
    than different paths.
-3. `src/github.ts` is the only file that runs `gh`, and only to make the
-   user's repository. Everything else works with any git host, so do not
-   build on GitHub anywhere else. A test never reaches GitHub: put a
-   stand-in for `gh` on `PATH`, as `withGitHub` in `test/verbs.test.ts` does.
+3. `src/github.ts` is the only file that runs `gh` or calls GitHub's API: to
+   make the user's repository, to list an account's, and to test what is
+   wrong. Everything else works with any git host, so do not
+   build on GitHub anywhere else. The one exception is in `src/git.ts`, where
+   `wayEnv` rewrites an address on GitHub for one run of git. A test never
+   reaches GitHub: put a
+   stand-in for `gh` on `PATH`, as `withGitHub` in `test/verbs.test.ts` does,
+   and mock `fetch`, as `computer` in `test/gitmode.test.ts` does.
 4. `src/git.ts` is the only file that runs git. Pass it paths relative to
    the repository. Git resolves symlinks, and on macOS the temp directory is
    one, so absolute paths can look like they are outside the repository.
-5. Make a clone only with `clone` in `src/git.ts`. It runs `keepBytes`
+5. Make a clone to keep only with `clone` in `src/git.ts`. It runs `keepBytes`
    before git writes any file, so git never changes the bytes a signature
    covers, whatever the user's settings say. Do not pass
    `-c core.autocrlf=false` instead: it does nothing about attributes
@@ -57,7 +61,7 @@ What a command is called, what it takes and how it prints are in the
    `src/views.ts`, as types only. The front end cannot load a file that
    imports Node modules, even for its types.
 11. Only `src/cli.ts`, `src/verbs/`, `src/store.ts`, `src/connections.ts`, `src/tree.ts`,
-   `src/github.ts` and `src/git.ts` use Node modules. The format code, and `src/feed.ts`, which
+   `src/troubleshoot.ts`, `src/github.ts` and `src/git.ts` use Node modules. The format code, and `src/feed.ts`, which
    builds the feed from items already read, must still run in a browser. See the
    [structure skill](../structure/SKILL.md).
 

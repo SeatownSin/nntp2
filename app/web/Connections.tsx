@@ -1,10 +1,14 @@
 import { useState } from "react";
-import { lineField, lineProblem, setLineField } from "../../src/connectionline.ts";
+import { gitAddress } from "../../src/githubaddress.ts";
 import type { ConnectionView } from "../types.ts";
 import { Dialog, ErrorText, when } from "./common.tsx";
+import { FindConnection } from "./FindConnection.tsx";
+import { GitModeSwitch } from "./GitMode.tsx";
 import { connectionName } from "./names.ts";
 import { useConnect, useConnections, useConnectionsBusy, useDisconnect } from "./queries.ts";
+import { Troubleshoot } from "./Troubleshoot.tsx";
 import type { ConnectionFilter } from "./useConnectionFilter.ts";
+import { useConnectionLine } from "./useConnectionLine.ts";
 
 /** Shown after a disconnect. Matches `DISCONNECTED` in src/connections.ts. */
 const DISCONNECTED =
@@ -98,6 +102,7 @@ function ConnectionRow(props: { c: ConnectionView; chosen: boolean; onToggle: ()
           {w}
         </p>
       ))}
+      {(c.unreachable || !c.cloned) && <Troubleshoot who={c.connection.publicKey} />}
     </li>
   );
 }
@@ -168,64 +173,79 @@ function Details({ c, onClose, onRemoved }: { c: ConnectionView; onClose: () => 
 
 /**
  * The dialog that adds a connection, then shows their public key to check.
- * The connection line is the only state: the other boxes show its fields and
- * write back into it, so the line and the boxes always agree.
+ * Finding someone fills in the boxes, and each can be changed by hand.
  */
 function AddConnection({ onClose }: { onClose: () => void }) {
-  const [line, setLine] = useState("");
+  const fields = useConnectionLine();
   const connect = useConnect();
-  const location = lineField(line, "location");
+  const { line, location, name, key, problem } = fields;
   const added = connect.data?.connections.find((c) => c.connection.location === connect.variables?.location);
   if (added !== undefined) return <Added c={added} onClose={onClose} />;
 
-  const problem = lineProblem(line);
-  const field = (name: string) => ({
-    value: lineField(line, name),
-    onChange: (e: React.ChangeEvent<HTMLInputElement>) => setLine(setLineField(line, name, e.target.value)),
-  });
   return (
     <Dialog key="form" title="Add connection" onClose={onClose}>
+      <FindConnection
+        location={location}
+        onLocation={fields.setLocation}
+        onFound={fields.fill}
+        onLine={fields.setLine}
+      />
+      <GitModeSwitch explain />
       <form
         className="add-connection"
         onSubmit={(e) => {
           e.preventDefault();
-          const alias = lineField(line, "alias");
-          const key = lineField(line, "key");
-          connect.mutate({ location, ...(alias ? { alias } : {}), ...(key ? { key } : {}) });
+          connect.mutate({ location: gitAddress(location), ...(name ? { alias: name } : {}), ...(key ? { key } : {}) });
         }}
       >
+        <label>
+          Location
+          <input
+            value={location}
+            onChange={(e) => fields.setLocation(e.target.value)}
+            placeholder="https://github.com/<them>/<handle>-nntp2.git"
+            required
+          />
+        </label>
+        <div className="choices">
+          <label>
+            Display name <span className="muted small">(optional)</span>
+            <input value={name} onChange={(e) => fields.setName(e.target.value)} placeholder="enter name here" />
+          </label>
+          <label>
+            Their public key <span className="muted small">(optional)</span>
+            <input
+              value={key}
+              onChange={(e) => fields.setKey(e.target.value)}
+              placeholder="checked against their profile"
+            />
+          </label>
+        </div>
+        <p className="muted small">
+          The display name is what you call them. It starts as their handle, and changing it changes nothing for them.
+        </p>
         <label>
           Connection
           <textarea
             className="line"
             value={line}
-            onChange={(e) => setLine(e.target.value)}
+            onChange={(e) => fields.setLine(e.target.value)}
             rows={3}
             spellCheck={false}
             placeholder="connection: key=<public key> type=pull location=<git URL>"
           />
         </label>
-        <p className="muted small">Paste the line they sent you, or fill in the boxes below. Each changes the other.</p>
+        <p className="muted small">
+          This line is what goes in your profile. If they sent you theirs, paste it here. The line and the boxes change
+          each other.
+        </p>
         {problem && (
           <p role="status" className="warning small">
             {problem}
           </p>
         )}
-        <label>
-          Location
-          <input {...field("location")} placeholder="https://github.com/<them>/<handle>-nntp2.git" required />
-        </label>
-        <div className="choices">
-          <label>
-            Alias <span className="muted small">(optional)</span>
-            <input {...field("alias")} placeholder="what you call them" />
-          </label>
-          <label>
-            Their public key <span className="muted small">(optional)</span>
-            <input {...field("key")} placeholder="checked against their profile" />
-          </label>
-        </div>
         <ErrorText error={connect.error} />
+        {connect.error && location !== "" && <Troubleshoot who={location} />}
         <div className="row end">
           <button type="button" className="secondary" onClick={onClose}>
             Cancel

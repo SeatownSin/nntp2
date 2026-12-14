@@ -91,6 +91,16 @@ describe("once you are", () => {
     expect(screen.getByText("The text of other")).toBeDefined();
   });
 
+  test("the git mode is at the top, HTTPS at first, and a choice is kept", async () => {
+    const { user } = await open();
+    const modes = within(within(screen.getByRole("banner")).getByRole("group", { name: "Git mode" }));
+    const chosen = () => modes.getAllByRole<HTMLInputElement>("radio").map((r) => r.checked);
+    expect(chosen()).toEqual([true, false]);
+    await user.click(modes.getByRole("radio", { name: "CLI" }));
+    expect(chosen()).toEqual([false, true]);
+    expect(localStorage.getItem("git-mode")).toBe("cli");
+  });
+
   test("the branch is named when it is not the default one", async () => {
     await open({ status: status({ branch: "try-1" }) });
     expect(screen.getByText("branch try-1")).toBeDefined();

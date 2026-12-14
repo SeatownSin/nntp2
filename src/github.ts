@@ -1,10 +1,14 @@
 /**
- * Making the user's content repository on GitHub, through GitHub's own
- * command-line tool, `gh`, which holds their sign-in. This is the only file
- * that runs `gh`. Any other host works too: the user makes the repository
- * there and gives its URL.
+ * What only GitHub can do: making the user's content repository, and listing
+ * the repositories of an account. It goes through GitHub's own command-line
+ * tool, `gh`, which holds the user's sign-in, and for what is public also
+ * straight to GitHub's API. This is the only file that does either, apart
+ * from git itself running `gh`. Any other host works too: the user makes the
+ * repository there and gives its URL.
  */
 import { execFile } from "node:child_process";
+import { githubRepository, httpsAddress } from "./githubaddress.ts";
+import type { GitMode } from "./views.ts";
 
 /** GitHub could not be asked, or said no. The message says what to do. */
 export class GitHubError extends Error {}
@@ -25,7 +29,7 @@ function gh(args: readonly string[], missing?: RegExp): Promise<string | undefin
       else if (error.code === "ENOENT") {
         reject(
           new GitHubError(
-            "GitHub's command-line tool, gh, is not installed. Run install/install.sh, or make the repository on github.com and give its URL.",
+            "GitHub's command-line tool, gh, is not installed. Run install/install.sh, or find or make the repository on github.com and give its URL.",
           ),
         );
       } else if (error.code === 4) {
@@ -42,7 +46,7 @@ function gh(args: readonly string[], missing?: RegExp): Promise<string | undefin
 
 /** `<account>/<name>` in the account that `gh` is signed in to. */
 export async function inYourAccount(name: string): Promise<string> {
-  return `${await gh(["api", "user", "--jq", ".login"])}/${name}`;
+  return `${await signedInAs()}/${name}`;
 }
 
 /** The repository `<account>/<name>`, or undefined if GitHub has none. */
@@ -60,4 +64,101 @@ export async function findRepository(fullName: string): Promise<Hosted | undefin
 /** Makes `<account>/<name>` on GitHub, public and with nothing in it. */
 export async function createRepository(fullName: string): Promise<void> {
   await gh(["repo", "create", fullName, "--public", "--description", "Signed posts, written with nntp2"]);
+}
+
+const API = "https://api.github.com/";
+
+/** Asks GitHub's API without `gh`. Throws when GitHub cannot be reached. */
+function web(path: string, headers: Record<string, string> = {}): Promise<Response> {
+  return fetch(API + path, {
+    headers: { accept: "application/vnd.github+json", "user-agent": "nntp2", ...headers },
+    signal: AbortSignal.timeout(15_000),
+  });
+}
+
+/** What GitHub's API has at `path`, which is public, or undefined if it has nothing there. */
+async function webJson(path: string): Promise<unknown> {
+  let answer: Response;
+  try {
+    answer = await web(path);
+  } catch {
+    throw new GitHubError("this computer could not reach api.github.com.");
+  }
+  if (answer.status === 404) return undefined;
+  if (answer.status === 403 || answer.status === 429) {
+    throw new GitHubError("GitHub answers only so many questions an hour from someone not signed in.");
+  }
+  if (!answer.ok) throw new GitHubError(`GitHub answered with the error ${answer.status}.`);
+  return answer.json();
+}
+
+async function ghJson(path: string): Promise<unknown> {
+  const answer = await gh(["api", path], /HTTP 404/);
+  return answer === undefined ? undefined : (JSON.parse(answer) as unknown);
+}
+
+/** What GitHub's API has at `path`, asked the way `mode` says first and then the other. */
+async function ask(path: string, mode: GitMode): Promise<unknown> {
+  const [first, second] = mode === "https" ? [webJson, ghJson] : [ghJson, webJson];
+  try {
+    return await first(path);
+  } catch (e) {
+    if (!(e instanceof GitHubError)) throw e;
+    try {
+      return await second(path);
+    } catch (other) {
+      if (!(other instanceof GitHubError)) throw other;
+      throw new GitHubError(`${e.message} Asked another way: ${other.message}`);
+    }
+  }
+}
+
+const PAGE = 100;
+/** Enough for nearly everyone, and a limit on how long one lookup takes. */
+const PAGES = 10;
+
+/**
+ * The git addresses of the repositories of `account` that are named as
+ * content repositories are by convention, the latest pushed to first.
+ * Undefined when GitHub has no such account.
+ */
+export async function contentRepositories(account: string, mode: GitMode): Promise<string[] | undefined> {
+  const found: string[] = [];
+  for (let page = 1; page <= PAGES; page++) {
+    const listed = await ask(`users/${account}/repos?sort=pushed&per_page=${PAGE}&page=${page}`, mode);
+    if (listed === undefined) return undefined;
+    if (!Array.isArray(listed)) throw new GitHubError("GitHub did not answer with a list of repositories.");
+    for (const { full_name: name } of listed as { full_name?: unknown }[]) {
+      const repository = typeof name === "string" ? githubRepository(`https://github.com/${name}`) : undefined;
+      if (repository !== undefined && /-nntp2$/i.test(repository.name)) found.push(httpsAddress(repository));
+    }
+    if (listed.length < PAGE) break;
+  }
+  return found;
+}
+
+/** Why GitHub cannot be reached from this computer, or undefined when it answers. */
+export async function unreachable(): Promise<string | undefined> {
+  try {
+    await web("");
+    return undefined;
+  } catch (e) {
+    const cause = e instanceof Error && e.cause instanceof Error ? e.cause.message : undefined;
+    return cause ?? (e instanceof Error ? e.message : String(e));
+  }
+}
+
+/** The account that `gh` is signed in to. Throws a `GitHubError` that says what to do when there is none. */
+export async function signedInAs(): Promise<string> {
+  return (await gh(["api", "user", "--jq", ".login"])) ?? "";
+}
+
+/** Whether GitHub takes `token`. Undefined when it could not be asked. */
+export async function takesToken(token: string): Promise<boolean | undefined> {
+  try {
+    const { status } = await web("user", { authorization: `Bearer ${token}` });
+    return status === 401 ? false : status === 200 ? true : undefined;
+  } catch {
+    return undefined;
+  }
 }

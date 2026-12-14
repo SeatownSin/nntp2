@@ -9,7 +9,7 @@ import type { Bytes } from "../src/keys.ts";
 import { fileGet } from "../src/verbs/file.ts";
 import { VERBS } from "../src/verbs/index.ts";
 import { postCreate } from "../src/verbs/post.ts";
-import { NotFound, type Paths, Refused } from "../src/verbs/verb.ts";
+import { methodOf, NotFound, type Paths, Refused } from "../src/verbs/verb.ts";
 
 export type { Paths };
 
@@ -49,7 +49,7 @@ async function answer(req: IncomingMessage, res: ServerResponse, pathname: strin
   const verb = VERBS.find((v) => v.thing === thing && v.action === action);
   // An `img` can only name a path, so the input of `file get` is in it: `<public key>/<name>`.
   const inPath = verb === fileGet ? 2 : 0;
-  if (verb === undefined || method !== (verb.changes ? "POST" : "GET") || rest.length !== inPath) {
+  if (verb === undefined || method !== methodOf(verb) || rest.length !== inPath) {
     throw new NotFound(`no route ${method} ${pathname}`);
   }
   if (verb === fileGet) {
@@ -57,7 +57,7 @@ async function answer(req: IncomingMessage, res: ServerResponse, pathname: strin
     sendFile(res, input.name, await fileGet.run(paths, input));
     return;
   }
-  const given = verb.changes ? await readJson(req, verb === postCreate ? MAX_POST_BODY : MAX_BODY) : {};
+  const given = method === "POST" ? await readJson(req, verb === postCreate ? MAX_POST_BODY : MAX_BODY) : {};
   send(res, 200, await verb.run(paths, verb.input(given)));
 }
 

@@ -1,7 +1,5 @@
-import { useSyncExternalStore } from "react";
 import { useStatus } from "./queries.ts";
-
-const listeners = new Set<() => void>();
+import { useStored } from "./useStored.ts";
 
 /**
  * Whether "Publish" asks first, and a function that changes it. The choice is
@@ -10,23 +8,6 @@ const listeners = new Set<() => void>();
  */
 export function useAskBeforePublishing(): readonly [boolean, (ask: boolean) => void] {
   const { data: status } = useStatus();
-  const key = `publish-without-asking ${status?.publicKey ?? ""} ${status?.branch ?? ""}`;
-  const ask = useSyncExternalStore(
-    (changed) => {
-      listeners.add(changed);
-      // Another tab changed it.
-      window.addEventListener("storage", changed);
-      return () => {
-        listeners.delete(changed);
-        window.removeEventListener("storage", changed);
-      };
-    },
-    () => localStorage.getItem(key) === null,
-  );
-  const set = (next: boolean) => {
-    if (next) localStorage.removeItem(key);
-    else localStorage.setItem(key, "yes");
-    for (const changed of listeners) changed();
-  };
-  return [ask, set];
+  const [kept, keep] = useStored(`publish-without-asking ${status?.publicKey ?? ""} ${status?.branch ?? ""}`);
+  return [kept === null, (ask) => keep(ask ? null : "yes")];
 }

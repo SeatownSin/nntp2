@@ -35,7 +35,8 @@ There are three places for state. Choose by where the state comes from.
 1. Data from the API belongs to TanStack Query (`@tanstack/react-query`).
    Read each `GET` in `app/web/api.ts` with `useQuery` and send each `POST`
    with `useMutation`. Almost all state is this kind, because the app shows
-   what is on disk.
+   what is on disk. Use `useChange` in `app/web/queries.ts` for a `POST` that
+   changes something, and `useQuestion` for one that only finds out.
 2. Never copy data from a query into `useState` or an atom. The copy goes
    stale when the query reads again, and "Reload must always show the truth
    on disk" in the [app skill](../app/SKILL.md) stops holding.
@@ -59,11 +60,14 @@ There are three places for state. Choose by where the state comes from.
    far apart share. Add Jotai when the first such state appears, not
    before. With none, an atom would only hold what a query or `useState`
    should.
-8. Keep the open page in the address, after the `#`, with `usePage` and
+8. Keep a choice for this browser with `useStored`, which shows a change in
+   every component and every tab. Give each choice a hook of its own, such as
+   `useGitMode`.
+9. Keep the open page in the address, after the `#`, with `usePage` and
    `PAGES` in `app/web/usePage.ts`. A page is then a plain link, and the
    back button and reload work. Hide the feed's page and do not take it out
    when another opens, or a post being written is lost.
-9. Do not fetch in `useEffect`. Use it for things outside React, such as
+10. Do not fetch in `useEffect`. Use it for things outside React, such as
    the object URL of a chosen image in `app/web/Images.tsx`.
 
 ## Words and looks

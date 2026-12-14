@@ -1,5 +1,16 @@
 /** Calls the local app's server. Every call returns parsed JSON or throws. */
-import type { ApiError, Connections, Feed, PublishState, Reacted, Signed, Status } from "../types.ts";
+import type {
+  ApiError,
+  Connections,
+  Feed,
+  FoundConnections,
+  GitMode,
+  PublishState,
+  Reacted,
+  Signed,
+  Status,
+  Troubleshooting,
+} from "../types.ts";
 
 async function call<T>(method: "GET" | "POST", path: string, body?: unknown): Promise<T> {
   const res = await fetch(`/api/${path}`, {
@@ -26,9 +37,13 @@ export const api = {
   keygen: () => call<Status>("POST", "identity/create"),
   profile: (change: { handle?: string; bio?: string }) => call<Status>("POST", "identity/set", change),
   connections: () => call<Connections>("GET", "connection/list"),
-  connect: (request: { location: string; alias?: string; key?: string }) =>
+  /** `who` is a username on GitHub or an address. */
+  find: (request: { who: string; git: GitMode }) => call<FoundConnections>("POST", "connection/find", request),
+  connect: (request: { location: string; alias?: string; key?: string; git: GitMode }) =>
     call<Connections>("POST", "connection/create", request),
-  refresh: () => call<Connections>("POST", "connection/pull"),
+  refresh: (request: { git: GitMode }) => call<Connections>("POST", "connection/pull", request),
+  /** `who` is a connection's public key or an address. */
+  troubleshoot: (who: string) => call<Troubleshooting>("POST", "connection/troubleshoot", { who }),
   /** `name` is what the connection is called, or its public key. */
   disconnect: (name: string) => call<Connections>("POST", "connection/remove", { name }),
   feed: () => call<Feed>("GET", "feed/show"),

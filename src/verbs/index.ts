@@ -1,5 +1,12 @@
 /** Every verb: the whole of what nntp2 does for a user. */
-import { connectionCreate, connectionList, connectionPull, connectionRemove } from "./connection.ts";
+import {
+  connectionCreate,
+  connectionFind,
+  connectionList,
+  connectionPull,
+  connectionRemove,
+  connectionTroubleshoot,
+} from "./connection.ts";
 import { feedShow } from "./feed.ts";
 import { fileGet } from "./file.ts";
 import { identityCreate, identitySet, identityShow } from "./identity.ts";
@@ -26,9 +33,11 @@ export const VERBS: readonly Verb[] = [
   repositoryChanges,
   repositoryPublish,
   connectionList,
+  connectionFind,
   connectionCreate,
   connectionRemove,
   connectionPull,
+  connectionTroubleshoot,
   feedShow,
   postCreate,
   replyCreate,

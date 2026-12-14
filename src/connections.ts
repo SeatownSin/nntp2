@@ -7,12 +7,23 @@
  */
 import fs from "node:fs/promises";
 import path from "node:path";
-import { clone, isRepository, remoteUrl, update } from "./git.ts";
+import { clone, isRepository, peek, remoteUrl, update } from "./git.ts";
+import { readWho } from "./githubaddress.ts";
+import { contentRepositories } from "./github.ts";
 import { type Identity, PUBLIC_KEY } from "./keys.ts";
 import { type Connection, dirName, HANDLE, type Profile, readProfile } from "./profile.ts";
 import { addOwnConnection, keepOwnBytes, profilePath, readOwnProfile, removeOwnConnection } from "./store.ts";
 import { readTree } from "./tree.ts";
-import type { ConnectionView, Connections, Disconnected, Problem, VerifiedConnection } from "./views.ts";
+import type {
+  ConnectionView,
+  Connections,
+  Disconnected,
+  Found,
+  FoundConnections,
+  GitMode,
+  Problem,
+  VerifiedConnection,
+} from "./views.ts";
 
 export type { ConnectionView, Connections };
 export { dirName };
@@ -44,12 +55,13 @@ export async function listConnections(dir: string, connections: readonly Connect
  * Copies each connection that has no copy yet and fetches every other one,
  * then lists them. A connection that cannot be reached keeps its last copy
  * and gets a warning. Deletes every stray. With `branch`, reads that branch
- * of each repository that has it.
+ * of each repository that has it. `mode` says what to try first on GitHub.
  */
 export async function refreshConnections(
   dir: string,
   connections: readonly Connection[],
   branch?: string,
+  mode: GitMode = "https",
 ): Promise<Connections> {
   await fs.mkdir(dir, { recursive: true });
   // Without case, because on some disks `Phil` and `phil` are one folder.
@@ -68,10 +80,10 @@ export async function refreshConnections(
       const copy = path.join(dir, name);
       const before = await lastFetch(copy);
       try {
-        if (isRepository(copy)) await update(copy, branch);
+        if (isRepository(copy)) await update(copy, branch, mode);
         else {
           await fs.rm(copy, { recursive: true, force: true });
-          await clone(c.location, copy, branch);
+          await clone(c.location, copy, branch, mode);
         }
       } catch (e) {
         problems.set(c.publicKey, `could not fetch: ${e instanceof Error ? e.message : String(e)}`);
@@ -99,10 +111,92 @@ export class ConnectError extends Error {}
 export interface ConnectRequest {
   /** Where they publish: a git URL. */
   readonly location: string;
-  /** A name of your own for them. */
+  /** A name of your own for them. One that is the same as their handle is not recorded. */
   readonly alias?: string;
   /** The public key they gave you. When given, their profile must match it. */
   readonly key?: string;
+  /** What to try first on GitHub. */
+  readonly git?: GitMode;
+}
+
+/** The one profile of a content repository. Refuses a repository with none, or with several. */
+function onlyProfile(found: ReadonlyMap<string, Profile>): Profile {
+  if (found.size === 0) {
+    throw new ConnectError("this repository has no profile yet. Ask its owner to publish one, then try again.");
+  }
+  if (found.size > 1) {
+    throw new ConnectError(
+      `this repository has profiles for ${found.size} public keys, and a content repository holds one user: ${[...found.keys()].join(", ")}`,
+    );
+  }
+  return [...found.values()][0]!;
+}
+
+/** Why the user whose profile is `own` cannot add `publicKey`, or undefined when they can. */
+function whyNot(own: Profile, publicKey: string): string | undefined {
+  if (publicKey === own.publicKey) return "this is your own repository";
+  const existing = own.connections.find((c) => c.publicKey === publicKey);
+  return existing && `you already have a connection to ${publicKey}, called ${dirName(existing)}`;
+}
+
+/** Reads the one profile at `location`, and checks it, without keeping a copy of the repository. */
+export async function profileAt(location: string, branch?: string, mode: GitMode = "https"): Promise<Profile> {
+  let files;
+  try {
+    const wanted = (name: string) => (PUBLIC_KEY.test(name) ? `${name}/profile.txt` : undefined);
+    files = await peek(location, wanted, branch, mode);
+  } catch (e) {
+    throw new ConnectError(`could not read ${location}: ${e instanceof Error ? e.message : String(e)}`);
+  }
+  const found = new Map<string, Profile>();
+  for (const [publicKey, raw] of files) {
+    const profile = await readProfile(raw, publicKey).catch(() => undefined);
+    if (profile !== undefined) found.set(publicKey, profile);
+  }
+  return onlyProfile(found);
+}
+
+/** The most repositories of one account to read the profiles in. Each is a request or more. */
+const MOST_FOUND = 12;
+
+/**
+ * Finds whom `who` may mean: the one at an address, or everyone whose content
+ * repository is in an account on GitHub. Reads each profile, and says why one
+ * cannot be added. Keeps and changes nothing.
+ */
+export async function findConnections(
+  own: Profile,
+  who: string,
+  branch?: string,
+  mode: GitMode = "https",
+): Promise<FoundConnections> {
+  const read = readWho(who);
+  if (read === undefined) {
+    throw new ConnectError("give a GitHub username, or the address of their repository");
+  }
+  let locations: readonly string[];
+  if ("account" in read) {
+    const listed = await contentRepositories(read.account, mode);
+    if (listed === undefined) throw new ConnectError(`GitHub has no account called ${read.account}`);
+    locations = listed.slice(0, MOST_FOUND);
+  } else locations = [read.location];
+  const found = await Promise.all(
+    locations.map(async (location): Promise<Found> => {
+      try {
+        const { publicKey, handle } = await profileAt(location, branch, mode);
+        const problem = whyNot(own, publicKey);
+        return {
+          location,
+          publicKey,
+          ...(handle === undefined ? {} : { handle }),
+          ...(problem === undefined ? {} : { problem }),
+        };
+      } catch (e) {
+        return { location, problem: e instanceof Error ? e.message : String(e) };
+      }
+    }),
+  );
+  return { ...("account" in read ? { account: read.account } : {}), found };
 }
 
 /**
@@ -119,7 +213,7 @@ export async function connect(
   request: ConnectRequest,
   branch?: string,
 ): Promise<ConnectionView> {
-  const { location, alias, key } = request;
+  const { location, alias, key, git } = request;
   if (location === "" || /\s/.test(location)) throw new ConnectError("a location is a git URL with no spaces");
   if (alias !== undefined && !HANDLE.test(alias)) {
     throw new ConnectError("an alias is 1 to 64 letters, digits, '.', '_' or '-', and does not start with a dot");
@@ -134,43 +228,31 @@ export async function connect(
   const incoming = await fs.mkdtemp(path.join(dir, ".incoming-"));
   try {
     try {
-      await clone(location, incoming, branch);
+      await clone(location, incoming, branch, git ?? "https");
     } catch (e) {
       throw new ConnectError(`could not copy ${location}: ${e instanceof Error ? e.message : String(e)}`);
     }
-    const found = await profilesIn(incoming);
-    if (found.size === 0) {
-      throw new ConnectError("this repository has no profile yet. Ask its owner to publish one, then try again.");
-    }
-    if (found.size > 1) {
-      throw new ConnectError(
-        `this repository has profiles for ${found.size} public keys, and a content repository holds one user: ${[...found.keys()].join(", ")}`,
-      );
-    }
-    const profile = [...found.values()][0]!;
+    const profile = onlyProfile(await profilesIn(incoming));
     const publicKey = profile.publicKey;
     if (key !== undefined && key !== publicKey) {
       throw new ConnectError(`the profile there is for ${publicKey}, not the public key you gave, ${key}`);
     }
-    if (publicKey === identity.publicKey) throw new ConnectError("this is your own repository");
-    const existing = own.connections.find((c) => c.publicKey === publicKey);
-    if (existing !== undefined) {
-      throw new ConnectError(`you already have a connection to ${publicKey}, called ${dirName(existing)}`);
-    }
+    const refusal = whyNot(own, publicKey);
+    if (refusal !== undefined) throw new ConnectError(refusal);
 
     const connection: Connection = {
       publicKey,
       type: "pull",
       location,
       ...(profile.handle === undefined ? {} : { handle: profile.handle }),
-      ...(alias === undefined ? {} : { alias }),
+      ...(alias === undefined || alias === profile.handle ? {} : { alias }),
       others: [],
     };
     const name = dirName(connection);
     const taken = own.connections.some((c) => dirName(c).toLowerCase() === name.toLowerCase());
     if (taken) {
       throw new ConnectError(
-        `another connection is already called ${name}. Give this one an alias to call it something else.`,
+        `another connection is already called ${name}. Give this one an alias, which is a display name of your own.`,
       );
     }
 

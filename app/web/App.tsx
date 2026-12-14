@@ -3,6 +3,7 @@ import type { Status } from "../types.ts";
 import { ErrorText, PublicKey } from "./common.tsx";
 import { ConnectionsBar } from "./Connections.tsx";
 import { Compose, Feed } from "./Feed.tsx";
+import { GitModeSwitch } from "./GitMode.tsx";
 import { Operations } from "./Operations.tsx";
 import { Profile, Setup } from "./Profile.tsx";
 import { SyncBar } from "./Publish.tsx";
@@ -32,6 +33,7 @@ export function App() {
             <strong>{status.profile!.handle ?? "(no handle)"}</strong> <PublicKey id={status.profile!.publicKey} />
           </a>
         )}
+        {ready && <GitModeSwitch />}
       </header>
       {ready ? (
         <Ready status={status} error={error} />

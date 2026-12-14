@@ -55,7 +55,7 @@ export function lineProblem(line: string): string | undefined {
     if (name === "key" && !PUBLIC_KEY.test(value)) return "The public key must be 64 lowercase hex characters.";
     if (name === "type" && !TYPE.test(value)) return "The type must be lowercase letters, digits and hyphens.";
     if ((name === "handle" || name === "alias") && !HANDLE.test(value)) {
-      return `The ${name} must be 1 to 64 letters, digits, ".", "_" or "-", and start with a letter or digit.`;
+      return `The ${name === "alias" ? "display name, alias," : name} must be 1 to 64 letters, digits, ".", "_" or "-", and start with a letter or digit.`;
     }
   }
   return undefined;

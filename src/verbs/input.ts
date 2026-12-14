@@ -1,5 +1,6 @@
 /** The checks that the input of several verbs needs. Each throws `Refused`. */
 import { ID, parseRef, type Ref, VERSION } from "../ref.ts";
+import type { GitMode } from "../views.ts";
 import { Refused } from "./verb.ts";
 
 /** The longest text of a post, a reply or an edit, in characters. */
@@ -62,6 +63,13 @@ export function ownRefField(given: unknown): OwnRef {
   const ref = parseRef(stringField(given, "ref") ?? "");
   if (ref === undefined) throw new Refused('"ref" must be [<public key>/]<contentid>[/<version>]');
   return ref;
+}
+
+/** The `git` mode: what to try first on GitHub. HTTPS when it is absent. */
+export function gitField(given: unknown): GitMode {
+  const git = trimmedField(given, "git") ?? "https";
+  if (git !== "https" && git !== "cli") throw new Refused('"git" must be https or cli');
+  return git;
 }
 
 /** The input of a verb that takes none. */

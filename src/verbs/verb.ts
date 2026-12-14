@@ -31,10 +31,15 @@ export interface Verb<Input = unknown, Result = unknown> {
   readonly action: string;
   /** Whether it changes something on disk or anywhere else, or only reads. */
   readonly changes: boolean;
+  /** Set on one that changes nothing and uses the network, so it runs only when the user asks for it. */
+  readonly network?: true;
   /** Checks a plain object that came from JSON or from a command's arguments. Throws `Refused`. */
   input(given: unknown): Input;
   run(paths: Paths, input: Input): Promise<Result>;
 }
+
+/** The method of a verb's route. A `GET` only reads the disk. */
+export const methodOf = (verb: Verb): "GET" | "POST" => (verb.changes || verb.network ? "POST" : "GET");
 
 /**
  * Makes a verb. One that changes something first has git keep the exact bytes

@@ -220,7 +220,7 @@ class Page {
   async add(them: Share, alias?: string): Promise<void> {
     await this.press("Add");
     await this.type(LINE, them.line);
-    if (alias !== undefined) await this.type(field("Alias"), alias);
+    if (alias !== undefined) await this.type(field("Display name"), alias);
     check(
       `${this.name}: the line and the boxes agree`,
       (await this.value(field("Location"))) === them.location &&
@@ -539,7 +539,7 @@ async function scenarios(facet: Page, brian: Page, phil: Page, files: Files): Pr
   await brian.press("Add connection");
   await brian.sees("not the public key you gave");
   await brian.type(field("Their public key"), facetLine.key);
-  await brian.type(field("Alias"), "philLapsley");
+  await brian.type(field("Display name"), "philLapsley");
   await brian.press("Add connection");
   await brian.sees("another connection is already called philLapsley");
   check("17 neither mistake added anyone", await brian.eval<boolean>(`${SUMMARY}.includes("Everything is published")`));

@@ -236,7 +236,7 @@ function HandleField({ value, onChange }: { value: string; onChange: (value: str
           e.target.setCustomValidity(ok ? "" : HANDLE_RULE);
           onChange(e.target.value);
         }}
-        placeholder="facetcounter-test"
+        placeholder="enter name here"
         required
       />
     </label>
