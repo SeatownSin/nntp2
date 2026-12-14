@@ -18,3 +18,6 @@ node_modules/
 
 # The built site. scripts/site.ts writes it, and GitHub Pages serves it.
 /site/dist/
+
+# Folder settings that macOS writes.
+.DS_Store
