@@ -3,7 +3,7 @@ import { describe, expect, test, vi } from "vitest";
 import { api } from "./api.ts";
 import { base, handleIn, parent, Profile, repositoryName, Setup } from "./Profile.tsx";
 import { useStatus } from "./queries.ts";
-import { ME, serve, show, status, unready } from "./testing.tsx";
+import { BRIAN, ME, PHIL, serve, show, status, unready } from "./testing.tsx";
 
 vi.mock("./api.ts");
 
@@ -173,6 +173,23 @@ describe("your profile", () => {
     show(<Profile status={{ stage, meDir, keyFile, profile: profile! }} />);
     expect(screen.queryByRole("button", { name: "Copy my connection info" })).toBeNull();
     expect(screen.getByText(/so no one can add you as a connection yet/)).toBeDefined();
+  });
+
+  test("another profile in the repository is a warning, with the commands that remove it", () => {
+    const { container } = draw({ otherProfiles: [BRIAN, PHIL] });
+    const warning = screen.getByRole("status", { name: "More than one profile" });
+    expect(warning.textContent).toContain("No one can add you as a connection");
+    expect(screen.getByText(BRIAN)).toBeDefined();
+    expect(screen.getByText(PHIL)).toBeDefined();
+    expect(container.querySelector("pre")!.textContent).toBe(
+      `cd /home/facet/nntp2/me\ngit rm -r ${BRIAN} ${PHIL}\n` +
+        `git -c user.name=facetcounter-test -c user.email=${ME}@nntp2.invalid commit -m "Remove other profiles"\ngit push`,
+    );
+  });
+
+  test("with only your own profile there is no such warning", () => {
+    draw();
+    expect(screen.queryByRole("status", { name: "More than one profile" })).toBeNull();
   });
 
   test("the question before publishing can be turned off and on", async () => {
