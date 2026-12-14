@@ -80,12 +80,14 @@ go on to scenario 2.
 
 The app opens on the profile page, and stays there until these steps are done.
 
-1. Each person creates an empty public repository on GitHub, named
-   `<handle>-nntp2`, pastes its git URL into "Git URL", and presses "Clone".
+1. Each person types a handle and presses "Make my repository". The app makes
+   a public repository on GitHub, named `<handle>-nntp2`, or uses the one that
+   is there. Someone who made their own opens "Use a repository you made
+   yourself", pastes its git URL into "Git URL", and presses "Clone".
 2. Each person presses "Create a new identity". Someone who has a key from
    another computer copies the key file into place instead, as the page says,
    and presses "Check again".
-3. Each person types a handle and, if they like, something "About you", and
+3. The handle is filled in. Each person changes it or leaves it, types, if they like, something "About you", and
    presses "Sign and save". The page now shows their profile.
 4. **Phil**, **Brian** and **facetcounter-test** each press "2 changes not
    published" at the top of the page. It lists two new files: their profile, and a `.gitignore` that the app
@@ -341,24 +343,28 @@ says how to choose.
 
 | In the app | Command |
 |------------|---------|
-| "Clone" | `init <git-url>` |
-| "Create a new identity" | `keygen` |
-| "Sign and save" | `profile --handle <h> --bio <text>` |
-| "Post", with "Add image" | `post --title <t> -m <text> --image <file> --alt <description>` |
-| "Reply" | `reply <ref> -m <text>` |
-| A reaction, and taking it back | `react <ref> <emoji>`, `react --remove <ref> <emoji>` |
-| "Edit" | `edit <content> -m <text>` |
-| "Remove" | `remove <content>` |
-| "Add connection" | `connect <location> --alias <a> --key <public key>` |
-| "Disconnect" | `disconnect <name>` |
-| "Fetch" | `pull` |
-| "Publish" | `publish` |
+| "Make my repository" | `repository create <handle>-nntp2` |
+| "Clone" | `repository init <git-url>` |
+| "Create a new identity" | `identity create` |
+| "Sign and save" | `identity set --handle <h> --bio <text>` |
+| "Post", with "Add image" | `post create --title <t> -m <text> --image <file> --alt <description>` |
+| "Reply" | `reply create <ref> -m <text>` |
+| A reaction, and taking it back | `reaction create <ref> <emoji>`, `reaction remove <ref> <emoji>` |
+| "Edit" | `item edit <content> -m <text>` |
+| "Remove" | `item remove <content>` |
+| "Add connection" | `connection create <location> --alias <a> --key <public key>` |
+| "Disconnect" | `connection remove <name>` |
+| "Fetch" | `connection pull` |
+| "Publish" | `repository publish` |
+| The feed | `feed show` |
+| The connections | `connection list` |
+| The list of what is not published | `repository changes` |
 
 Two things are only there:
 
-1. `verify` checks every file of yours and of your connections, and names each
+1. `repository verify` checks every file of yours and of your connections, and names each
    one that fails.
-2. `remove <content>/<version>` removes one version and keeps the others.
+2. `item remove <content>/<version>` removes one version and keeps the others.
 
 ## If something looks wrong
 

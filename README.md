@@ -18,9 +18,11 @@ reader that runs in a browser with nothing installed is not written yet.
 
 ## Getting started
 
-You need a Mac or Linux, and a GitHub account to publish with.
+You need a Mac or Linux. You do not need to have used a terminal, Homebrew or
+GitHub before.
 
-1. Get the code and install what it needs:
+1. Open a terminal. On a Mac it is the app called Terminal. Paste these
+   lines into it, and press Return:
 
    ```
    git clone https://github.com/facetcounter/nntp2.git
@@ -28,31 +30,56 @@ You need a Mac or Linux, and a GitHub account to publish with.
    install/install.sh
    ```
 
-   The script checks for Homebrew, git, the GitHub CLI, mise, Node and the
-   npm packages, and installs what is missing. Do what it lists at the end.
-   It is safe to run again.
-2. Make an empty public repository for your content. If `gh` is not signed in
-   yet, run `gh auth login` first and choose HTTPS.
+   A Mac that has no `git` yet offers to install the "command line developer
+   tools". Accept, wait until it is done, then paste the lines again. On
+   Linux, install `git` and `curl` first, with your system's package manager.
+2. The script says what it does as it goes, and asks before each thing that
+   matters. Return means yes.
+   1. It installs the tools nntp2 uses. They come from
+      [Homebrew](https://brew.sh), a free program that installs others. If
+      you do not have it, the script installs it, and that asks for the
+      password you log in to your computer with.
+   2. It adds the lines to your terminal's startup file that let it find
+      those tools.
+   3. It signs you in to GitHub, the website that will hold your posts. If
+      you have no account, [make one](https://github.com/signup) first. It is
+      free.
+   4. It starts the app.
 
-   ```
-   gh repo create <handle>-nntp2 --public
-   ```
-
-3. Start the app, then open <http://localhost:4000>:
-
-   ```
-   npm start
-   ```
-
-4. The app takes you through the rest: paste the URL that step 2 printed,
-   create your identity, and choose a handle.
-5. Back up `me/identity.key` somewhere private. It is your identity, and
+   It is safe to run again, and it lists anything that is left to do.
+3. Open <http://localhost:4000>. The app asks for a handle, makes a public
+   repository on GitHub for your posts, and creates your identity.
+4. Back up `me/identity.key` somewhere private. It is your identity, and
    nobody can reset it.
-6. Write a post and press "Publish". Publishing is permanent: you can remove
+5. Write a post and press "Publish". Publishing is permanent: you can remove
    your own copy later, but not the copies other people made.
 
-The tools reach GitHub through git, so anything that signs git in works:
-`gh auth login` as above, an SSH key, or [a token](#a-github-token).
+To start the app another day, open a terminal, go to the directory with `cd`,
+and run `npm start`.
+
+### The names you will meet
+
+| Name | What it is | Can it change? |
+|------|------------|----------------|
+| Your GitHub account | Where the repository is kept. It shows in the repository's address and nowhere else | On GitHub |
+| Your handle | What people see on your posts. You choose it, and it is in your profile | Any time, with "Edit" on your profile page |
+| Your repository | Where your posts are. The app calls it `<handle>-nntp2`, after the handle you choose first | It can have any name, and keeps it when your handle changes |
+| Your public key | Who you are. It is made for you, and is how the tools know you | Never |
+
+None of the first three has to match another. The app reads a handle out of
+the repository's name once, to fill in the box when you make your profile, and
+you can type another there. Leave the repository where it is once people read
+you: its address is in their profiles, and renaming it changes that.
+
+### Without the GitHub command-line tool
+
+The app makes the repository with `gh`, which the script installs. You can
+make it yourself instead, on GitHub or any other git host: public, with
+nothing in it. Then paste its git URL under "Use a repository you made
+yourself". The tools reach it through git, so anything that signs git in
+works: `gh auth login`, an SSH key, or [a token](#a-github-token).
+
+### Following someone
 
 To follow someone, paste the `connection` line they send you into "Add
 connection". Yours, to send to them, is under your name.
@@ -91,7 +118,7 @@ There are two kinds of repository, and they are kept apart.
    nothing about any particular person. Most users never change it.
 2. A content repository holds one person's identity and content: their key
    file, profile, connections and items. By convention it is named
-   `<handle>-nntp2`.
+   `<handle>-nntp2`, and any other name works as well.
 
 The [file format](docs/format.md) is the contract between them. A user can
 upgrade this code, run a different version, or use another tool entirely,
@@ -123,14 +150,15 @@ nntp2/                      this repository: code only
    nothing else. It is derived from your profile, and can be deleted and
    pulled again. Each copy is in a directory named by the connection's
    alias, else its handle, else the start of its public key. Anything else
-   in `connections/` is stray: the tools read nothing from it, `connect`
-   replaces it when it needs the name, and `pull` deletes it. Keep nothing
+   in `connections/` is stray: the tools read nothing from it,
+   `connection create` replaces it when it needs the name, and
+   `connection pull` deletes it. Keep nothing
    of your own there, and point `connections.dir` only at a directory
    that holds nothing else.
 4. `me/identity.key` is your private key. It stays with your content
    repository because it is part of your identity, but it must never be
    committed: the repository is public. Its `.gitignore` lists the key file,
-   and `publish` refuses if git is not ignoring it or is tracking it.
+   and `repository publish` refuses if git is not ignoring it or is tracking it.
 
 ### Trust
 
@@ -188,19 +216,21 @@ src/connectionline.ts a connection line as text to copy, paste and edit
 src/image.ts     images: their names and limits, and removing what a camera wrote in them
 src/ref.ts       references
 src/config.ts    configuration, and the secrets in .env (command-line tool only)
+src/github.ts    making your content repository on GitHub, with gh (Node only)
 src/git.ts       git: is the key file ignored, commit, push, clone, fetch (Node only)
 src/store.ts     cloning me/, the key file, your status, your profile, new items, images, edits, removals, reactions, publishing (Node only; index.json not written)
 src/tree.ts      reads and verifies one user's tree, or yours and your connections' (Node only)
 src/feed.ts      builds the feed from verified items: threads, placeholders, reactions, names
 src/connections.ts copies of your connections: connect, disconnect, list, clone, fetch, verify (Node only)
 src/views.ts     shapes of what the tool reports, shared with app/web
-src/cli.ts       the nntp2 command
+src/verbs/       everything a user can do: one file for each thing, each verb defined once (Node only)
+src/cli.ts       the nntp2 command: how each verb reads its arguments and prints its result
 app/server.ts    the local app's server: API and front end on one port
-app/api.ts       the local app's JSON API
+app/api.ts       the local app's JSON API: a route for each verb
 app/web/         the local app's React front end
 web/             static reader: verifies items, shows threads     (not written)
 site/            the pages on GitHub Pages: overview, verbs, cryptography, groups, roadmap
-install/install.sh   checks for what nntp2 needs, and installs what is missing
+install/install.sh   installs what nntp2 needs, sets up your terminal, and signs you in to GitHub
 install/Brewfile     the tools Homebrew installs
 scripts/worktree.sh  makes a worktree for a branch, set up to act as a user
 scripts/sim.sh       runs the app for several users
@@ -214,134 +244,176 @@ test/
 The format code (`keys`, `signed`, `item`, `profile`, `connectionline`, `image`, `ref`) and `feed`
 run in Node and in a browser.
 
-Commands. Run them with `node src/cli.ts <command>`. All of them are
-written.
+Everything a user can do is a **verb**, named by the thing it acts on and the
+action, and defined once in `src/verbs/`. Each is a command,
+`nntp2 <thing> <action>`, and a route of the local app's API. Run a command
+with `node src/cli.ts <thing> <action>`. A thing alone, such as
+`node src/cli.ts connection`, lists its actions.
 
 ```
-nntp2 keygen                                  create an identity
-nntp2 profile [--handle <h>] [--bio <text>]   show your profile, or change and sign it
-nntp2 init <git-url>                          clone your content repository into me/
-nntp2 connect <location> [--alias <a>] [--key <public key>]
-                                              add a pull connection and copy their repository
-nntp2 disconnect <name>                       remove a connection and its copy
-nntp2 pull                                    fetch every connection, resetting each copy to theirs
-nntp2 post [--title <t>] [-m <text>] [--image <file> --alt <description>]...
-                                              prints <public key>/<contentid>/1
-nntp2 edit <content> [--title <t>] [-m <text>]  signs the next version
-nntp2 remove <content>[/<version>]            deletes content, or one version
-nntp2 reply <ref> [-m <text>]                 respond to an item
-nntp2 react [--remove] <ref> <emoji>          add a reaction, or take yours back
-nntp2 verify                                  check every file in your tree and every copy
-nntp2 publish [--yes]                         verify, commit and push me/
+nntp2 identity create                          create your key
+nntp2 identity show                            show who you are, and the next step of setting up
+nntp2 identity set [--handle <h>] [--bio <text>]
+                                               change your handle or your bio, and sign your profile
+nntp2 repository create <name>                 make your content repository on GitHub, and clone it into me/
+nntp2 repository init <git-url>                clone a content repository that you made yourself into me/
+nntp2 repository verify                        check every file in your tree and every copy
+nntp2 repository changes                       list what is not published yet
+nntp2 repository publish [--yes]               verify, commit and push me/
+nntp2 connection list                          list your connections and their copies
+nntp2 connection create <location> [--alias <a>] [--key <public key>]
+                                               add a pull connection and copy their repository
+nntp2 connection remove <name or public key>   remove a connection and its copy
+nntp2 connection pull                          fetch every connection, resetting each copy to theirs
+nntp2 feed show                                show what you and your connections wrote
+nntp2 post create [--title <t>] [-m <text>] [--image <file> --alt <description>]...
+                                               prints <public key>/<contentid>/1
+nntp2 reply create <ref> [-m <text>]           respond to an item
+nntp2 reaction create <ref> <emoji>            add a reaction
+nntp2 reaction remove <ref> <emoji>            take back a reaction of yours
+nntp2 item edit <content> [--title <t>] [-m <text>]
+                                               sign the next version of your own content
+nntp2 item remove <content>[/<version>]        delete your own content, or one version of it
+nntp2 file get <public key> <name> [--out <path>]
+                                               write an image from a post to stdout, or to a file
 ```
 
-1. `init` clones your content repository into `me/`, then adds the key file
-   to its `.gitignore` if git does not already ignore it. Create the
-   repository on GitHub first, with nothing in it. `init` refuses a
-   repository whose commits hold anything but `.gitignore` and one
+Every command takes `--json`. It then prints the verb's result as JSON, the
+same as the route sends, and an error as `{ "error": "<message>" }` on
+standard error. Read that from a script, and not the text, which is for
+people and can change. A command exits with 2 when its arguments are wrong
+and 1 when it fails. `file get` prints the bytes of the image either way.
+
+1. `repository create` makes a public repository called `<name>` in the
+   GitHub account that `gh` is signed in to, then does what
+   `repository init` does with it. If the account has one by that name, it
+   makes nothing and uses that, so it also sets up another computer, and can
+   be run again if it failed. It refuses a private repository, which nobody
+   could read. By convention `<name>` is `<handle>-nntp2`.
+
+   `repository init` clones a repository that you made, with nothing in it,
+   into `me/`, then adds the
+   key file to its `.gitignore` if git does not already ignore it. `repository init` refuses
+   a repository whose commits hold anything but `.gitignore` and one
    `<public key>/` tree, so pasting the URL of some other repository fails
-   and leaves nothing behind. It also refuses when `me/` already holds
-   anything but a clone of the same URL, and running it again with the same
-   URL is safe. It does not commit the `.gitignore` change.
-2. `keygen` makes the key file. It never overwrites one. Before it writes
-   the key, it adds the key file to the content repository's `.gitignore`
-   if git does not already ignore it, then checks that git ignores it.
-3. `profile` with no options prints your profile. With options it writes
-   `<public key>/profile.txt` again with a new `updated` time, keeping the
-   connections, the bio and any headers it does not know. It does not commit or
-   push: run `publish` for that.
-4. `publish` checks that git ignores the key file and does not track it,
-   then verifies every file in `<public key>/` and refuses if any has a
-   problem. It commits `<public key>/` and `.gitignore`, and nothing else in
-   `me/`, then pushes to `origin`. The commit is by your handle, with the
-   address `<public key>@nntp2.invalid`, so your own git name and email are
-   never published. It shows each file, what it is and whether it is new,
+   and leaves nothing behind. It also refuses when `me/` is already a
+   repository or holds anything. It does not commit the `.gitignore` change.
+2. `identity create` makes the key file. It never overwrites one. Before it
+   writes the key, it adds the key file to the content repository's
+   `.gitignore` if git does not already ignore it, then checks that git
+   ignores it.
+3. `identity show` prints your public key, your handle, your bio and where
+   your content repository is, and the command for the next step of setting
+   up if one is left. `identity set` writes `<public key>/profile.txt` again
+   with a new `updated` time, keeping the connections, whichever of the
+   handle and the bio you did not give, and any headers it does not know. It
+   does not commit or push: run `repository publish` for that.
+4. `repository publish` checks that git ignores the key file and does not
+   track it, then verifies every file in `<public key>/` and refuses if any
+   has a problem. It commits `<public key>/` and `.gitignore`, and nothing
+   else in `me/`, then pushes to `origin`. The commit is by your handle, with
+   the address `<public key>@nntp2.invalid`, so your own git name and email
+   are never published. It shows each file, what it is and whether it is new,
    changed or removed, and a warning that publishing is
-   permanent, and asks before it does anything; `--yes` skips the question.
-   A push that fails leaves the commit, and the next `publish` pushes it. It
-   never pulls, merges or forces. It does not write `index.json` yet. It
-   refuses an image that is not what its name says or that no post of yours
-   uses, and warns when everything in your tree comes to more than 500 MB.
-5. `connect` copies the repository at `<location>` into `connections/`,
-   reads the one profile in it, and adds a `connection` line for that
-   public key to your profile, with the handle it found and your alias if
-   you gave one. It refuses a repository with no profile or with more than
-   one, your own repository, a public key you already have a connection
-   to, a `--key` that does not match, and a name that another connection
-   already uses: pass `--alias` then. It prints the public key
+   permanent, and asks before it does anything; `--yes` skips the question,
+   and `--json` needs it. A push that fails leaves the commit, and the next
+   `repository publish` pushes it. It never pulls, merges or forces. It does
+   not write `index.json` yet. It refuses an image that is not what its name
+   says or that no post of yours uses, and warns when everything in your tree
+   comes to more than 500 MB. `repository changes` shows the same list, and
+   what would stop a publish, and publishes nothing.
+5. `connection create` copies the repository at `<location>` into
+   `connections/`, reads the one profile in it, and adds a `connection` line
+   for that public key to your profile, with the handle it found and your
+   alias if you gave one. It refuses a repository with no profile or with
+   more than one, your own repository, a public key you already have a
+   connection to, a `--key` that does not match, and a name that another
+   connection already uses: pass `--alias` then. It prints the public key
    for you to check against the one they gave you. It does not publish.
-6. `post` signs a new `text/markdown` item with the text after `-m`, or
-   with standard input when there is no `-m`, and an optional title. It
+6. `post create` signs a new `text/markdown` item with the text after `-m`,
+   or with standard input when there is no `-m`, and an optional title. It
    writes it to `<public key>/<contentid>/1.txt` and never over a file
-   that is there. It refuses an empty post, and needs a profile first. It
-   prints the key. It does not publish.
+   that is there. It refuses an empty post and a text over 65,536 characters,
+   and needs a profile first. It prints the key. It does not publish.
 
    `--image` puts a JPEG, PNG, GIF or WebP image after the text, up to four
    times, each with an `--alt` that says what it shows. The text may then be
    empty. What the camera wrote in the image, such as the place and the
    time, is removed, and the pixels are not compressed again. An image over
    5 MB after that is refused, because everyone who reads you copies it.
-7. `reply` works as `post` does, with one `ref` header for `<ref>` and no
-   title. `<ref>` is `<public key>/<contentid>`, or with `/<version>` for
-   one version. The item it names does not have to be on this machine.
-8. `react` signs a reaction, an item whose body is one emoji, as
+7. `reply create` works as `post create` does, with one `ref` header for
+   `<ref>` and no title. `<ref>` is `<public key>/<contentid>`, or with
+   `/<version>` for one version. The item it names does not have to be on
+   this machine.
+8. `reaction create` signs a reaction, an item whose body is one emoji, as
    "Reactions" in the [format](docs/format.md) defines it. If you already
    have that emoji on that content, in any version, it writes nothing.
-   `react --remove` deletes every reaction of yours with that emoji on that
+   `reaction remove` deletes every reaction of yours with that emoji on that
    content, from your own tree, and says that copies may remain. Neither
    publishes.
-9. `edit` signs the next version of your own content. `<content>` is a
+9. `item edit` signs the next version of your own content. `<content>` is a
    content id, or a reference with your public key. It keeps the earlier
    versions, the `type` and every `ref`, each image that the new text still
    shows, and the title unless you give `--title`; `--title ""` removes it.
    The text comes from `-m` or standard input. A reaction cannot be edited. It says that anyone who fetched an
    earlier version may keep it.
-10. `remove` deletes every version of your own content, or only the one
+10. `item remove` deletes every version of your own content, or only the one
     version given, from your tree, and says that copies may remain. Images
     that nothing else of yours uses go too. Git keeps every image ever
     pushed, so this does not make your repository smaller.
-11. `disconnect` takes a connection's line out of your profile and deletes
-    its copy. `<name>` is its public key or the name of its copy. It says
-    that the line was public while it was there.
-12. `pull` does what "Fetch" does: it copies each connection that has
-    no copy and fetches the rest, then lists them with their warnings. Each
-    copy is reset to what the connection publishes now, so a connection
+11. `connection remove` takes a connection's line out of your profile and
+    deletes its copy. Name it by its public key or the name of its copy. It
+    says that the line was public while it was there.
+12. `connection pull` does what "Fetch" does: it copies each connection that
+    has no copy and fetches the rest, then lists them with their warnings.
+    Each copy is reset to what the connection publishes now, so a connection
     who rewrote their history is shown as they are now. It deletes anything
-    in `connections/` that is not a copy of a connection. A connection it cannot reach is a warning,
-    and `pull` still succeeds.
-13. `verify` checks every file in your tree and in each connection's copy,
-    without fetching, and lists each one that fails and why. It exits 1 if
-    any file fails or anything would stop a publish.
+    in `connections/` that is not a copy of a connection. A connection it
+    cannot reach is a warning, and `connection pull` still succeeds.
+    `connection list` gives the same list without fetching.
+13. `repository verify` checks every file in your tree and in each
+    connection's copy, without fetching, and lists each one that fails and
+    why. It exits 1 if any file fails or anything would stop a publish.
+14. `feed show` prints each thread with its replies indented under what they
+    answer. Each item has the author's name by the rules under "Trust", the
+    time and the key on one line, then the text with a bar before each line.
+    Nothing anyone writes can pass for the line that names its author, and
+    characters that control a terminal are taken out.
+15. `file get` gives one image from your tree or a connection's, after
+    checking that it is what its name says.
 
 ### The local app
 
 The local app is a GUI for everything the command-line tool does. It is how
 we try out each feature as it is built. It runs on your own machine, acts as
 the user whose content repository is at `me.dir`, and does all its work
-through `src/store.ts` and `src/git.ts`, the same code as the commands.
+through the verbs in `src/verbs/`, the same code as the commands.
 
 ```
 npm start                   serves http://localhost:4000
 ```
 
-`npm start` runs one Node process. It serves the JSON API under `/api/` and
+`npm start` runs one Node process. It serves the JSON API under `/api/`,
+with each verb at `/api/<thing>/<action>`, and
 the React front end, built by Vite, with live reload while you edit.
 
 When it opens, the app works out who you are. Until you are set up it opens
 on the profile page, which shows the first step that is not done yet:
 
 1. **No content repository.** `me/` is missing or is not a git repository.
-   The app says to create a `<handle>-nntp2` repository on GitHub and paste
-   its git URL. "Clone" runs the same code as `nntp2 init`. The app also
+   The app asks for a handle, and "Make my repository" runs the same code as
+   `nntp2 repository create <handle>-nntp2`. "Use a repository you made
+   yourself" takes a git URL instead, and "Clone" runs the same code as
+   `nntp2 repository init`. It also
    shows the `git clone` command, with "Check again", for a user who would
    rather clone by hand.
 2. **No key.** `me/` exists but `identity.key` does not. The app offers two
    ways forward. "Create a new identity" runs the same code as
-   `nntp2 keygen`. "I already have a key" says to copy your backed-up key
+   `nntp2 identity create`. "I already have a key" says to copy your backed-up key
    file to `me/identity.key` and press "Check again". The secret never
    passes through the browser.
-3. **No profile.** The app shows your public key and asks for a handle and an
-   optional bio, then signs and writes the profile.
+3. **No profile.** The app asks for a handle and an optional bio, with the
+   handle from the first step filled in, as the name of the repository has it, then signs and writes the profile.
 4. **Ready.** The profile page shows your handle, bio and public key, with
    "Edit". "Copy my connection info" copies the `connection` line for you,
    exactly as it will stand in the profile of someone who adds you. They
@@ -378,7 +450,7 @@ not saved. Posting something clears it, so that your post shows.
 The feed:
 
 1. A box above the feed takes an optional title and the text. "Post" runs
-   the same code as `nntp2 post`, and the top of the page then shows a
+   the same code as `nntp2 post create`, and the top of the page then shows a
    change not published. "Add image" adds up to four images, each with a box for a
    description. An image stays in the page until you post, so one you drop
    is never in `me/`. For an image over 5 MB, the app offers to make it
@@ -396,13 +468,13 @@ The feed:
 4. Under every item and placeholder are its reactions, each an emoji and a
    count, with yours marked. Pressing one adds or takes back yours. "+"
    offers 👍 ❤️ 😂 🎉 😮 😢, and "Reply" opens a box in place. These run the
-   same code as `nntp2 reply` and `nntp2 react`, and the top of the page
+   same code as `nntp2 reply create` and `nntp2 reaction create`, and the top of the page
    then shows there is something to publish. Taking a reaction back says that
    copies may remain.
 5. Your own posts and replies have "Edit", which opens the text, and for a
    post the title, in place, and "Remove", which asks first and removes
-   every version. They run the same code as `nntp2 edit` and
-   `nntp2 remove`. A removed post's replies stay, under a placeholder.
+   every version. They run the same code as `nntp2 item edit` and
+   `nntp2 item remove`. A removed post's replies stay, under a placeholder.
 6. Each item shows the author's name by the rules under "Trust", or the
    start of their public key when you have no name for them. Markdown is
    rendered, with its line breaks kept. HTML in it is shown as text. An image
@@ -418,17 +490,17 @@ Pulling from your connections:
 1. "Add", below your connections, takes the `connection` line they sent you. It also has
    boxes for the location, the alias and their public key. Changing the
    line changes the boxes, and changing a box changes the line. The alias
-   and the key are optional. It runs the same code as `nntp2 connect`. It then shows
+   and the key are optional. It runs the same code as `nntp2 connection create`. It then shows
    the new connection's public key in full, to check against the one they
    gave you, and says the connection is public once published.
 2. For each connection in your profile, "Fetch" copies their
    repository into `connections/` if there is no copy, and fetches it and
-   resets it to theirs if there is, as `nntp2 pull` does.
+   resets it to theirs if there is, as `nntp2 connection pull` does.
 3. "⋯" beside a connection shows their verified profile, their public key
    and when the copy was last fetched. Under their name is a warning if the profile is missing, fails
    verification, or is signed by a different public key than your
    connection names, or if any file in their tree fails verification.
-4. "Disconnect", under "⋯", asks first, then runs the same code as `nntp2 disconnect`.
+4. "Disconnect", under "⋯", asks first, then runs the same code as `nntp2 connection remove`.
    It says the line was public while it was there.
 5. Anything else in `connections/` is listed by name under "Not in your
    profile". The app reads nothing from it, and "Fetch" deletes it.
@@ -538,7 +610,7 @@ nntp2-sim/                  beside your checkout of nntp2
 cd nntp2
 NNTP2_ME_DIR=../nntp2-sim/brianKantor/me \
 NNTP2_CONNECTIONS_DIR=../nntp2-sim/brianKantor/connections \
-  node src/cli.ts profile
+  node src/cli.ts identity show
 ```
 
 `npm run sim` runs the local app for you and for every simulated user at
@@ -639,7 +711,8 @@ cp .env.example .env
    instead of your SSH key or `gh`. `git@github.com:` addresses still work,
    and nothing in your repository or your profile changes. Other hosts are
    never given the token.
-4. Only the tools use it. A `git` command you run yourself does not.
+4. Only the tools use it, and only for git. A `git` command you run yourself
+   does not, and `repository create` needs `gh auth login`.
 5. Every user run from this checkout uses the same token, so for simulated
    users it must cover each of their repositories. A worktree needs a
    `.env` of its own.

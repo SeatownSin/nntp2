@@ -9,7 +9,9 @@ import type {
   ItemView,
   MissingView,
   PublishState,
+  Reacted,
   ReactionView,
+  Signed,
   Status,
   ThreadView,
 } from "../src/views.ts";
@@ -21,7 +23,9 @@ export type {
   ItemView,
   MissingView,
   PublishState,
+  Reacted,
   ReactionView,
+  Signed,
   Status,
   ThreadView,
 };

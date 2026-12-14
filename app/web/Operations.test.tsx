@@ -3,7 +3,7 @@ import { expect, test, vi } from "vitest";
 import { api } from "./api.ts";
 import { Operations } from "./Operations.tsx";
 import { useFetchAll, useReply } from "./queries.ts";
-import { BRIAN, connection, connections, feed, show } from "./testing.tsx";
+import { BRIAN, connection, connections, show, signed } from "./testing.tsx";
 
 vi.mock("./api.ts");
 
@@ -32,12 +32,12 @@ test("it says what runs, then how it came out, the latest first", async () => {
   const status = within(screen.getByRole("region", { name: "Activity" })).getByRole("status");
   expect(status.textContent).toBe("Nothing is running.");
 
-  const saved = Promise.withResolvers<ReturnType<typeof feed>>();
+  const saved = Promise.withResolvers<ReturnType<typeof signed>>();
   vi.mocked(api.reply).mockReturnValue(saved.promise);
   await user.click(screen.getByRole("button", { name: "Reply" }));
   expect(said()).toEqual([["Saving your reply…"]]);
   await act(async () => {
-    saved.resolve(feed());
+    saved.resolve(signed());
     await saved.promise;
   });
   expect(await screen.findByText("Saved your reply.")).toBeDefined();

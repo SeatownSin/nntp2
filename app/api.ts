@@ -1,51 +1,17 @@
 /**
- * The local app's JSON API. Takes every path as an argument, so tests can
- * run it against a temp content repository without touching configuration.
+ * The local app's JSON API: a route for each verb in `src/verbs/`, at
+ * `/api/<thing>/<action>`. Takes every path as an argument, so tests can run
+ * it against a temp content repository without touching configuration.
  */
 import type { IncomingMessage, ServerResponse } from "node:http";
-import {
-  connect,
-  ConnectError,
-  disconnect,
-  DisconnectError,
-  listConnections,
-  refreshConnections,
-} from "../src/connections.ts";
-import { buildFeed, type Feed, feedNames } from "../src/feed.ts";
-import { IMAGE_TYPES, ImageError, kindOf, MAX_IMAGE_BYTES, MAX_IMAGES } from "../src/image.ts";
-import { isEmoji } from "../src/item.ts";
-import { parseRef, type Ref } from "../src/ref.ts";
-import {
-  createKeyFile,
-  editOwnItem,
-  initRepository,
-  keepBytesOf,
-  loadKeyFile,
-  type NewImage,
-  ownStatus,
-  publish,
-  PublishError,
-  publishState,
-  react,
-  removeOwnItem,
-  unreact,
-  updateOwnProfile,
-  writeOwnItem,
-  writeOwnPost,
-} from "../src/store.ts";
-import { readFileOf, readTrees } from "../src/tree.ts";
-import type { Status } from "./types.ts";
+import { IMAGE_TYPES, kindOf, MAX_IMAGE_BYTES, MAX_IMAGES } from "../src/image.ts";
+import type { Bytes } from "../src/keys.ts";
+import { fileGet } from "../src/verbs/file.ts";
+import { VERBS } from "../src/verbs/index.ts";
+import { postCreate } from "../src/verbs/post.ts";
+import { NotFound, type Paths, Refused } from "../src/verbs/verb.ts";
 
-export interface Paths {
-  readonly meDir: string;
-  readonly keyFile: string;
-  readonly connectionsDir: string;
-  /** The branch to publish to and read from. Absent: the default branch. */
-  readonly branch?: string;
-}
-
-/** An error the user caused, answered with status 400. */
-class BadRequest extends Error {}
+export type { Paths };
 
 /**
  * Reports whether a request comes from this app's own page. A page on another
@@ -65,48 +31,38 @@ export function isOwnOrigin(req: IncomingMessage, port: number): boolean {
  * caller can serve the front end.
  */
 export async function handleApi(req: IncomingMessage, res: ServerResponse, paths: Paths): Promise<boolean> {
-  const url = new URL(req.url ?? "/", "http://localhost");
-  if (!url.pathname.startsWith("/api/")) return false;
-  const route = `${req.method ?? "GET"} ${url.pathname}`;
+  const { pathname } = new URL(req.url ?? "/", "http://localhost");
+  if (!pathname.startsWith("/api/")) return false;
   try {
-    const file = req.method === "GET" ? FILE_ROUTE.exec(url.pathname) : null;
-    if (file !== null) {
-      await sendFile(res, file[1]!, file[2]!, paths);
-      return true;
-    }
-    // Before the route reads your profile: one that git changed would stop it.
-    if (req.method === "POST") await keepBytesOf(paths.meDir, paths.keyFile);
-    const body = await route_(route, req, paths);
-    send(
-      res,
-      200,
-      STATUS_ROUTES.has(route) && paths.branch !== undefined ? { ...(body as Status), branch: paths.branch } : body,
-    );
+    await answer(req, res, pathname, paths);
   } catch (e) {
-    if (e instanceof NotFound) send(res, 404, { error: `no route ${route}` });
-    else if (e instanceof BadRequest) send(res, 400, { error: e.message });
-    else send(res, 500, { error: e instanceof Error ? e.message : String(e) });
+    const code = e instanceof NotFound ? 404 : e instanceof Refused ? 400 : 500;
+    send(res, code, { error: e instanceof Error ? e.message : String(e) });
   }
   return true;
 }
 
-class NotFound extends Error {}
+/** Runs the verb that the method and the path name, and sends its result. */
+async function answer(req: IncomingMessage, res: ServerResponse, pathname: string, paths: Paths): Promise<void> {
+  const method = req.method ?? "GET";
+  const [thing, action, ...rest] = pathname.slice("/api/".length).split("/");
+  const verb = VERBS.find((v) => v.thing === thing && v.action === action);
+  // An `img` can only name a path, so the input of `file get` is in it: `<public key>/<name>`.
+  const inPath = verb === fileGet ? 2 : 0;
+  if (verb === undefined || method !== (verb.changes ? "POST" : "GET") || rest.length !== inPath) {
+    throw new NotFound(`no route ${method} ${pathname}`);
+  }
+  if (verb === fileGet) {
+    const input = fileGet.input({ author: rest[0], name: rest[1] });
+    sendFile(res, input.name, await fileGet.run(paths, input));
+    return;
+  }
+  const given = verb.changes ? await readJson(req, verb === postCreate ? MAX_POST_BODY : MAX_BODY) : {};
+  send(res, 200, await verb.run(paths, verb.input(given)));
+}
 
-/** An image: `/api/files/<public key>/<name>`. Any other path under it is no route. */
-const FILE_ROUTE = /^\/api\/files\/([0-9a-f]{64})\/([0-9a-f]{64}\.(?:jpg|png|gif|webp))$/;
-
-/** Sends an image from your tree or a connection's, or a 404 if it is not there or fails its check. */
-async function sendFile(res: ServerResponse, author: string, name: string, paths: Paths): Promise<void> {
-  const { profile } = await readyStatus(paths);
-  const bytes = await readFileOf(
-    author,
-    name,
-    paths.meDir,
-    profile!.publicKey,
-    paths.connectionsDir,
-    profile!.connections,
-  );
-  if (bytes === undefined) throw new NotFound();
+/** Sends an image. */
+function sendFile(res: ServerResponse, name: string, bytes: Bytes): void {
   res.writeHead(200, {
     "content-type": IMAGE_TYPES[kindOf(name)],
     "content-length": bytes.length,
@@ -120,211 +76,6 @@ async function sendFile(res: ServerResponse, author: string, name: string, paths
   res.end(bytes);
 }
 
-/** The routes that return a `Status`. */
-const STATUS_ROUTES = new Set(["GET /api/status", "POST /api/init", "POST /api/keygen", "POST /api/profile"]);
-
-async function route_(route: string, req: IncomingMessage, paths: Paths): Promise<unknown> {
-  const { meDir, keyFile, connectionsDir, branch } = paths;
-  switch (route) {
-    case "GET /api/status":
-      return ownStatus(meDir, keyFile);
-
-    case "POST /api/init": {
-      const location = field(await readJson(req), "location")?.trim();
-      if (!location) throw new BadRequest("give the git URL of your content repository");
-      const status = await ownStatus(meDir, keyFile);
-      if (status.stage !== "no-repo") throw new BadRequest(`cannot clone at stage ${status.stage}`);
-      try {
-        return await initRepository(meDir, keyFile, location, branch);
-      } catch (e) {
-        throw new BadRequest(e instanceof Error ? e.message : String(e));
-      }
-    }
-
-    case "POST /api/keygen": {
-      const status = await ownStatus(meDir, keyFile);
-      if (status.stage !== "no-key") throw new BadRequest(`cannot create a key at stage ${status.stage}`);
-      await createKeyFile(meDir, keyFile);
-      return ownStatus(meDir, keyFile);
-    }
-
-    case "POST /api/profile": {
-      const body = await readJson(req);
-      const handle = field(body, "handle");
-      const bio = field(body, "bio");
-      if (handle === undefined && bio === undefined) throw new BadRequest("give a handle or a bio");
-      const identity = await loadKeyFile(keyFile);
-      try {
-        await updateOwnProfile(meDir, identity, {
-          ...(handle === undefined ? {} : { handle }),
-          ...(bio === undefined ? {} : { bio }),
-        });
-      } catch (e) {
-        throw new BadRequest(e instanceof Error ? e.message : String(e));
-      }
-      return ownStatus(meDir, keyFile);
-    }
-
-    case "GET /api/connections":
-      return listConnections(connectionsDir, await connectionLines(paths));
-
-    case "POST /api/connections": {
-      const body = await readJson(req);
-      const location = field(body, "location")?.trim();
-      const alias = field(body, "alias")?.trim() || undefined;
-      const key = field(body, "key")?.trim() || undefined;
-      if (!location) throw new BadRequest("give the location of their content repository");
-      await readyStatus(paths);
-      try {
-        await connect(
-          meDir,
-          await loadKeyFile(keyFile),
-          connectionsDir,
-          {
-            location,
-            ...(alias === undefined ? {} : { alias }),
-            ...(key === undefined ? {} : { key }),
-          },
-          branch,
-        );
-      } catch (e) {
-        if (e instanceof ConnectError) throw new BadRequest(e.message);
-        throw e;
-      }
-      return listConnections(connectionsDir, await connectionLines(paths));
-    }
-
-    case "POST /api/connections/remove": {
-      const key = field(await readJson(req), "key")?.trim();
-      if (!key) throw new BadRequest("give the public key of the connection to remove");
-      await readyStatus(paths);
-      try {
-        await disconnect(meDir, await loadKeyFile(keyFile), connectionsDir, key);
-      } catch (e) {
-        if (e instanceof DisconnectError) throw new BadRequest(e.message);
-        throw e;
-      }
-      return listConnections(connectionsDir, await connectionLines(paths));
-    }
-
-    case "POST /api/connections/refresh":
-      return refreshConnections(connectionsDir, await connectionLines(paths), branch);
-
-    case "GET /api/feed":
-      return feed(paths);
-
-    case "POST /api/posts": {
-      const body = await readJson(req, MAX_POST_BODY);
-      const title = field(body, "title")?.trim() || undefined;
-      const text = field(body, "text");
-      const images = imagesField(body);
-      if (text === undefined || (text.trim() === "" && images.length === 0))
-        throw new BadRequest("write something to post");
-      if (text.length > MAX_BODY) throw new BadRequest("the text is too long");
-      if (title !== undefined && /[\r\n]/.test(title)) throw new BadRequest("a title is one line");
-      await readyStatus(paths);
-      try {
-        await writeOwnPost(meDir, await loadKeyFile(keyFile), {
-          ...(title === undefined ? {} : { title }),
-          text,
-          images,
-        });
-      } catch (e) {
-        if (e instanceof ImageError) throw new BadRequest(e.message);
-        throw e;
-      }
-      return feed(paths);
-    }
-
-    case "POST /api/replies": {
-      const body = await readJson(req);
-      const ref = refField(body);
-      const text = field(body, "text");
-      if (text === undefined || text.trim() === "") throw new BadRequest("write something to reply");
-      await readyStatus(paths);
-      await writeOwnItem(meDir, await loadKeyFile(keyFile), { refs: [ref], body: new TextEncoder().encode(text) });
-      return feed(paths);
-    }
-
-    case "POST /api/reactions":
-    case "POST /api/reactions/remove": {
-      const body = await readJson(req);
-      const ref = refField(body);
-      const emoji = field(body, "emoji");
-      if (emoji === undefined || !isEmoji(emoji)) throw new BadRequest('"emoji" must be one emoji');
-      await readyStatus(paths);
-      const identity = await loadKeyFile(keyFile);
-      if (route.endsWith("/remove")) await unreact(meDir, identity, ref, emoji);
-      else await react(meDir, identity, ref, emoji);
-      return feed(paths);
-    }
-
-    case "POST /api/items/edit": {
-      const body = await readJson(req);
-      const ref = await ownRef(body, paths);
-      const title = field(body, "title")?.trim();
-      const text = field(body, "text");
-      if (text === undefined || text.trim() === "") throw new BadRequest("write something");
-      if (title !== undefined && /[\r\n]/.test(title)) throw new BadRequest("a title is one line");
-      try {
-        await editOwnItem(meDir, await loadKeyFile(keyFile), ref.id, {
-          ...(title === undefined ? {} : { title: title === "" ? null : title }),
-          body: new TextEncoder().encode(text),
-        });
-      } catch (e) {
-        throw new BadRequest(e instanceof Error ? e.message : String(e));
-      }
-      return feed(paths);
-    }
-
-    case "POST /api/items/remove": {
-      const ref = await ownRef(await readJson(req), paths);
-      if (!(await removeOwnItem(meDir, ref.author, ref.id))) throw new BadRequest("there is nothing there to remove");
-      return feed(paths);
-    }
-
-    case "GET /api/publish":
-      await readyStatus(paths);
-      return publishState(meDir, keyFile, branch);
-
-    case "POST /api/publish": {
-      const body = await readJson(req);
-      if (typeof body !== "object" || body === null || (body as Record<string, unknown>)["confirm"] !== true) {
-        throw new BadRequest('publishing is permanent. Send "confirm": true to publish.');
-      }
-      await readyStatus(paths);
-      try {
-        return (await publish(meDir, keyFile, branch)).state;
-      } catch (e) {
-        if (e instanceof PublishError) throw new BadRequest(e.message);
-        throw e;
-      }
-    }
-
-    default:
-      throw new NotFound();
-  }
-}
-
-/** The user's status, or a 400 if they have no profile yet. */
-async function readyStatus(paths: Paths) {
-  const status = await ownStatus(paths.meDir, paths.keyFile);
-  if (status.profile === undefined) throw new BadRequest("make your profile first");
-  return status;
-}
-
-/** The feed, read from the trees on disk. No network, and no cache. */
-async function feed(paths: Paths): Promise<Feed> {
-  const status = await readyStatus(paths);
-  const profile = status.profile!;
-  const items = await readTrees(paths.meDir, profile.publicKey, paths.connectionsDir, profile.connections);
-  return buildFeed(items, profile.publicKey, feedNames(profile));
-}
-
-async function connectionLines(paths: Paths) {
-  return (await readyStatus(paths)).profile!.connections;
-}
-
 function send(res: ServerResponse, code: number, body: unknown): void {
   res.writeHead(code, { "content-type": "application/json", "cache-control": "no-store" });
   res.end(JSON.stringify(body));
@@ -335,53 +86,19 @@ const MAX_BODY = 64 * 1024;
 /** A post carries its images, which base64 makes a third larger. */
 const MAX_POST_BODY = 2 * MAX_BODY + MAX_IMAGES * Math.ceil(MAX_IMAGE_BYTES / 3) * 4;
 
-async function readJson(req: IncomingMessage, max = MAX_BODY): Promise<unknown> {
+/** The body, parsed. An empty one is an empty input: several verbs take none. */
+async function readJson(req: IncomingMessage, max: number): Promise<unknown> {
   const chunks: Buffer[] = [];
   let size = 0;
   for await (const chunk of req as AsyncIterable<Buffer>) {
     size += chunk.length;
-    if (size > max) throw new BadRequest("request body too large");
+    if (size > max) throw new Refused("request body too large");
     chunks.push(chunk);
   }
+  if (size === 0) return {};
   try {
     return JSON.parse(Buffer.concat(chunks).toString("utf8")) as unknown;
   } catch {
-    throw new BadRequest("request body is not JSON");
+    throw new Refused("request body is not JSON");
   }
-}
-
-/** The `ref` field, which must name the user's own content. Anything else is a 400. */
-async function ownRef(body: unknown, paths: Paths): Promise<Ref> {
-  const ref = refField(body);
-  const { profile } = await readyStatus(paths);
-  if (ref.author !== profile!.publicKey) throw new BadRequest("you can change only your own content");
-  return ref;
-}
-
-/** The `ref` field of a JSON object, parsed. A missing or bad one is a 400. */
-function refField(body: unknown): Ref {
-  const text = field(body, "ref");
-  const ref = text === undefined ? undefined : parseRef(text);
-  if (ref === undefined) throw new BadRequest('"ref" must be <public key>/<contentid>[/<version>]');
-  return ref;
-}
-
-/** The `images` of a post: a list of `{ data, alt }`, with the file's bytes in base64. */
-function imagesField(body: unknown): NewImage[] {
-  const list = (body as Record<string, unknown>)["images"] ?? [];
-  if (!Array.isArray(list)) throw new BadRequest('"images" must be a list');
-  return list.map((image) => {
-    const data = field(image, "data");
-    if (data === undefined) throw new BadRequest('an image needs "data"');
-    return { bytes: new Uint8Array(Buffer.from(data, "base64")), alt: field(image, "alt") ?? "" };
-  });
-}
-
-/** A string field of a JSON object, or undefined if it is absent. */
-function field(body: unknown, key: string): string | undefined {
-  if (typeof body !== "object" || body === null) throw new BadRequest("request body must be an object");
-  const value = (body as Record<string, unknown>)[key];
-  if (value === undefined) return undefined;
-  if (typeof value !== "string") throw new BadRequest(`"${key}" must be a string`);
-  return value;
 }

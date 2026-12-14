@@ -1,0 +1,46 @@
+/** Who the user is: the key, the handle and the bio, and how far setting them up has got. */
+import { createKeyFile, updateOwnProfile } from "../store.ts";
+import type { Status } from "../views.ts";
+import { nothing, stringField } from "./input.ts";
+import { defineVerb, identityOf, Refused, refusing, SETUP, statusOf } from "./verb.ts";
+
+export const identityCreate = defineVerb<void, Status>({
+  thing: "identity",
+  action: "create",
+  changes: true,
+  input: nothing,
+  async run(paths) {
+    const { stage } = await statusOf(paths);
+    if (stage === "no-repo") {
+      throw new Refused(`${paths.meDir} is not a git repository. Run "${SETUP[stage]}" first.`);
+    }
+    if (stage !== "no-key") throw new Refused(`${paths.keyFile} already exists. Not overwriting it.`);
+    await refusing(createKeyFile(paths.meDir, paths.keyFile));
+    return statusOf(paths);
+  },
+});
+
+export const identityShow = defineVerb<void, Status>({
+  thing: "identity",
+  action: "show",
+  changes: false,
+  input: nothing,
+  run: statusOf,
+});
+
+export const identitySet = defineVerb<{ handle?: string; bio?: string }, Status>({
+  thing: "identity",
+  action: "set",
+  changes: true,
+  input(given) {
+    const handle = stringField(given, "handle");
+    const bio = stringField(given, "bio");
+    if (handle === undefined && bio === undefined) throw new Refused("give a handle or a bio");
+    return { ...(handle === undefined ? {} : { handle }), ...(bio === undefined ? {} : { bio }) };
+  },
+  async run(paths, change) {
+    const identity = await identityOf(paths);
+    await refusing(updateOwnProfile(paths.meDir, identity, change));
+    return statusOf(paths);
+  },
+});

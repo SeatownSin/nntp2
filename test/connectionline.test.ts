@@ -60,7 +60,7 @@ test("emptying every field empties the line, and spaces cannot start a new field
 test("a line says what is wrong with it", () => {
   assert.equal(lineProblem(""), undefined);
   assert.equal(lineProblem(`connection: type=pull location=${location}`), undefined, "the key is optional");
-  assert.match(lineProblem(`nntp2 connect ${location}`)!, /"nntp2" is not a field/);
+  assert.match(lineProblem(`nntp2 connection create ${location}`)!, /"nntp2" is not a field/);
   assert.match(lineProblem(`${full} alias=other`)!, /"alias" is there twice/);
   assert.match(lineProblem("connection: location=")!, /"location" has no value/);
   assert.match(lineProblem("connection: key=abc")!, /public key/);

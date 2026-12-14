@@ -17,6 +17,7 @@ import type {
   ItemView,
   PublishState,
   ReactionView,
+  Signed,
   Status,
   ThreadView,
 } from "../types.ts";
@@ -114,6 +115,9 @@ export const thread = (
 ): ThreadView => ({ item: shown, replies, reactions });
 
 export const feed = (...threads: ThreadView[]): Feed => ({ threads });
+
+/** What signing an item returns: its key, and the feed it is now in. */
+export const signed = (...threads: ThreadView[]): Signed => ({ key: `${ME}/new/1`, feed: feed(...threads) });
 
 /** What is not published: nothing, unless `change` says. */
 export const unpublished = (change: Partial<PublishState> = {}): PublishState => ({

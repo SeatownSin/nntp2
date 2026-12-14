@@ -175,15 +175,21 @@ test("files that verify are left alone, whether changed or new", async () => {
 
 test("commands repair me/ before they read the profile", async () => {
   const user = await poster("facetcounter");
-  for (const args of [["pull"], ["profile", "--bio", "hi"], ["publish", "--yes"], ["disconnect", "no-one"]]) {
+  for (const args of [
+    ["connection", "pull"],
+    ["identity", "set", "--bio", "hi"],
+    ["repository", "publish", "--yes"],
+    ["connection", "remove", "no-one"],
+  ]) {
+    const name = args.slice(0, 2).join(" ");
     const { me, keyFile } = secondComputer(user);
     // The key file goes where the command looks for it, which the repository ignores.
     fs.copyFileSync(keyFile, path.join(me, "identity.key"));
     const env = { ...process.env, NNTP2_ME_DIR: me, NNTP2_CONNECTIONS_DIR: tempDir("connections") };
     const run = spawnSync(process.execPath, [path.join(root, "src/cli.ts"), ...args], { encoding: "utf8", env });
-    if (args[0] === "disconnect") assert.match(run.stderr, /no connection called no-one/);
-    else assert.equal(run.status, 0, `${args[0]}: ${run.stderr}`);
-    assert.deepEqual(await failures(me, user.identity.publicKey), [], args[0]);
+    if (name === "connection remove") assert.match(run.stderr, /no connection called no-one/);
+    else assert.equal(run.status, 0, `${name}: ${run.stderr}`);
+    assert.deepEqual(await failures(me, user.identity.publicKey), [], name);
   }
 });
 
@@ -195,9 +201,9 @@ test("the app repairs me/ on a POST, and a GET only reads", async () => {
   await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
   const api = `http://127.0.0.1:${(server.address() as AddressInfo).port}/api`;
   try {
-    assert.equal((await fetch(`${api}/status`)).status, 500);
+    assert.equal((await fetch(`${api}/identity/show`)).status, 500);
     assert.ok(!fs.existsSync(attributesOf(me)), "a GET writes nothing");
-    const posted = await fetch(`${api}/posts`, { method: "POST", body: JSON.stringify({ text: "hello" }) });
+    const posted = await fetch(`${api}/post/create`, { method: "POST", body: JSON.stringify({ text: "hello" }) });
     assert.equal(posted.status, 200, await posted.text());
     assert.deepEqual(await failures(me, user.identity.publicKey), []);
   } finally {

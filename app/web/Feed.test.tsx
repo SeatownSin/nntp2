@@ -3,7 +3,7 @@ import { describe, expect, test, vi } from "vitest";
 import type { ConnectionView, ReactionView, ThreadView } from "../types.ts";
 import { api } from "./api.ts";
 import { Compose, Feed } from "./Feed.tsx";
-import { BRIAN, connection, feed, item, ME, PHIL, serve, show, thread } from "./testing.tsx";
+import { BRIAN, connection, feed, item, ME, PHIL, serve, show, signed, thread } from "./testing.tsx";
 
 vi.mock("./api.ts");
 
@@ -127,7 +127,7 @@ describe("responding", () => {
     expect((await screen.findByRole("alert")).textContent).toBe("the disk is full");
     expect(box.value, "a refused reply is kept").toBe("Yes");
 
-    vi.mocked(api.reply).mockResolvedValue(feed(thread(item(BRIAN, "post"), [thread(item(ME, "yes"))])));
+    vi.mocked(api.reply).mockResolvedValue(signed(thread(item(BRIAN, "post"), [thread(item(ME, "yes"))])));
     await user.click(send);
     expect(await screen.findByText("The text of yes")).toBeDefined();
     expect(api.reply).toHaveBeenLastCalledWith({ ref: `${BRIAN}/post/2`, text: "Yes" });
@@ -137,7 +137,7 @@ describe("responding", () => {
 
   test("a response to something missing names it without a version", async () => {
     const { user } = await draw([{ missing: { ref: `${PHIL}/gone`, author: PHIL }, replies: [], reactions: [] }]);
-    vi.mocked(api.react).mockResolvedValue(feed());
+    vi.mocked(api.react).mockResolvedValue(signed());
     await user.click(press("+"));
     await user.click(press("👍"));
     expect(api.react).toHaveBeenCalledExactlyOnceWith({ ref: `${PHIL}/gone`, emoji: "👍" });
@@ -147,7 +147,7 @@ describe("responding", () => {
     const { user } = await draw([
       thread(item(BRIAN, "post"), [], [reaction("🎉", [PHIL], { names: ["phil"] }), reaction("👍", [ME, PHIL])]),
     ]);
-    vi.mocked(api.react).mockResolvedValue(feed(thread(item(BRIAN, "post"), [], [reaction("👍", [ME])])));
+    vi.mocked(api.react).mockResolvedValue(signed(thread(item(BRIAN, "post"), [], [reaction("👍", [ME])])));
     vi.mocked(api.unreact).mockResolvedValue(feed(thread(item(BRIAN, "post"))));
     expect(press("🎉 1").title).toBe("phil");
     await user.click(press("🎉 1"));
@@ -176,7 +176,7 @@ describe("your own", () => {
 
   test("an edit starts from the text and title, and says that earlier versions stay", async () => {
     const { user } = await draw([thread(item(ME, "mine", { title: "Hello", text: "All" }))]);
-    vi.mocked(api.edit).mockResolvedValue(feed(thread(item(ME, "mine", { title: "Hello!", text: "All of you" }))));
+    vi.mocked(api.edit).mockResolvedValue(signed(thread(item(ME, "mine", { title: "Hello!", text: "All of you" }))));
     await user.click(press("Edit"));
     expect(screen.getByText(/^Earlier versions stay/)).toBeDefined();
     await user.type(screen.getByDisplayValue("Hello"), "!");
@@ -189,7 +189,7 @@ describe("your own", () => {
 
   test("a reply has no title to edit", async () => {
     const { user } = await draw([thread(item(BRIAN, "post"), [thread(item(ME, "mine"))])]);
-    vi.mocked(api.edit).mockResolvedValue(feed());
+    vi.mocked(api.edit).mockResolvedValue(signed());
     await user.click(press("Edit"));
     expect(screen.queryByPlaceholderText("Title (optional)")).toBeNull();
     await user.click(press("Save"));
@@ -207,7 +207,7 @@ describe("your own", () => {
 
     await user.click(press("Remove"));
     await user.click(press("Remove"));
-    expect(api.remove).toHaveBeenCalledExactlyOnceWith(`${ME}/mine/1`);
+    expect(api.remove).toHaveBeenCalledExactlyOnceWith(`${ME}/mine`);
     expect((await screen.findByText(/copies may remain/)).textContent).toMatch(/^Removed from your repository\./);
     expect(screen.getByText("No posts yet.")).toBeDefined();
   });
@@ -240,7 +240,7 @@ describe("writing a post", () => {
     expect(text.value, "a refused post is kept").toBe("Hello");
     expect(onPosted).not.toHaveBeenCalled();
 
-    vi.mocked(api.post).mockResolvedValue(feed());
+    vi.mocked(api.post).mockResolvedValue(signed());
     await user.click(post);
     await waitFor(() => expect(onPosted).toHaveBeenCalledTimes(1));
     expect(api.post).toHaveBeenLastCalledWith({ text: "Hello", images: [] });
@@ -248,7 +248,7 @@ describe("writing a post", () => {
   });
 
   test("an image stays in the page until the post is sent, and one that is dropped is never sent", async () => {
-    vi.mocked(api.post).mockResolvedValue(feed());
+    vi.mocked(api.post).mockResolvedValue(signed());
     const { user, title, input, good, post, container } = draft();
     await user.type(title, "Cats");
     await user.upload(input, good);

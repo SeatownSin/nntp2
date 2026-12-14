@@ -26,7 +26,7 @@ export function Verbs() {
             <span className={`badge ${verb.changes ? "todo" : "ready"}`}>{verb.changes ? "changes" : "reads"}</span>
             <p>{verb.does}</p>
             <p className="waits">
-              {verb.command === undefined ? "today: in the app only" : `today: nntp2 ${verb.command}`}
+              <code>nntp2 {verb.name}</code>
               {verb.context !== undefined && (
                 <>
                   {" · "}

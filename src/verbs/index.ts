@@ -1,0 +1,40 @@
+/** Every verb: the whole of what nntp2 does for a user. */
+import { connectionCreate, connectionList, connectionPull, connectionRemove } from "./connection.ts";
+import { feedShow } from "./feed.ts";
+import { fileGet } from "./file.ts";
+import { identityCreate, identitySet, identityShow } from "./identity.ts";
+import { itemEdit, itemRemove } from "./item.ts";
+import { postCreate } from "./post.ts";
+import { reactionCreate, reactionRemove } from "./reaction.ts";
+import { replyCreate } from "./reply.ts";
+import {
+  repositoryChanges,
+  repositoryCreate,
+  repositoryInit,
+  repositoryPublish,
+  repositoryVerify,
+} from "./repository.ts";
+import type { Verb } from "./verb.ts";
+
+export const VERBS: readonly Verb[] = [
+  identityCreate,
+  identityShow,
+  identitySet,
+  repositoryCreate,
+  repositoryInit,
+  repositoryVerify,
+  repositoryChanges,
+  repositoryPublish,
+  connectionList,
+  connectionCreate,
+  connectionRemove,
+  connectionPull,
+  feedShow,
+  postCreate,
+  replyCreate,
+  reactionCreate,
+  reactionRemove,
+  itemEdit,
+  itemRemove,
+  fileGet,
+];

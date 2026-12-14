@@ -11,7 +11,7 @@ import {
   useQuery,
   useQueryClient,
 } from "@tanstack/react-query";
-import type { Connections } from "../types.ts";
+import type { Connections, Feed } from "../types.ts";
 import { api } from "./api.ts";
 import { fetchResult, withFetchWarnings } from "./fetches.ts";
 import { toBase64 } from "./Images.tsx";
@@ -63,6 +63,12 @@ function useChange<Result, Input = void>(
   });
 }
 
+export const useCreateRepository = () =>
+  useChange(STATUS, api.createRepository, {
+    doing: "Setting up your content repository on GitHub…",
+    failed: "Could not set up your content repository.",
+    done: "Your content repository is ready.",
+  });
 export const useInit = () =>
   useChange(STATUS, api.init, {
     doing: "Cloning your content repository…",
@@ -115,24 +121,31 @@ interface NewPost {
   readonly images: readonly { readonly file: Blob; readonly alt: string }[];
 }
 
+/** Makes `call`, which signs an item, give only the new feed: the page has no use for the item's key. */
+const feedFrom =
+  <Input>(call: (input: Input) => Promise<{ readonly feed: Feed }>) =>
+  async (input: Input) =>
+    (await call(input)).feed;
+
 export const usePost = () =>
   useChange(
     FEED,
-    async ({ images, ...post }: NewPost) =>
+    feedFrom(async ({ images, ...post }: NewPost) =>
       api.post({
         ...post,
         images: await Promise.all(images.map(async (i) => ({ data: await toBase64(i.file), alt: i.alt }))),
       }),
+    ),
     { doing: "Saving your post…", failed: "Could not save your post.", done: "Saved your post." },
   );
 export const useReply = () =>
-  useChange(FEED, api.reply, {
+  useChange(FEED, feedFrom(api.reply), {
     doing: "Saving your reply…",
     failed: "Could not save your reply.",
     done: "Saved your reply.",
   });
 export const useReact = () =>
-  useChange(FEED, api.react, {
+  useChange(FEED, feedFrom(api.react), {
     doing: "Saving your reaction…",
     failed: "Could not save your reaction.",
     done: "Saved your reaction.",
@@ -144,7 +157,7 @@ export const useUnreact = () =>
     done: "Took back your reaction.",
   });
 export const useEdit = () =>
-  useChange(FEED, api.edit, {
+  useChange(FEED, feedFrom(api.edit), {
     doing: "Saving your edit…",
     failed: "Could not save your edit.",
     done: "Saved your edit.",

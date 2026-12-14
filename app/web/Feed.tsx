@@ -248,6 +248,8 @@ function Own(props: { item: ItemView; isPost: boolean; actions: Actions; childre
   const [mode, setMode] = useState<"view" | "edit" | "remove">("view");
   const [title, setTitle] = useState("");
   const [text, setText] = useState("");
+  // Without its version, which means every version of it.
+  const everyVersion = item.key.slice(0, item.key.lastIndexOf("/"));
   if (!item.mine) return <>{props.children}</>;
   if (mode === "edit") {
     return (
@@ -279,7 +281,7 @@ function Own(props: { item: ItemView; isPost: boolean; actions: Actions; childre
         <div className="panel small">
           <p>Remove this from your repository, every version of it? If you had published it, copies may remain.</p>
           <div className="row">
-            <button disabled={actions.busy} onClick={() => void actions.remove(item.key)}>
+            <button disabled={actions.busy} onClick={() => void actions.remove(everyVersion)}>
               Remove
             </button>
             <button className="secondary" onClick={() => setMode("view")}>

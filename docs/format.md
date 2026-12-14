@@ -26,6 +26,8 @@ other file in a repository.
 
 By convention the repository is named `<handle>-nntp2`, where the handle is
 whatever the user calls themselves. For example, `facetcounter-test-nntp2`.
+Any other name is allowed, so a reader takes nothing from it: the handle is
+the one in the profile.
 The handle is a convenience for people. It proves nothing, and two users can
 pick the same one. Identity is always the public key.
 

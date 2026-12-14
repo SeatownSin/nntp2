@@ -1,0 +1,588 @@
+/** Every verb: what it gives and refuses, and that its command and its route are two ways to the same thing. */
+import assert from "node:assert/strict";
+import { spawnSync } from "node:child_process";
+import fs from "node:fs";
+import http from "node:http";
+import type { AddressInfo } from "node:net";
+import path from "node:path";
+import { test } from "node:test";
+import { handleApi } from "../app/api.ts";
+import { api } from "../app/web/api.ts";
+import { root } from "../src/config.ts";
+import { connectionCreate, connectionList, connectionPull, connectionRemove } from "../src/verbs/connection.ts";
+import { feedShow } from "../src/verbs/feed.ts";
+import { fileGet } from "../src/verbs/file.ts";
+import { identityCreate, identitySet, identityShow } from "../src/verbs/identity.ts";
+import { VERBS } from "../src/verbs/index.ts";
+import { MAX_TEXT } from "../src/verbs/input.ts";
+import { itemEdit, itemRemove } from "../src/verbs/item.ts";
+import { postCreate } from "../src/verbs/post.ts";
+import { reactionCreate, reactionRemove } from "../src/verbs/reaction.ts";
+import { replyCreate } from "../src/verbs/reply.ts";
+import {
+  repositoryChanges,
+  repositoryCreate,
+  repositoryInit,
+  repositoryPublish,
+  repositoryVerify,
+} from "../src/verbs/repository.ts";
+import { NotFound, type Paths, Refused, type Verb } from "../src/verbs/verb.ts";
+import { emptyRepo, git, newUser, publishedUser, remoteFiles, tempDir } from "./helpers.ts";
+import { IMAGES, SVG } from "./images.ts";
+
+/** Checks `given` and runs the verb on it, as a command and a route do. */
+const run = async <Input, Result>(verb: Verb<Input, Result>, paths: Paths, given: unknown = {}): Promise<Result> =>
+  verb.run(paths, verb.input(given));
+
+/** A user who is set up, with nothing published yet. */
+async function ready(handle: string) {
+  const { me, keyFile, url, identity } = await newUser(handle);
+  return { paths: { meDir: me, keyFile, connectionsDir: tempDir("connections") }, url, identity };
+}
+
+const SOMEONE = `${"a".repeat(64)}/${"b".repeat(32)}`;
+const base64 = (bytes: Uint8Array | string) => Buffer.from(bytes).toString("base64");
+
+/** Asserts that the verb refuses each input before it does anything. */
+function refusesInputs(verb: Verb, ...inputs: unknown[]): void {
+  for (const given of inputs) assert.throws(() => verb.input(given), Refused, JSON.stringify(given)?.slice(0, 80));
+}
+
+test("setting up goes from no repository to ready, and each step is refused out of order", async () => {
+  const meDir = path.join(tempDir("ws"), "me");
+  const paths = { meDir, keyFile: path.join(meDir, "identity.key"), connectionsDir: tempDir("connections") };
+  const url = tempDir("remote");
+  git(url, "init", "-q", "--bare");
+
+  assert.equal((await run(identityShow, paths)).stage, "no-repo");
+  await assert.rejects(run(identityCreate, paths), /nntp2 repository create <handle>-nntp2/);
+  await assert.rejects(run(identitySet, paths, { handle: "brianKantor" }), /nntp2 repository create <handle>-nntp2/);
+  refusesInputs(repositoryInit, {}, { location: " " }, { location: 1 }, null, "x");
+  await assert.rejects(run(repositoryInit, paths, { location: path.join(url, "nope") }), Refused);
+  assert.equal((await run(repositoryInit, paths, { location: ` ${url} ` })).stage, "no-key");
+  await assert.rejects(run(repositoryInit, paths, { location: url }), /already a git repository whose origin is/);
+
+  await assert.rejects(run(identitySet, paths, { handle: "brianKantor" }), /nntp2 identity create/);
+  assert.equal((await run(identityCreate, paths)).stage, "no-profile");
+  await assert.rejects(run(identityCreate, paths), /already exists/);
+
+  for (const verb of [connectionList, connectionPull, feedShow, repositoryVerify]) {
+    await assert.rejects(run<void, unknown>(verb, paths), /nntp2 identity set --handle/);
+  }
+  refusesInputs(identitySet, {}, { handle: 1 }, { bio: null });
+  await assert.rejects(run(identitySet, paths, { handle: ".bad" }), Refused);
+  const status = await run(identitySet, paths, { handle: "brianKantor" });
+  assert.deepEqual([status.stage, status.profile?.handle, status.profile?.bio], ["ready", "brianKantor", ""]);
+  assert.equal((await run(identitySet, paths, { bio: "Hello" })).profile?.handle, "brianKantor", "the handle stays");
+  assert.equal((await run(identityShow, { ...paths, branch: "try" })).branch, "try");
+});
+
+/**
+ * Puts a stand-in for `gh` first on the path while `use` runs. GitHub is then
+ * a directory of bare repositories, and nothing reaches the real one.
+ */
+async function withGitHub(use: (github: { dir: string; calls: () => string }) => Promise<void>): Promise<void> {
+  const dir = tempDir("github");
+  const bin = tempDir("bin");
+  const log = path.join(bin, "log");
+  fs.writeFileSync(log, "");
+  // `private` and `signed-out` are files that a test makes to have it answer that way.
+  const script = `#!/bin/bash
+    echo "$*" >> '${log}'
+    [ -e '${bin}/signed-out' ] && { echo "To get started with GitHub CLI, please run:  gh auth login" >&2; exit 4; }
+    case "$1 $2" in
+      "api user") echo facetcounter-test ;;
+      "config get") echo ssh ;;
+      "repo create") git init -q --bare -b main "${dir}/$3" ;;
+      "repo view")
+        [ -d "${dir}/$3" ] || { echo "GraphQL: Could not resolve to a Repository with the name '$3'. (repository)" >&2; exit 1; }
+        v=PUBLIC; [ -e '${bin}/private' ] && v=PRIVATE
+        echo "{\\"url\\":\\"https://example.com/$3\\",\\"sshUrl\\":\\"${dir}/$3\\",\\"visibility\\":\\"$v\\"}" ;;
+    esac`;
+  fs.writeFileSync(path.join(bin, "gh"), script, { mode: 0o755 });
+  const before = process.env["PATH"];
+  process.env["PATH"] = `${bin}:${before}`;
+  try {
+    await use({ dir: bin, calls: () => fs.readFileSync(log, "utf8") });
+  } finally {
+    process.env["PATH"] = before;
+  }
+}
+
+/** Paths for someone who has not set anything up. */
+function nobody(): Paths {
+  const meDir = path.join(tempDir("ws"), "me");
+  return { meDir, keyFile: path.join(meDir, "identity.key"), connectionsDir: tempDir("connections") };
+}
+
+test("repository create makes the repository on GitHub and clones it, and uses one that is there", async () => {
+  refusesInputs(repositoryCreate, {}, { name: "" }, { name: "a b" }, { name: "someone/else" }, { name: "--public" });
+  await withGitHub(async ({ calls }) => {
+    const paths = nobody();
+    const name = "brianKantor-nntp2";
+    const made = await run(repositoryCreate, paths, { name: ` ${name} ` });
+    assert.deepEqual([made.created, made.stage], [true, "no-key"]);
+    assert.match(made.location!, /\/facetcounter-test\/brianKantor-nntp2$/, "in the account that is signed in");
+    assert.match(calls(), /^repo create facetcounter-test\/brianKantor-nntp2 --public /m);
+    await run(identityCreate, paths);
+    await run(identitySet, paths, { handle: "brian" });
+    await run(repositoryPublish, paths, { confirm: true });
+
+    // The same person on another computer, or after the clone failed. The handle and the name differ, and that is fine.
+    const before = calls().length;
+    const again = nobody();
+    const found = nntp2(again, "repository", "create", name);
+    assert.equal(found.status, 0, found.err);
+    assert.match(found.out, /GitHub has .* already/);
+    assert.doesNotMatch(calls().slice(before), /repo create/);
+    assert.equal(fs.readdirSync(again.meDir).filter((n) => /^[0-9a-f]{64}$/.test(n)).length, 1);
+
+    const second = await run(repositoryCreate, again, { name: "other" }).catch((e: unknown) => e);
+    assert.match((second as Refused).message, /already a git repository/);
+    assert.doesNotMatch(calls(), /other/, "GitHub is not asked when there is nowhere to clone to");
+  });
+});
+
+test("repository create makes nothing on GitHub that it could not clone", async () => {
+  await withGitHub(async ({ dir, calls }) => {
+    const full = nobody();
+    fs.mkdirSync(full.meDir);
+    fs.writeFileSync(path.join(full.meDir, "notes.txt"), "mine");
+    await assert.rejects(run(repositoryCreate, full, { name: "x-nntp2" }), /is not empty/);
+    await assert.rejects(
+      run(repositoryCreate, { ...nobody(), branch: "try" }, { name: "x-nntp2" }),
+      /without a branch/,
+    );
+    fs.writeFileSync(path.join(dir, "signed-out"), "");
+    await assert.rejects(run(repositoryCreate, nobody(), { name: "x-nntp2" }), (e) => {
+      return e instanceof Refused && /not signed in to GitHub.*gh auth login/.test(e.message);
+    });
+    assert.doesNotMatch(calls(), /repo create/);
+
+    fs.rmSync(path.join(dir, "signed-out"));
+    fs.writeFileSync(path.join(dir, "private"), "");
+    const paths = nobody();
+    await assert.rejects(run(repositoryCreate, paths, { name: "x-nntp2" }), /is private/);
+    assert.ok(!fs.existsSync(paths.meDir));
+  });
+});
+
+test("repository create says what to do without gh", async () => {
+  const before = process.env["PATH"];
+  // Git and nothing else.
+  const bin = tempDir("bin");
+  fs.symlinkSync(spawnSync("which", ["git"], { encoding: "utf8" }).stdout.trim(), path.join(bin, "git"));
+  process.env["PATH"] = bin;
+  try {
+    await assert.rejects(run(repositoryCreate, nobody(), { name: "x-nntp2" }), /install\/install\.sh/);
+  } finally {
+    process.env["PATH"] = before;
+  }
+});
+
+test("repository changes lists what publish then publishes, and publish needs confirm", async () => {
+  const { paths, url, identity } = await ready("brianKantor");
+  assert.equal((await run(repositoryChanges, paths)).changes.length, 2);
+  refusesInputs(repositoryPublish, {}, { confirm: "true" }, { confirm: 1 }, undefined);
+  assert.deepEqual(remoteFiles(url, paths.meDir), []);
+  assert.deepEqual(await run(repositoryPublish, paths, { confirm: true }), {
+    changes: [],
+    unpushed: 0,
+    problems: [],
+    warnings: [],
+  });
+
+  const profile = `${identity.publicKey}/profile.txt`;
+  const file = path.join(paths.meDir, profile);
+  const good = fs.readFileSync(file, "utf8");
+  fs.writeFileSync(file, good.replace("brianKantor", "philLapsley"));
+  assert.ok((await run(repositoryChanges, paths)).problems.some((p) => p.startsWith(profile)));
+  await assert.rejects(run(repositoryPublish, paths, { confirm: true }), (e) => {
+    return e instanceof Refused && e.message.includes(profile);
+  });
+});
+
+test("a connection is created, pulled, verified and removed by name", async () => {
+  const { paths } = await ready("brianKantor");
+  const phil = await publishedUser("philLapsley");
+  refusesInputs(connectionCreate, {}, { location: "" }, { location: "x", alias: 1 });
+  refusesInputs(connectionRemove, {}, { key: phil.identity.publicKey }, { name: " " });
+  await assert.rejects(run(connectionCreate, paths, { location: path.join(tempDir("x"), "gone") }), Refused);
+  await assert.rejects(run(connectionCreate, paths, { location: phil.url, key: "a".repeat(64) }), Refused);
+
+  const created = await run(connectionCreate, paths, { location: phil.url, alias: " phil ", key: "" });
+  assert.equal(created.connections.at(-1)!.dir, "phil");
+  assert.deepEqual(await run(connectionList, paths), created);
+  assert.deepEqual((await run(connectionPull, paths)).connections[0]!.warnings, []);
+
+  const { own, connections } = await run(repositoryVerify, paths);
+  assert.deepEqual(own, { items: 0, problems: [] });
+  assert.deepEqual([connections[0]!.items, connections[0]!.problems], [0, []]);
+  const profile = path.join("phil", phil.identity.publicKey, "profile.txt");
+  fs.appendFileSync(path.join(paths.connectionsDir, profile), "more");
+  assert.equal((await run(repositoryVerify, paths)).connections[0]!.problems[0]!.path, profile);
+
+  await assert.rejects(run(connectionRemove, paths, { name: "nobody" }), /no connection called nobody/);
+  assert.deepEqual(await run(connectionRemove, paths, { name: "PHIL" }), {
+    connections: [],
+    strays: [],
+    removed: { name: "phil", publicKey: phil.identity.publicKey, copyRemoved: true },
+  });
+});
+
+test("items are signed, edited and removed, and each verb gives the feed as it then is", async () => {
+  const { paths, identity } = await ready("brianKantor");
+  const long = "x".repeat(MAX_TEXT + 1);
+  refusesInputs(postCreate, {}, { text: " " }, { text: long }, { text: "x", title: "a\nb" });
+  refusesInputs(postCreate, { text: "x", images: "no" }, { text: "x", images: [{}] }, { text: "x", images: [null] });
+  refusesInputs(replyCreate, { ref: "nope", text: "x" }, { ref: SOMEONE }, { ref: SOMEONE, text: long });
+  refusesInputs(reactionCreate, { ref: SOMEONE }, { ref: SOMEONE, emoji: "👍🎉" }, { emoji: "👍" });
+  refusesInputs(reactionRemove, { ref: SOMEONE, emoji: "no" });
+  refusesInputs(itemEdit, { text: "x" }, { ref: SOMEONE }, { ref: SOMEONE, text: " " }, { ref: "nope", text: "x" });
+  refusesInputs(itemRemove, {}, { ref: "nope" }, { ref: `${"b".repeat(32)}/0` });
+
+  const post = await run(postCreate, paths, { title: " Hi ", text: "First" });
+  assert.equal(post.feed.threads[0]!.item!.key, post.key);
+  assert.equal(post.feed.threads[0]!.item!.title, "Hi");
+  const [author, id] = post.key.split("/") as [string, string];
+  assert.equal(author, identity.publicKey);
+
+  const reply = await run(replyCreate, paths, { ref: post.key, text: "Second" });
+  assert.equal(reply.feed.threads[0]!.replies[0]!.item!.key, reply.key);
+
+  const reacted = await run(reactionCreate, paths, { ref: post.key, emoji: "👍" });
+  assert.ok(reacted.key);
+  assert.equal(reacted.feed.threads[0]!.reactions[0]!.count, 1);
+  const again = await run(reactionCreate, paths, { ref: post.key, emoji: "👍" });
+  assert.deepEqual(again, { feed: reacted.feed }, "nothing was signed, so there is no key");
+  const taken = await run(reactionRemove, paths, { ref: post.key, emoji: "👍" });
+  assert.deepEqual([taken.removed, taken.threads[0]!.reactions], [1, []]);
+  assert.equal((await run(reactionRemove, paths, { ref: post.key, emoji: "👍" })).removed, 0);
+
+  await assert.rejects(run(itemEdit, paths, { ref: SOMEONE, text: "x" }), /only your own/);
+  await assert.rejects(run(itemRemove, paths, { ref: SOMEONE }), /only your own/);
+  await assert.rejects(run(itemEdit, paths, { ref: "b".repeat(32), text: "x" }), Refused);
+  const edited = await run(itemEdit, paths, { ref: id, title: "", text: "Better" });
+  assert.equal(edited.key, `${author}/${id}/2`);
+  assert.equal(edited.feed.threads[0]!.item!.title, undefined);
+
+  const one = await run(itemRemove, paths, { ref: edited.key });
+  assert.equal(one.threads[0]!.item!.text, "First", "only the version named is gone");
+  await assert.rejects(run(itemRemove, paths, { ref: edited.key }), /you have no content/);
+  const all = await run(itemRemove, paths, { ref: `${author}/${id}` });
+  assert.equal(all.threads[0]!.item, undefined);
+  assert.deepEqual(await run(feedShow, paths), all);
+});
+
+test("an image is cleaned into a post, and file get gives its bytes", async () => {
+  const { paths, identity } = await ready("brianKantor");
+  const svg = { text: "x", images: [{ data: base64(SVG), alt: "" }] };
+  await assert.rejects(run(postCreate, paths, svg), Refused);
+  const { feed } = await run(postCreate, paths, { text: "", images: [{ data: base64(IMAGES.png), alt: "a cat" }] });
+  const name = feed.threads[0]!.item!.files[0]!;
+  const author = identity.publicKey;
+  assert.deepEqual(
+    Buffer.from(await run(fileGet, paths, { author, name })),
+    fs.readFileSync(path.join(paths.meDir, author, "files", name)),
+  );
+  refusesInputs(fileGet, {}, { author }, { author, name: "../../identity.key" }, { author: "..", name });
+  await assert.rejects(run(fileGet, paths, { author: "a".repeat(64), name }), NotFound);
+});
+
+/** Runs the nntp2 command as the user at `paths`. */
+function nntp2(paths: Paths, ...args: string[]) {
+  const result = spawnSync(process.execPath, [path.join(root, "src/cli.ts"), ...args], {
+    env: {
+      PATH: process.env["PATH"] ?? "",
+      NNTP2_ME_DIR: paths.meDir,
+      NNTP2_KEY_FILE: paths.keyFile,
+      NNTP2_CONNECTIONS_DIR: paths.connectionsDir,
+    },
+    input: "",
+  });
+  return { status: result.status, bytes: result.stdout, out: result.stdout.toString(), err: result.stderr.toString() };
+}
+
+/** Runs the API for the user at `paths` while `use` runs. */
+async function withApi(
+  paths: Paths,
+  use: (call: (method: string, route: string, body?: unknown) => Promise<Response>) => Promise<void>,
+): Promise<void> {
+  const server = http.createServer((req, res) => void handleApi(req, res, paths));
+  await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
+  const { port } = server.address() as AddressInfo;
+  try {
+    await use((method, route, body) =>
+      fetch(`http://127.0.0.1:${port}/api/${route}`, {
+        method,
+        ...(body === undefined ? {} : { body: JSON.stringify(body) }),
+      }),
+    );
+  } finally {
+    server.close();
+  }
+}
+
+test("every verb has its own name, one command, and one route with the right method", async () => {
+  const names = VERBS.map((v) => `${v.thing} ${v.action}`);
+  assert.equal(new Set(names).size, names.length);
+
+  // Nothing is set up here, so no verb gets as far as changing something.
+  const meDir = path.join(tempDir("ws"), "me");
+  const paths = { meDir, keyFile: path.join(meDir, "identity.key"), connectionsDir: tempDir("connections") };
+  const all = nntp2(paths);
+  assert.equal(all.status, 2);
+  const listed = [...all.err.matchAll(/^ {2}nntp2 (\w+ \w+)/gm)].map((m) => m[1]);
+  assert.deepEqual([...listed].sort(), [...names].sort());
+
+  await withApi(paths, async (call) => {
+    for (const verb of VERBS) {
+      const route = `${verb.thing}/${verb.action}${verb === fileGet ? `/${"a".repeat(64)}/${"b".repeat(64)}.png` : ""}`;
+      const [right, wrong] = verb.changes ? ["POST", "GET"] : ["GET", "POST"];
+      const noRoute = /^no route /;
+      const error = async (res: Response) => ((await res.json()) as { error?: string }).error ?? "";
+      assert.doesNotMatch(await error(await call(right, route)), noRoute, `${right} ${route}`);
+      const refused = await call(wrong, route);
+      assert.equal(refused.status, 404, `${wrong} ${route}`);
+      assert.match(await error(refused), noRoute);
+    }
+  });
+  assert.ok(!fs.existsSync(meDir));
+});
+
+test("every call that the front end makes is a verb's route, with the right method", async (t) => {
+  const called: string[] = [];
+  t.mock.method(globalThis, "fetch", (url: string, init?: RequestInit) => {
+    called.push(`${init?.method} ${url}`);
+    return Promise.resolve(Response.json({}));
+  });
+  for (const call of Object.values(api) as ((input: object) => Promise<unknown>)[]) await call({});
+  const routes = VERBS.map((v) => `${v.changes ? "POST" : "GET"} /api/${v.thing}/${v.action}`);
+  assert.equal(called.length, Object.keys(api).length);
+  for (const call of called) assert.ok(routes.includes(call), call);
+});
+
+test("the commands and routes that had other names are gone", async () => {
+  const { paths } = await ready("brianKantor");
+  const before = fs.readdirSync(paths.meDir, { recursive: true }).length;
+  const old = ["init x", "keygen", "profile", "connect x", "disconnect x", "pull", "post -m hi", "react x 👍"];
+  for (const args of [...old, "edit x", "remove x", "verify", "publish --yes", "reply x -m hi"]) {
+    assert.equal(nntp2(paths, ...args.split(" ")).status, 2, args);
+  }
+  await withApi(paths, async (call) => {
+    for (const route of ["status", "connections", "feed", "publish"]) {
+      assert.equal((await call("GET", route)).status, 404, route);
+    }
+    for (const route of ["init", "keygen", "profile", "connections", "connections/remove", "connections/refresh"]) {
+      assert.equal((await call("POST", route, {})).status, 404, route);
+    }
+    for (const route of ["posts", "replies", "reactions", "reactions/remove", "items/edit", "items/remove"]) {
+      assert.equal((await call("POST", route, { text: "hi" })).status, 404, route);
+    }
+  });
+  assert.equal(fs.readdirSync(paths.meDir, { recursive: true }).length, before);
+});
+
+/**
+ * One user does everything with `--json`, and another does the same through
+ * the API. Keys and times differ between them, so each result is held to
+ * two things: it has the same fields on both sides, and the state in it is
+ * the state that the verb which reads it then gives.
+ */
+test("a command with --json prints what its route sends", async () => {
+  const phil = await publishedUser("philLapsley");
+  const image = path.join(tempDir("images"), "cat.png");
+  fs.writeFileSync(image, IMAGES.png);
+
+  /** Something to run on both sides: the arguments of the command, and the body of the request. */
+  interface Step {
+    readonly verb: Verb;
+    readonly args?: (key: string) => string[];
+    readonly body?: (key: string) => unknown;
+    /** What reads the state that the verb gives. */
+    readonly reads: Verb;
+  }
+  const url = tempDir("remote");
+  git(url, "init", "-q", "--bare");
+  const other = tempDir("remote");
+  git(other, "init", "-q", "--bare");
+  const steps = (remote: string): Step[] => [
+    { verb: repositoryInit, args: () => [remote], body: () => ({ location: remote }), reads: identityShow },
+    { verb: identityCreate, reads: identityShow },
+    {
+      verb: identitySet,
+      args: () => ["--handle", "brianKantor", "--bio", "Hi"],
+      body: () => ({ handle: "brianKantor", bio: "Hi" }),
+      reads: identityShow,
+    },
+    { verb: identityShow, reads: identityShow },
+    { verb: connectionCreate, args: () => [phil.url], body: () => ({ location: phil.url }), reads: connectionList },
+    { verb: connectionList, reads: connectionList },
+    { verb: connectionPull, reads: connectionList },
+    {
+      verb: postCreate,
+      args: () => ["-m", "Look", "--image", image, "--alt", "a cat"],
+      body: () => ({ text: "Look", images: [{ data: base64(IMAGES.png), alt: "a cat" }] }),
+      reads: feedShow,
+    },
+    { verb: replyCreate, args: (k) => [k, "-m", "Yes"], body: (ref) => ({ ref, text: "Yes" }), reads: feedShow },
+    { verb: reactionCreate, args: (k) => [k, "👍"], body: (ref) => ({ ref, emoji: "👍" }), reads: feedShow },
+    { verb: feedShow, reads: feedShow },
+    { verb: repositoryChanges, reads: repositoryChanges },
+    { verb: repositoryVerify, reads: repositoryVerify },
+    { verb: repositoryPublish, args: () => ["--yes"], body: () => ({ confirm: true }), reads: repositoryChanges },
+    { verb: reactionRemove, args: (k) => [k, "👍"], body: (ref) => ({ ref, emoji: "👍" }), reads: feedShow },
+    { verb: itemEdit, args: (k) => [k, "-m", "More"], body: (ref) => ({ ref, text: "More" }), reads: feedShow },
+    { verb: itemRemove, args: (k) => [k], body: (ref) => ({ ref }), reads: feedShow },
+    {
+      verb: connectionRemove,
+      args: () => ["philLapsley"],
+      body: () => ({ name: "philLapsley" }),
+      reads: connectionList,
+    },
+  ];
+  // `repository create` needs GitHub, and has a test of its own.
+  const done = new Set([...steps(url).map((s) => s.verb), fileGet, repositoryCreate]);
+  assert.deepEqual(
+    VERBS.filter((v) => !done.has(v)).map((v) => `${v.thing} ${v.action}`),
+    [],
+    "every verb is here",
+  );
+
+  const fresh = (): Paths => {
+    const meDir = path.join(tempDir("ws"), "me");
+    return { meDir, keyFile: path.join(meDir, "identity.key"), connectionsDir: tempDir("connections") };
+  };
+  const byCommand = fresh();
+  const byRoute = fresh();
+
+  /** The result without what only this change gives, which no later read has. */
+  const state = (result: Record<string, unknown>) => {
+    const { key, removed, feed, ...rest } = result;
+    void key;
+    void removed;
+    return feed ?? rest;
+  };
+  /** Every field in a result, by its path, with the place in a list left out. */
+  const fields = (value: unknown, at = ""): string[] =>
+    typeof value !== "object" || value === null
+      ? [at]
+      : Object.entries(value).flatMap(([k, v]) => fields(v, `${at}.${Array.isArray(value) ? "" : k}`));
+
+  await withApi(byRoute, async (call) => {
+    let key = { command: "", route: "" };
+    const commandSteps = steps(url);
+    for (const [i, { verb, body, reads }] of steps(other).entries()) {
+      const name = `${verb.thing} ${verb.action}`;
+      const args = commandSteps[i]!.args?.(key.command) ?? [];
+      const printed = nntp2(byCommand, verb.thing, verb.action, ...args, "--json");
+      assert.equal(printed.status, 0, `${name}: ${printed.err}`);
+      const command = JSON.parse(printed.out) as Record<string, unknown>;
+
+      const sent = await call(verb.changes ? "POST" : "GET", `${verb.thing}/${verb.action}`, body?.(key.route));
+      const route = (await sent.json()) as Record<string, unknown>;
+      assert.equal(sent.status, 200, `${name}: ${JSON.stringify(route)}`);
+
+      assert.deepEqual(new Set(fields(command)), new Set(fields(route)), name);
+      const plain = (result: unknown) => JSON.parse(JSON.stringify(result)) as unknown;
+      assert.deepEqual(state(command), plain(await run(reads, byCommand)), `${name}: the command`);
+      assert.deepEqual(state(route), plain(await run(reads, byRoute)), `${name}: the route`);
+      if (!verb.changes) {
+        // The same user, asked both ways: the same answer, to the byte.
+        const again = await call("GET", `${verb.thing}/${verb.action}`);
+        const both = nntp2(byRoute, verb.thing, verb.action, "--json");
+        assert.equal(both.out, `${await again.text()}\n`, name);
+      }
+      if (verb === postCreate) key = { command: command["key"] as string, route: route["key"] as string };
+    }
+  });
+});
+
+test("file get writes the same bytes as its route, to standard output or to a file", async () => {
+  const { paths, identity } = await ready("brianKantor");
+  const { feed } = await run(postCreate, paths, { text: "", images: [{ data: base64(IMAGES.png), alt: "" }] });
+  const name = feed.threads[0]!.item!.files[0]!;
+  await withApi(paths, async (call) => {
+    const sent = Buffer.from(await (await call("GET", `file/get/${identity.publicKey}/${name}`)).arrayBuffer());
+    assert.deepEqual(nntp2(paths, "file", "get", identity.publicKey, name).bytes, sent);
+    const out = path.join(tempDir("out"), "cat.png");
+    const toFile = nntp2(paths, "file", "get", identity.publicKey, name, "--out", out);
+    assert.deepEqual([toFile.status, toFile.out], [0, ""]);
+    assert.deepEqual(fs.readFileSync(out), sent);
+  });
+  assert.equal(nntp2(paths, "file", "get", "a".repeat(64), name).status, 1);
+  assert.equal(nntp2(paths, "file", "get", identity.publicKey, "../identity.key").status, 2);
+});
+
+test("with --json an error is JSON on standard error, with the same exit code", async () => {
+  const { paths, url, identity } = await ready("brianKantor");
+  const error = (...args: string[]) => {
+    const { status, out, err } = nntp2(paths, ...args, "--json");
+    assert.equal(out, "");
+    return [status, (JSON.parse(err) as { error: string }).error] as const;
+  };
+  assert.deepEqual(error("item", "remove", "b".repeat(32)), [1, `you have no content ${"b".repeat(32)}`]);
+  assert.equal(error("item", "remove", "nope")[0], 2);
+  assert.equal(error("feed", "show", "extra")[0], 2);
+  assert.equal(error("feed", "show", "--nope")[0], 2);
+  const [status, message] = error("repository", "publish");
+  assert.equal(status, 2);
+  assert.match(message, /--yes/);
+  assert.deepEqual(remoteFiles(url, paths.meDir), []);
+
+  fs.writeFileSync(path.join(paths.meDir, identity.publicKey, "notes.txt"), "not an item");
+  const verified = nntp2(paths, "repository", "verify", "--json");
+  assert.equal(verified.status, 1, "it found a problem");
+  assert.equal((JSON.parse(verified.out) as { own: { problems: string[] } }).own.problems.length, 1);
+  assert.match(verified.err, /^\{"error":/);
+});
+
+test("a thing with no action, or a wrong one, lists that thing's actions", () => {
+  const paths = { meDir: emptyRepo(), keyFile: "/nowhere", connectionsDir: tempDir("connections") };
+  for (const args of [["connection"], ["connection", "publish"]]) {
+    const { status, err } = nntp2(paths, ...args);
+    assert.equal(status, 2);
+    assert.deepEqual(
+      [...err.matchAll(/^ {2}nntp2 (\w+ \w+)/gm)].map((m) => m[1]),
+      ["connection list", "connection create", "connection remove", "connection pull"],
+    );
+  }
+});
+
+test("feed show prints replies under what they answer, and no text can control the terminal or pass for a name", async () => {
+  const { paths } = await ready("brianKantor");
+  assert.match(nntp2(paths, "feed", "show").out, /Nothing here yet/);
+  const post = await run(postCreate, paths, { title: "Hi", text: "One\u001b[2J\r\nphilLapsley  2026-01-01  forged\n" });
+  const reply = await run(replyCreate, paths, { ref: post.key, text: "Two" });
+  await run(reactionCreate, paths, { ref: post.key, emoji: "👍" });
+  const answer = await run(replyCreate, paths, { ref: SOMEONE, text: "Three" });
+
+  const { status, out } = nntp2(paths, "feed", "show");
+  assert.equal(status, 0);
+  const time = "\\d{4}-\\d\\d-\\d\\dT[\\d:]+Z";
+  const threads = out
+    .trimEnd()
+    .split("\n\n")
+    .sort((a, b) => b.length - a.length);
+  assert.equal(threads.length, 2);
+  const thread = threads.find((t) => t.includes("Hi"))!;
+  assert.match(
+    thread,
+    new RegExp(
+      [
+        `^brianKantor {2}${time} {2}${post.key}`,
+        "\\| Hi",
+        "\\| One�\\[2J",
+        "\\| philLapsley {2}2026-01-01 {2}forged",
+        "👍 1",
+        ` {4}brianKantor {2}${time} {2}${reply.key}`,
+        " {4}\\| Two$",
+      ].join("\n"),
+    ),
+  );
+  const missing = threads.find((t) => t !== thread)!;
+  assert.match(
+    missing,
+    new RegExp(`^a{16}… {2}${SOMEONE} {2}not here.*\n {4}brianKantor .*${answer.key}\n {4}\\| Three$`),
+  );
+});

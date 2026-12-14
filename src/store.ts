@@ -187,7 +187,7 @@ function checkContentRepository(meDir: string, url: string): void {
  * ("created", as the clone will make it), an empty directory ("empty"), or
  * already a clone of `url`. Throws for anything else.
  */
-async function claimDir(meDir: string, url: string): Promise<"created" | "empty" | "cloned already"> {
+export async function claimDir(meDir: string, url: string): Promise<"created" | "empty" | "cloned already"> {
   let stat;
   try {
     stat = await fs.lstat(meDir);
@@ -243,7 +243,7 @@ export async function loadKeyFile(keyFile: string): Promise<Identity> {
   try {
     text = await fs.readFile(keyFile, "utf8");
   } catch (e) {
-    if (isMissing(e)) throw new Error(`no key file at ${keyFile}. Run "nntp2 keygen" first.`);
+    if (isMissing(e)) throw new Error(`no key file at ${keyFile}. Run "nntp2 identity create" first.`);
     throw e;
   }
   return loadIdentity(text.trim());
@@ -318,7 +318,7 @@ export async function updateOwnProfile(meDir: string, identity: Identity, change
 export async function addOwnConnection(meDir: string, identity: Identity, connection: Connection): Promise<Profile> {
   await keepOwnBytes(meDir, identity.publicKey);
   const current = await readOwnProfile(meDir, identity.publicKey);
-  if (current === undefined) throw new Error(`you have no profile yet. Run "nntp2 profile --handle <h>" first.`);
+  if (current === undefined) throw new Error(`you have no profile yet. Run "nntp2 identity set --handle <h>" first.`);
   if (current.connections.some((c) => c.publicKey === connection.publicKey)) {
     throw new Error(`you already have a connection to ${connection.publicKey}`);
   }
@@ -339,7 +339,7 @@ export async function addOwnConnection(meDir: string, identity: Identity, connec
 export async function removeOwnConnection(meDir: string, identity: Identity, publicKey: string): Promise<Profile> {
   await keepOwnBytes(meDir, identity.publicKey);
   const current = await readOwnProfile(meDir, identity.publicKey);
-  if (current === undefined) throw new Error(`you have no profile yet. Run "nntp2 profile --handle <h>" first.`);
+  if (current === undefined) throw new Error(`you have no profile yet. Run "nntp2 identity set --handle <h>" first.`);
   if (!current.connections.some((c) => c.publicKey === publicKey)) {
     throw new Error(`you have no connection to ${publicKey}`);
   }
@@ -360,7 +360,7 @@ export async function removeOwnConnection(meDir: string, identity: Identity, pub
 export async function writeOwnItem(meDir: string, identity: Identity, item: NewItem): Promise<ItemKey> {
   await keepOwnBytes(meDir, identity.publicKey);
   if ((await readOwnProfile(meDir, identity.publicKey)) === undefined) {
-    throw new Error(`you have no profile yet. Run "nntp2 profile --handle <h>" first.`);
+    throw new Error(`you have no profile yet. Run "nntp2 identity set --handle <h>" first.`);
   }
   const { raw, key } = await writeItem(identity, item);
   const file = path.join(meDir, key.author, key.id, `${key.version}.txt`);
@@ -590,7 +590,7 @@ export async function publishState(meDir: string, keyFile: string, branch?: stri
   const tree = await readTree(meDir, publicKey, { checkFiles: true });
   for (const p of tree.problems) problems.push(`${p.path}: ${p.reason}`);
   if (tree.profile === undefined && !tree.problems.some((p) => p.path === `${publicKey}/profile.txt`)) {
-    problems.push(`you have no profile yet. Make one with "nntp2 profile --handle <h>".`);
+    problems.push(`you have no profile yet. Make one with "nntp2 identity set --handle <h>".`);
   }
   const named = new Set(tree.items.flatMap((i) => i.files));
   for (const name of tree.files) {
@@ -675,9 +675,14 @@ export async function publish(meDir: string, keyFile: string, branch?: string): 
     try {
       await push(meDir);
     } catch (e) {
+      const message = e instanceof Error ? e.message : String(e);
+      // Signed in to `gh` is not yet signed in for git.
+      const signIn = /could not read Username for 'https:\/\/github\.com/.test(message)
+        ? `\nGit is not signed in to GitHub. Run "gh auth login", then "gh auth setup-git".`
+        : "";
       throw new PublishError(
-        `the push failed: ${e instanceof Error ? e.message : String(e)}\n` +
-          `Your changes are committed. Run "nntp2 publish" again to push them.`,
+        `the push failed: ${message}${signIn}\n` +
+          `Your changes are committed. Run "nntp2 repository publish" again to push them.`,
       );
     }
     pushed = true;

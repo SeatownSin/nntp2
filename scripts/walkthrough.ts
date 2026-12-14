@@ -423,7 +423,7 @@ async function scenarios(facet: Page, brian: Page, phil: Page, files: Files): Pr
   await brian.until(upright, "Phil's photo");
   check(
     "11 Brian sees Phil's photo, the right way up, from their own app",
-    await brian.eval<boolean>(`${image}.src.startsWith(location.origin + "/api/files/")`),
+    await brian.eval<boolean>(`${image}.src.startsWith(location.origin + "/api/file/get/")`),
   );
   const served = `fetch(${image}.src).then((r) => r.text()).then((t) => { window.served = t; })`;
   await brian.eval(`(() => { ${served}; })()`);
