@@ -125,6 +125,20 @@ what can be wrong, and says what to do.
 Anyone can check that an item was written by its author, using only the
 files. The host stores and serves files and is trusted for nothing else.
 
+### Reading and publishing
+
+1. **Content repositories are public.** Anyone reads them anonymously, over
+   HTTPS, with no sign-in. Nothing in nntp2 reads content through a sign-in
+   that a central server gives, such as GitHub's, and nothing tries one way
+   of signing in after another.
+2. **Privacy comes from encryption, never from a sign-in.** A private post
+   is encrypted, and published in the same public repository.
+3. **Only you publish to your repository.** This is the one place that
+   needs a sign-in: plain `git push`, signed in however git on your computer
+   is. Everything is signed, so someone else who could push could not write
+   as you. They could still delete or replace what you published, so the
+   sign-in still matters.
+
 ## How it is arranged
 
 ### Code and content
