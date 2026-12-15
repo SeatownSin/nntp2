@@ -76,7 +76,8 @@ to delete the branch. See "Experiments on a branch" in the
 [README](../README.md#experiments-on-a-branch).
 
 `npm run walkthrough` runs scenarios 2 to 24 in Chrome by itself. It checks
-that scenario 1 is done, and does not do it.
+that scenario 1 is done, and does not do it. `npm run smoke` stops after
+scenario 3, and needs only Brian and Phil.
 
 ## 1. Everyone publishes their profile
 

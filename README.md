@@ -753,6 +753,7 @@ npm run sim -- --branch try-1 --newer philLapsley
 npm run experiment -- reset try-1        delete the branch and the checkouts
 npm run experiment -- list               the experiments on this machine
 npm run walkthrough                      run docs/walkthrough.md in Chrome on a branch, then reset
+npm run smoke                            the same, but only its first scenarios
 ```
 
 1. Each person gets a checkout of their own in
@@ -777,7 +778,10 @@ npm run walkthrough                      run docs/walkthrough.md in Chrome on a 
 7. `walkthrough` runs as you, `brianKantor` and `philLapsley`. Your handle
    has to be `facetcounter-test`, and everyone has to start with no posts and
    no connections. A run that fails keeps the branch to look at, as `--keep`
-   does.
+   does. `smoke` runs scenarios 2 and 3 alone, a post, a connection, a reply
+   and a reaction, as `brianKantor` and `philLapsley`. It publishes nothing as
+   you. Use it for a quick look after a change, and run all of `walkthrough`
+   when you change what a scenario shows.
 8. `--newer` shows what an upgrade to a newer format is like, when there is
    none yet. It runs the user it names, and can be given more than once, on a
    copy of this checkout with one more version of the format in it. Only such
