@@ -4,7 +4,10 @@
  * repositories, then deletes the branch. Your handle has to be
  * facetcounter-test, the name the scenarios look for.
  *
- *     npm run walkthrough -- [--branch <name>] [--keep]
+ *     npm run walkthrough -- [--smoke] [--branch <name>] [--keep]
+ *
+ * `--smoke`, which is `npm run smoke`, stops after scenario 3. Those need only
+ * brianKantor and philLapsley, so nothing is published as you.
  *
  * It starts the app with `scripts/sim.sh --branch`, and drives Chrome with no
  * window over its DevTools protocol. `--keep` leaves the branch and the
@@ -315,19 +318,19 @@ function writeFiles(dir: string): Files {
   };
 }
 
-/**
- * The scenarios, numbered as in docs/walkthrough.md. `restart` starts
- * everyone's app again, with the trial format for the people it names.
- */
-async function scenarios(
-  facet: Page,
-  brian: Page,
-  phil: Page,
-  files: Files,
-  restart: (newer: readonly string[]) => Promise<void>,
-): Promise<void> {
-  const everyone = [facet, brian, phil];
+/** The lines that the first scenarios copied, for the later ones to add people with. */
+interface Lines {
+  readonly brianLine: Share;
+  readonly philLine: Share;
+}
 
+/**
+ * Scenarios 2 and 3, numbered as in docs/walkthrough.md: a post, a connection,
+ * a reply and a reaction, each published and fetched. A smoke test is these
+ * alone, and the whole walkthrough starts with them. Only Brian and Phil act,
+ * so `everyone` can be the two of them.
+ */
+async function firstScenarios(everyone: readonly Page[], brian: Page, phil: Page): Promise<Lines> {
   for (const p of everyone) {
     await p.sees("Everything is published");
     await p.sees("No posts yet.");
@@ -364,6 +367,23 @@ async function scenarios(
   await phil.feedHas("👍 1");
   check("3 Phil sees the reply and the reaction", true);
   await phil.publish();
+  return { brianLine, philLine };
+}
+
+/**
+ * The scenarios from 4 on, which start where `firstScenarios` ended.
+ * `restart` starts everyone's app again, with the trial format for the people
+ * it names.
+ */
+async function laterScenarios(
+  facet: Page,
+  brian: Page,
+  phil: Page,
+  { brianLine, philLine }: Lines,
+  files: Files,
+  restart: (newer: readonly string[]) => Promise<void>,
+): Promise<void> {
+  const everyone = [facet, brian, phil];
 
   await facet.add(brianLine, "brian");
   await facet.feedHas("that is not here");
@@ -869,20 +889,24 @@ async function startApps(
 }
 
 const { values } = parseArgs({
-  options: { branch: { type: "string", default: "walkthrough" }, keep: { type: "boolean", default: false } },
+  options: {
+    smoke: { type: "boolean", default: false },
+    branch: { type: "string" },
+    keep: { type: "boolean", default: false },
+  },
 });
+// Each has a branch of its own, so that one that failed and was kept does not stop the other.
+const branch = values.branch ?? (values.smoke ? "smoke" : "walkthrough");
 const experiment = (...args: string[]) =>
   spawnSync(process.execPath, [path.join(root, "scripts/experiment.ts"), ...args], { encoding: "utf8" });
 
-const where = experiment("dir", values.branch);
+const where = experiment("dir", branch);
 if (where.status !== 0) {
   process.stderr.write(where.stderr);
   process.exit(2);
 }
 if (fs.existsSync(where.stdout.trim())) {
-  console.error(
-    `There is already an experiment ${values.branch}. Run "npm run experiment -- reset ${values.branch}" first.`,
-  );
+  console.error(`There is already an experiment ${branch}. Run "npm run experiment -- reset ${branch}" first.`);
   process.exit(1);
 }
 
@@ -909,7 +933,7 @@ process.on("SIGINT", () => {
   process.exit(130);
 });
 
-const USERS = ["me", "brianKantor", "philLapsley"];
+const USERS = values.smoke ? ["brianKantor", "philLapsley"] : ["me", "brianKantor", "philLapsley"];
 const pages: Page[] = [];
 
 async function restart(newer: readonly string[]): Promise<void> {
@@ -918,19 +942,21 @@ async function restart(newer: readonly string[]): Promise<void> {
   stop(apps);
   // The ports have to be free again.
   await sleep(2000);
-  const urls = await startApps(values.branch, USERS, apps, newer);
+  const urls = await startApps(branch, USERS, apps, newer);
   for (const [i, page] of pages.entries()) await page.go(urls[i]!);
-  for (const page of pages) await page.sees(`branch ${values.branch}`);
+  for (const page of pages) await page.sees(`branch ${branch}`);
 }
 
 try {
-  const urls = await startApps(values.branch, USERS, apps);
+  const urls = await startApps(branch, USERS, apps);
   const browser = await startChrome(path.join(temp, "chrome"), chrome);
-  for (const [i, name] of ["facetcounter-test", "brianKantor", "philLapsley"].entries()) {
-    pages.push(await Page.open(name, browser, urls[i]!));
+  for (const [i, user] of USERS.entries()) {
+    pages.push(await Page.open(user === "me" ? "facetcounter-test" : user, browser, urls[i]!));
   }
-  for (const page of pages) await page.sees(`branch ${values.branch}`);
-  await scenarios(pages[0]!, pages[1]!, pages[2]!, writeFiles(temp), restart);
+  for (const page of pages) await page.sees(`branch ${branch}`);
+  const [phil, brian, facet] = pages.toReversed() as [Page, Page, Page?];
+  const lines = await firstScenarios(pages, brian, phil);
+  if (facet !== undefined) await laterScenarios(facet, brian, phil, lines, writeFiles(temp), restart);
   for (const page of pages)
     check(
       `${page.name}: no errors in the page${page.errors.map((e) => `\n     ${e}`).join("")}`,
@@ -952,14 +978,14 @@ if (failures > 0) {
 stopAll();
 await sleep(1000);
 
-if (failures === 0) console.log("\nEvery scenario passed.");
+if (failures === 0) console.log(values.smoke ? "\nScenarios 2 and 3 passed." : "\nEvery scenario passed.");
 else console.log(`\n${failures} failed.`);
 if (failures === 0 && !values.keep) {
-  const done = experiment("reset", values.branch);
+  const done = experiment("reset", branch);
   process.stdout.write(done.stdout + done.stderr);
   if (done.status !== 0) failures++;
   fs.rmSync(temp, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
 } else if (fs.existsSync(where.stdout.trim())) {
-  console.log(`Kept. To delete it: npm run experiment -- reset ${values.branch}`);
+  console.log(`Kept. To delete it: npm run experiment -- reset ${branch}`);
 }
 process.exit(failures === 0 ? 0 : 1);

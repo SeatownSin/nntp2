@@ -161,4 +161,6 @@ does is in "The local app" in the [README](../../../README.md).
 3. `npm run walkthrough` runs [docs/walkthrough.md](../../../docs/walkthrough.md)
    in Chrome. `npm run check` does not, because it publishes to a branch on
    GitHub. When you change what a scenario shows, change
-   `scripts/walkthrough.ts` and the document with it.
+   `scripts/walkthrough.ts` and the document with it. `npm run smoke` is
+   scenarios 2 and 3 of the same script, for a quick look. Keep it that short:
+   put a new scenario after them, in `laterScenarios`.
