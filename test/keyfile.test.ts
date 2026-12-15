@@ -33,6 +33,15 @@ function accessList(file: string): string {
   return fs.readFileSync(saved, "utf16le").split(/\r?\n/)[1]!.trim();
 }
 
+/**
+ * How an access list names the account with `sid`. It gives the built-in
+ * Administrator, whose SID ends in -500 and which GitHub's Windows runners
+ * use, as "LA".
+ */
+function trustee(sid: string): string {
+  return sid.endsWith("-500") ? "LA" : sid;
+}
+
 function mySid(): string {
   const who = spawnSync(system("whoami.exe"), ["/user", "/fo", "csv", "/nh"], { encoding: "utf8" });
   return /"(S-[0-9-]+)"\s*$/.exec(who.stdout)![1]!;
@@ -45,7 +54,7 @@ test("on Windows, the key file is for its owner alone, in a folder that everyone
   const keyFile = path.join(dir, "keys", "identity.key");
   const identity = await createKeyFile(path.join(dir, "me"), keyFile);
   // Protected, so it takes nothing from its folder, and one entry: every right for the user.
-  assert.equal(accessList(keyFile), `D:PAI(A;;FA;;;${mySid()})`);
+  assert.equal(accessList(keyFile), `D:PAI(A;;FA;;;${trustee(mySid())})`);
   assert.equal(fs.readFileSync(keyFile, "utf8"), identity.secret + "\n");
 });
 

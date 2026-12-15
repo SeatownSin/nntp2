@@ -71,7 +71,7 @@ foreach ($tool in $tools.Keys) {
   if (Works $tool) { Have $tool } else { Missing $tool; $need += $tool }
 }
 if ($need.Count -gt 0) {
-  if (-not (Get-Command winget -ErrorAction SilentlyContinue)) {
+  if (-not (Works winget)) {
     Stop-Install ("winget, which installs programs, is not on this computer. Install these yourself, then run install\install.cmd again:`n" +
       "  git   https://git-scm.com/download/win`n" +
       "  gh    https://cli.github.com`n" +

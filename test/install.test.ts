@@ -198,6 +198,7 @@ function runOnWindows(
     }
     if (winget) {
       stub(bin, "winget", [
+        'if "%1"=="--version" exit /b 0',
         'echo winget %*>>"%LOG%"',
         ...(installs ? [] : [`exit /b ${wingetExit}`]),
         'if "%3"=="Git.Git" copy /y "%SPARE%\\git.cmd" "%BIN%\\git.cmd" >nul',
@@ -205,6 +206,9 @@ function runOnWindows(
         'if "%3"=="jdx.mise" copy /y "%SPARE%\\mise.cmd" "%BIN%\\mise.cmd" >nul',
         `exit /b ${wingetExit}`,
       ]);
+    } else {
+      // One that does not run, so that the real winget on the computer's own path is never found.
+      stub(bin, "winget", ["exit /b 127"]);
     }
     // Windows does not tell PATH from Path, and two of them would be one at random.
     const env = Object.fromEntries(Object.entries(process.env).filter(([k]) => k.toLowerCase() !== "path"));
