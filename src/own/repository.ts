@@ -27,8 +27,9 @@ import { readOwnProfile } from "./profile.ts";
  * git ignore the key file. Running it again with the same URL only does the
  * second part. Refuses when `meDir` holds anything else, and never deletes
  * or overwrites it. Refuses a repository that is not a content repository,
- * such as this code repository pasted by mistake. A failed clone leaves
- * nothing behind that it made.
+ * such as this code repository pasted by mistake. It clones beside `meDir`
+ * and moves the whole clone into place at the end, so a failed clone leaves
+ * nothing behind, and a key made in `meDir` meanwhile is safe.
  *
  * With `branch`, a new clone is put on that branch, made from the default
  * branch if `url` does not have it. Refuses a repository with nothing
@@ -36,28 +37,50 @@ import { readOwnProfile } from "./profile.ts";
  * its default branch, which everyone reads and GitHub will not delete.
  */
 export async function initRepository(meDir: string, keyFile: string, url: string, branch?: string): Promise<Status> {
-  const made = await claimDir(meDir, url);
-  if (made === "cloned already") {
-    checkContentRepository(meDir, url);
-  } else {
-    try {
-      await clone(url, meDir);
-      if (branch !== undefined) {
-        if (!hasCommits(meDir)) {
-          throw new Error(`${url} has nothing published yet. Publish it without a branch first, then start ${branch}.`);
-        }
-        await checkoutBranch(meDir, branch);
-      }
-      checkContentRepository(meDir, url);
-    } catch (e) {
-      if (made === "created") await fs.rm(meDir, { recursive: true, force: true });
-      else await emptyDir(meDir);
-      throw e;
-    }
-  }
+  if ((await claimDir(meDir, url)) === "cloned already") checkContentRepository(meDir, url);
+  else await cloneInto(meDir, url, branch);
   await keepBytesOf(meDir, keyFile);
   await ignoreKeyFile(meDir, keyFile);
   return ownStatus(meDir, keyFile);
+}
+
+/** Does the cloning for `initRepository`, and never deletes anything in `meDir`. */
+async function cloneInto(meDir: string, url: string, branch?: string): Promise<void> {
+  const parent = path.dirname(path.resolve(meDir));
+  await fs.mkdir(parent, { recursive: true });
+  // Beside `meDir`, because a rename works only within one disk.
+  const incoming = await fs.mkdtemp(path.join(parent, ".incoming-"));
+  try {
+    // `mkdtemp` makes a directory that only its owner can read. Git makes this one as it would make `meDir`.
+    const copy = path.join(incoming, "me");
+    await clone(url, copy);
+    if (branch !== undefined) {
+      if (!hasCommits(copy)) {
+        throw new Error(`${url} has nothing published yet. Publish it without a branch first, then start ${branch}.`);
+      }
+      await checkoutBranch(copy, branch);
+    }
+    checkContentRepository(copy, url);
+    await moveInto(meDir, copy, url);
+  } finally {
+    await fs.rm(incoming, { recursive: true, force: true });
+  }
+}
+
+/**
+ * Moves the clone of `url` at `copy` to `meDir`, which was free before the
+ * clone began. Something may have been made there since, and that stays:
+ * throws for it as `claimDir` does, unless it is a clone of `url` too.
+ */
+async function moveInto(meDir: string, copy: string, url: string): Promise<void> {
+  try {
+    // Both fail, and change nothing, when `meDir` holds anything.
+    if (await exists(meDir)) await fs.rmdir(meDir);
+    await fs.rename(copy, meDir);
+  } catch (e) {
+    if ((await claimDir(meDir, url)) !== "cloned already") throw e;
+    checkContentRepository(meDir, url);
+  }
 }
 
 /**
@@ -107,11 +130,6 @@ export async function claimDir(meDir: string, url: string): Promise<"created" | 
     );
   }
   return "empty";
-}
-
-/** Removes everything inside `dir`, which `claimDir` found empty. */
-async function emptyDir(dir: string): Promise<void> {
-  for (const entry of await fs.readdir(dir)) await fs.rm(path.join(dir, entry), { recursive: true, force: true });
 }
 
 /**
