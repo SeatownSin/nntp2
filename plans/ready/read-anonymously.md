@@ -26,8 +26,9 @@ and nothing reads content through a sign-in that a central server gives.
    `url.https://github.com/.insteadOf` for `git@github.com:` and
    `ssh://git@github.com/`, for that one run of git. The address in the
    profile does not change. An address on any other host is read as it is
-   written, still with no sign-in. The git-hosts plan can add more hosts
-   to the list.
+   written, still with no sign-in. GitHub is the only host with this rule,
+   because it is the only one with SSH addresses in profiles already. From
+   now on nobody is given one: see "Two addresses".
 3. Listing an account's repositories for `connection find` asks GitHub's API
    with no sign-in only. When GitHub's hourly limit is reached, it says so and
    says when to try again, from the `x-ratelimit-reset` header.
@@ -48,6 +49,45 @@ and nothing reads content through a sign-in that a central server gives.
 2. The token in `.env` is used for pushing to your own repository and nothing
    else. `.env.example` says so.
 3. `repository create` still uses gh.
+
+### Two addresses
+
+`origin` is the address you push to, and also the one that "Copy my connection
+info" gives to other people. With `gh` set to use SSH, people are given an
+address that they need an SSH key to read. The two are now kept apart, in the
+two places that git has for them.
+
+1. `remote.origin.url` is the public address, where people read you.
+   `remote.origin.pushurl` is where this computer pushes, and is set only when
+   it is another one. Git pushes there by itself, and still counts what is not
+   pushed.
+2. `publicAddress` in `src/githubaddress.ts` gives the address people read for
+   one that the user gave:
+   1. Any form of an address on github.com gives the one over HTTPS.
+   2. An SSH address on any other host gives nothing, because the public one
+      cannot be known from it.
+   3. Anything else, such as another HTTPS address or a path, stays as it is.
+3. `repository init` takes the address, and `push` for the one to push to, if
+   it is another. The command has `--push`.
+   1. Given an SSH address on GitHub alone, it keeps the HTTPS one as `url` and
+      the given one as `pushurl`. `repository create` does this too, because it
+      calls the same code.
+   2. Given an SSH address on another host alone, it refuses: "People read you
+      over HTTPS. Give that address, and this one as the address to push to."
+   3. It clones from the public address with no sign-in. A private repository
+      is then found while setting up, and not by the first person who tries to
+      read it.
+   4. An address with a password in it is refused. This is the part of
+      `issues/open/credentials-in-address.md` that is about `me/`.
+4. `location` in `Status` is the public address, read from
+   `remote.origin.url` in the clone's own settings and put through
+   `publicAddress`. `git remote get-url` would apply the user's own
+   `insteadOf` rules, which can turn it back into SSH.
+5. A `me/` from before this, or cloned by hand, can have SSH as its `url`.
+   Nothing in it is changed. On GitHub, `publicAddress` gives the right
+   address. On any other host there is no `location`, and in place of "Copy my
+   connection info" the profile page gives the two `git remote set-url`
+   commands that put it right.
 
 ### Troubleshooting
 
@@ -74,7 +114,10 @@ and nothing reads content through a sign-in that a central server gives.
 4. `src/troubleshoot.ts`: the checks above.
 5. `app/`: take out the switch, the hook, the `git` sent with requests and
    the stored mode.
-6. The documents.
+6. The two addresses: `publicAddress`, `repository init` with `push`,
+   `location` in `Status`, and a second box in the setup screen, "Address to
+   push to, if it is another one".
+7. The documents.
 
 ## Tests
 
@@ -94,6 +137,17 @@ and nothing reads content through a sign-in that a central server gives.
    that works, one that is not found and one that asks for a sign-in.
 8. The app: no switch in the header or in "Add connection", and no `git` in
    any request.
+9. `publicAddress`, for each form of address on GitHub, an SSH address on
+   another host, an HTTPS one and a path.
+10. `repository init` with each of these:
+    1. An SSH address on GitHub: `url` and `pushurl` are as above.
+    2. An SSH address on another host alone, and one with a password: each is
+       refused, and nothing is left behind.
+    3. Two local repositories: the clone is from the first, a publish goes to
+       the second, and afterwards nothing is waiting to be pushed.
+11. A `me/` whose `url` is SSH on GitHub gives an HTTPS `location`, and its
+    settings do not change. This also holds when the user has an `insteadOf`
+    rule that turns HTTPS into SSH.
 
 ## Docs and skills
 
@@ -102,6 +156,7 @@ and nothing reads content through a sign-in that a central server gives.
    2. The `connection pull` item that describes `--git`.
    3. "The local app", for the top of the page.
    4. "A GitHub token".
+   5. The `repository init` item, and its line in the command list.
 2. **Other documents:** `.env.example`, `docs/walkthrough.md`, which clicks
    the switch, and `site/verbs.ts`.
 3. **Skills:** app, commands, connections, front-end and verbs.
@@ -111,4 +166,6 @@ and nothing reads content through a sign-in that a central server gives.
 1. With gh signed out, no token and no SSH key, the app adds and fetches Phil
    by his `git@github.com:` address.
 2. Publishing still works with the sign-in that git has.
-3. `npm run check` passes.
+3. With `gh` set to use SSH, "Copy my connection info" gives an `https://`
+   address, and publishing goes over SSH.
+4. `npm run check` passes.

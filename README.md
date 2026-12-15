@@ -138,6 +138,11 @@ files. The host stores and serves files and is trusted for nothing else.
    is. Everything is signed, so someone else who could push could not write
    as you. They could still delete or replace what you published, so the
    sign-in still matters.
+4. **You publish to one place, and it has two addresses.** One is public,
+   and is where people read you. The other is where your computer pushes, and
+   nobody else needs it. They are often the same. With an SSH key they are
+   not: you push to `git@github.com:<account>/<name>.git`, and people read
+   `https://github.com/<account>/<name>.git`.
 
 ## How it is arranged
 

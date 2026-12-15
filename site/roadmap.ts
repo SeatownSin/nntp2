@@ -63,6 +63,8 @@ export const THEMES: Readonly<Record<string, string>> = {
   pull: "Identity and connections",
   verify: "Identity and connections",
   "publish-modes": "Identity and connections",
+  "read-anonymously": "Identity and connections",
+  "connections-page": "Identity and connections",
 
   "private-posts": "Privacy",
   signal: "Privacy",
@@ -78,6 +80,7 @@ export const THEMES: Readonly<Record<string, string>> = {
   tags: "Groups and community",
   events: "Groups and community",
 
+  "where-you-publish": "Hosting and reach",
   "git-hosts": "Hosting and reach",
   "move-host": "Hosting and reach",
   "static-hosting": "Hosting and reach",

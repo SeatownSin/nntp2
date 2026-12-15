@@ -1,5 +1,7 @@
 # Any git host
 
+After: where-you-publish
+
 ## Goal
 
 A user can keep their content repository on GitHub, on Codeberg, on a Forgejo
@@ -14,6 +16,11 @@ today by giving its URL to `repository init`. What is for GitHub alone is
 making the repository, the token in `.env`, some messages and the installer.
 This plan changes those. The format does not change: a `location` is a git
 URL already.
+
+Reading needs nothing here: every host is read over HTTPS with no sign-in. A
+new host is one more destination, as where-you-publish describes them. It
+fills in the same card and is one more answer to the same question, which is
+why that plan comes first.
 
 ### Hosts
 
@@ -40,9 +47,12 @@ URL already.
    refused, with: "Make the repository there yourself, then give its URL."
 3. The checks are the ones it makes now: `me/` is free, the user is signed
    in, the repository is public, and the `branch` setting allows it.
-4. The first setup screen asks where to keep the posts: "GitHub", "Codeberg"
-   or "Another server", which asks for its address. "GitHub" is chosen to
-   start with. "Use a repository you made yourself" stays below.
+4. "Where should your posts be kept?" in the first setup step gets two
+   answers after "GitHub": "Codeberg", and "A Forgejo or Gitea server", which
+   asks for its address. "A git repository you made yourself" stays last.
+5. Forgejo gives both addresses of a repository, `clone_url` and `ssh_url`.
+   The first is always the one people read. The second is the one to push to
+   when there is no token to push with.
 
 ### Tokens
 
@@ -54,12 +64,15 @@ URL already.
 3. `quietEnv` in `src/git.ts` sets up each host as it does GitHub: the token
    is given to that host alone, over HTTPS, and comes from the environment,
    so that it is never in a URL, a file, an argument or what git prints.
-   `git@<host>:` addresses go over HTTPS when the host has a token.
+   `git@<host>:` addresses go over HTTPS when the host has a token. This is
+   for pushing to the user's own repository, and reading never gets a token.
 4. The token is how `forgejo.ts` signs in, and is the only way. With no token
    for the host, `repository create` says which page of the server makes one,
    what it has to allow, and the line to put in `.env`.
 5. A user who has an SSH key on the host needs no token to publish, only to
    have the repository made for them.
+6. `destination` in `Status`, and the advice of `repository test`, know the
+   token of each host as they know GitHub's.
 
 ### Messages and the installer
 
@@ -76,8 +89,8 @@ URL already.
 
 ### Left out
 
-1. Finding someone by their username on a host other than GitHub, and
-   "Troubleshoot" for one. "Add connection" takes the repository's address.
+1. Finding someone by their username on a host other than GitHub. "Add
+   connection" takes the repository's address.
 2. Moving a repository from one host to another. The address is in the
    profile of everyone who reads you, and they would stop getting anything
    new: [move-host](../todo/move-host.md).
@@ -108,6 +121,8 @@ URL already.
 5. `repository create` without `host` does what it does now.
 6. The setup screen sends the host that was chosen, and the installer does not
    run `gh auth login` for another host.
+7. A repository made with `forgejo.ts` has its HTTPS address as the one people
+   read, also when it is pushed to over SSH.
 
 ## Docs and skills
 

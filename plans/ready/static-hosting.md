@@ -1,6 +1,6 @@
 # Flat files on a CDN
 
-After: index-json
+After: index-json, where-you-publish
 
 ## Goal
 
@@ -13,7 +13,9 @@ This is about where the data is fetched from: what a connection's `location`
 points at. The page that shows it is [browser-reader](../todo/browser-reader.md).
 
 Build [index-json](index-json.md) first. A static host cannot list a
-directory, so a reader has no other way to find the files.
+directory, so a reader has no other way to find the files. Build
+[where-you-publish](where-you-publish.md) first too: a static host is one more
+destination, shown on its card and chosen in its question.
 
 ## Design
 
@@ -39,8 +41,9 @@ where the files come from.
 published yet, and keeps the user's history. It needs no git host, and the
 app does not speak of it.
 
-1. Its `origin` is the `files+https` address. `remoteUrl` then gives the
-   `location` for both kinds, and the app's status needs no second way.
+1. Its `origin` is the `files+https` address, the public one. `location` is
+   then found the same way for both kinds. Where the files are put is in the
+   settings, and not in git's `pushurl`.
 2. After an upload, `refs/remotes/origin/<branch>` is set to the commit that
    was uploaded. `unpushed` then counts as it does now, with no record kept
    anywhere else.
@@ -96,9 +99,27 @@ bytes. Everything else has one minute.
 3. If it has one user's tree, it downloads it into `me/`, checks it and
    commits it, so a user with a backup of their key can carry on from another
    computer. With more than one tree, it refuses, as for a git repository.
-4. The first setup screen keeps "Use a repository you made yourself", which
-   becomes "Use a repository or a static host of your own". The README says
-   how to set up a bucket. The screen never asks for the secret.
+4. "Where should your posts be kept?" in the first setup step gets one more
+   answer, "A bucket or a web server", which asks for the public address. If
+   settings are missing it names them. The README says how to set up a bucket.
+   The screen never asks for the secret.
+
+### The card and the test
+
+1. "Where you publish" says the public address under "People read you at".
+   "You publish with" is the bucket and its endpoint, or the folder. For a
+   bucket it says that the key in `.env` signs in, and never shows the key or
+   its id.
+2. `repository test` gives the same three checks:
+   1. **Anyone can read it.** The index is fetched through the public address.
+      Before the first publish there is none, so the file that the second
+      check puts there is fetched instead.
+   2. **You can publish to it.** A small file, `<public key>/nntp2-test.txt`, is
+      put on the target and then deleted, also when a check fails. A bucket
+      has no way to ask without writing. If the delete fails, the check says
+      so, and the next publish deletes the file.
+   3. **Nothing there is newer.** The index on the target is the one that this
+      computer last published.
 
 ### Pulling
 
@@ -174,7 +195,8 @@ The README says these where it describes the choice:
 4. `src/targets/directory.ts`, and publishing to it.
 5. `repository init`, with an empty target and with one that has a tree.
 6. `src/targets/s3.ts`, the settings and the secrets.
-7. The setup screen, the messages, and the README on setting up a bucket.
+7. The setup screen, the card, `repository test`, the messages, and the
+   README on setting up a bucket.
 
 Steps 1 to 3 let people read someone who publishes this way, and can be a
 pull request of their own. They should reach people before the rest.
@@ -199,6 +221,9 @@ pull request of their own. They should reach people before the rest.
    against a small server in the test. The secret is in no error.
 8. `directory.ts` refuses `me/`, and no target ever gets `identity.key`.
 9. With a branch set, nothing is uploaded.
+10. `repository test`, for a directory: all is well before the first publish
+    and after it, it leaves no file behind, and a target that cannot be
+    written to fails the second check alone once something is published.
 
 ## Docs and skills
 
