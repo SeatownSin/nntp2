@@ -50,6 +50,7 @@ export const THEMES: Readonly<Record<string, string>> = {
   "render-markdown": "Writing and reading",
   "reposts-and-quotes": "Writing and reading",
   mentions: "Writing and reading",
+  acknowledgements: "Writing and reading",
   "multiple-refs": "Writing and reading",
   "web-annotations": "Writing and reading",
 
