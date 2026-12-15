@@ -4,23 +4,34 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { test } from "node:test";
+import { pathToFileURL } from "node:url";
 import { resolvePath, root } from "../src/config.ts";
+import { NEEDS_BASH } from "./helpers.ts";
+
+/** An absolute path as this system writes it: `/repo` is `C:\\repo` on Windows. */
+const abs = (p: string): string => path.resolve(p);
+
+/** What a fresh process imports to read the configuration. */
+const configModule = JSON.stringify(pathToFileURL(path.join(root, "src/config.ts")).href);
 
 test("relative paths resolve against the base, not the current directory", () => {
-  assert.equal(resolvePath("/repo", "me"), path.join("/repo", "me"));
-  assert.equal(resolvePath("/repo", "/elsewhere/me"), "/elsewhere/me");
+  assert.equal(resolvePath(abs("/repo"), "me"), path.join(abs("/repo"), "me"));
+  assert.equal(resolvePath(abs("/repo"), abs("/elsewhere/me")), abs("/elsewhere/me"));
 });
 
 test("a leading ~ means the home directory", () => {
-  assert.equal(resolvePath("/repo", "~/keys/id.key"), path.join(os.homedir(), "keys/id.key"));
-  assert.equal(resolvePath("/repo", "~"), os.homedir());
-  assert.equal(resolvePath("/repo", "~user/x"), path.join("/repo", "~user/x"));
+  assert.equal(resolvePath(abs("/repo"), "~/keys/id.key"), path.join(os.homedir(), "keys/id.key"));
+  assert.equal(resolvePath(abs("/repo"), "~"), os.homedir());
+  assert.equal(resolvePath(abs("/repo"), "~user/x"), path.join(abs("/repo"), "~user/x"));
+  // A Windows path may use either separator. Elsewhere "\\" can be part of a name.
+  const backslash = process.platform === "win32" ? path.join(os.homedir(), "keys") : path.join(abs("/repo"), "~\\keys");
+  assert.equal(resolvePath(abs("/repo"), "~\\keys"), backslash);
 });
 
 // Loads the config in a fresh process, so the test controls the environment
 // and the directory the tool is run from.
 function load(env: Record<string, string>, cwd: string): Record<string, string> {
-  const script = `import { config } from ${JSON.stringify(path.join(root, "src/config.ts"))};
+  const script = `import { config } from ${configModule};
     console.log(JSON.stringify(config));`;
   const result = spawnSync(process.execPath, ["--input-type=module", "-e", script], {
     cwd,
@@ -58,25 +69,25 @@ test("the repository's config directory is used by default", () => {
 
 test("environment variables override the files", () => {
   const config = load(
-    { NODE_CONFIG_DIR: committed(), NNTP2_ME_DIR: "/tmp/elsewhere", NNTP2_KEY_FILE: "~/id.key" },
+    { NODE_CONFIG_DIR: committed(), NNTP2_ME_DIR: abs("/tmp/elsewhere"), NNTP2_KEY_FILE: "~/id.key" },
     os.tmpdir(),
   );
-  assert.equal(config["meDir"], "/tmp/elsewhere");
+  assert.equal(config["meDir"], abs("/tmp/elsewhere"));
   assert.equal(config["keyFile"], path.join(os.homedir(), "id.key"));
   assert.equal(config["connectionsDir"], path.join(root, "connections"));
 });
 
 test("the key file follows your content repository", () => {
-  const config = load({ NODE_CONFIG_DIR: committed(), NNTP2_ME_DIR: "/tmp/elsewhere" }, os.tmpdir());
-  assert.equal(config["keyFile"], "/tmp/elsewhere/identity.key");
+  const config = load({ NODE_CONFIG_DIR: committed(), NNTP2_ME_DIR: abs("/tmp/elsewhere") }, os.tmpdir());
+  assert.equal(config["keyFile"], path.join(abs("/tmp/elsewhere"), "identity.key"));
   assert.equal(config["connectionsDir"], path.join(root, "connections"));
 });
 
 // What the server and the scripts ask for, in a fresh process as above.
 function serverSettings(env: Record<string, string>): unknown {
-  const script = `import * as c from ${JSON.stringify(path.join(root, "src/config.ts"))};
+  const script = `import * as c from ${configModule};
     console.log(JSON.stringify([c.appPort(), c.walkthroughPort(), c.chromeSetting() ?? null,
-      c.simulationDirIn("/beside"), c.experimentsDirIn("/beside")]));`;
+      c.simulationDirIn(${JSON.stringify(abs("/beside"))}), c.experimentsDirIn(${JSON.stringify(abs("/beside"))})]));`;
   const result = spawnSync(process.execPath, ["--input-type=module", "-e", script], {
     cwd: os.tmpdir(),
     env: { PATH: process.env["PATH"] ?? "", NODE_CONFIG_DIR: committed(), ...env },
@@ -87,10 +98,12 @@ function serverSettings(env: Record<string, string>): unknown {
 }
 
 test("the server and the scripts have defaults, and the environment overrides them", () => {
-  assert.deepEqual(serverSettings({}), [4000, 4200, null, "/beside/nntp2-sim", "/beside/nntp2-experiments"]);
+  const beside = (name: string) => path.join(abs("/beside"), name);
+  assert.deepEqual(serverSettings({}), [4000, 4200, null, beside("nntp2-sim"), beside("nntp2-experiments")]);
+  const [chrome, sim, experiments] = [abs("/chrome"), abs("/sim"), abs("/experiments")];
   assert.deepEqual(
-    serverSettings({ PORT: "4100", CHROME: "/chrome", NNTP2_SIM_DIR: "/sim", NNTP2_EXPERIMENTS_DIR: "/experiments" }),
-    [4100, 4100, "/chrome", "/sim", "/experiments"],
+    serverSettings({ PORT: "4100", CHROME: chrome, NNTP2_SIM_DIR: sim, NNTP2_EXPERIMENTS_DIR: experiments }),
+    [4100, 4100, chrome, sim, experiments],
   );
 });
 
@@ -102,7 +115,7 @@ test("a bad port stops what uses it, and no other command", () => {
 });
 
 // Neither run gets as far as starting a server.
-test("sim.sh takes its settings from the same files", () => {
+test("sim.sh takes its settings from the same files", { skip: NEEDS_BASH }, () => {
   const dir = committed();
   fs.writeFileSync(path.join(dir, "local.json"), JSON.stringify({ simulation: { dir: "/no/such/sim" } }));
   const sim = (env: Record<string, string>) =>

@@ -10,6 +10,9 @@ import { execFile } from "node:child_process";
 import { githubRepository, httpsAddress } from "./githubaddress.ts";
 import type { GitMode } from "./views.ts";
 
+/** The script that installs what nntp2 needs, as this system runs it. */
+export const INSTALLER = process.platform === "win32" ? "install\\install.cmd" : "install/install.sh";
+
 /** GitHub could not be asked, or said no. The message says what to do. */
 export class GitHubError extends Error {}
 
@@ -29,7 +32,7 @@ function gh(args: readonly string[], missing?: RegExp): Promise<string | undefin
       else if (error.code === "ENOENT") {
         reject(
           new GitHubError(
-            "GitHub's command-line tool, gh, is not installed. Run install/install.sh, or find or make the repository on github.com and give its URL.",
+            `GitHub's command-line tool, gh, is not installed. Run ${INSTALLER}, or find or make the repository on github.com and give its URL.`,
           ),
         );
       } else if (error.code === 4) {

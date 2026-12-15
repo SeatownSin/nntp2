@@ -72,7 +72,8 @@ async function poster(handle: string): Promise<NewUser & { file: string }> {
     images: [{ bytes: IMAGES.png, alt: "a square" }],
   });
   await publish(user.me, user.keyFile);
-  return { ...user, file: path.join(key.author, key.id, `${key.version}.txt`) };
+  // As git and the tree name it, with "/" on every system.
+  return { ...user, file: `${key.author}/${key.id}/${key.version}.txt` };
 }
 
 /** A second computer of the user's: `me/` cloned by git alone, and the same key. */

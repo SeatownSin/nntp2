@@ -29,39 +29,54 @@ What a command is called, what it takes and how it prints are in the
    reaches GitHub: put a
    stand-in for `gh` on `PATH`, as `withGitHub` in `test/verbs.test.ts` does,
    and mock `fetch`, as `computer` in `test/gitmode.test.ts` does.
+   `test/setup.ts`, which `npm test` imports before every test file, signs
+   `gh` out and takes away every token, so a stand-in that is not found
+   fails instead of acting as the person who runs the tests. Node on Windows
+   starts only a `.exe` from the path, so a test whose stand-ins are bash
+   scripts takes `{ skip: NEEDS_BASH }` from `test/helpers.ts`.
 4. `src/git.ts` is the only file that runs git. Pass it paths relative to
-   the repository. Git resolves symlinks, and on macOS the temp directory is
-   one, so absolute paths can look like they are outside the repository.
-5. Make a clone to keep only with `clone` in `src/git.ts`. It runs `keepBytes`
+   the repository, with `/` on every system, as `forGit` in
+   `src/own/keyfile.ts` makes them. Git resolves symlinks, and on macOS the
+   temp directory is one, so absolute paths can look like they are outside
+   the repository. Every path the tools report inside a tree, such as a
+   problem's, uses `/` too, as git does.
+5. Run git with `EVERY_RUN` in `src/git.ts`, as each function there does. It
+   sets `core.longpaths`: the path of an image in a copy can pass 200
+   characters before the folder nntp2 is in is counted, and git on Windows
+   stops at 260 without it.
+6. Make a clone to keep only with `clone` in `src/git.ts`. It runs `keepBytes`
    before git writes any file, so git never changes the bytes a signature
    covers, whatever the user's settings say. Do not pass
    `-c core.autocrlf=false` instead: it does nothing about attributes
    files.
-6. A function that changes the user's content repository calls
+7. A function that changes the user's content repository calls
    `keepOwnBytes` before it reads the tree. It repairs a `me/` that the user
    cloned by hand. Every verb that changes something calls `keepBytesOf`
    first, through `defineVerb`, or the files git changed stop it when it
    reads the profile. A verb that only reads calls neither. The app's server
    also calls `keepBytesOf` when it starts, and the command
    `repository publish` before it shows what it will publish.
-7. `keepOwnBytes` restores a file only when it fails verification and the
+8. `keepOwnBytes` restores a file only when it fails verification and the
    committed one verifies. Anything else may be work that is not published,
    so never reset `me/`. A file that gives `NewerFormat` is one that a newer
    nntp2 upgraded, and putting back the committed one would undo that.
-8. Git must never ask for anything. Run it with `NEVER_ASK` in `src/git.ts`,
+9. Git must never ask for anything. Run it with `NEVER_ASK` in `src/git.ts`,
    as `git` and `quietEnv` do. A stranger chooses a connection's host, and
    what the user types would go there. It turns off the terminal, the
    programs that editors set up to ask, and the window of Git Credential
    Manager. `quietEnv` adds SSH batch mode. An unreachable connection then
-   also fails at once with a message instead of hanging the server.
-9. Give git a secret only through the environment, as `quietEnv` does with
+   also fails at once with a message instead of hanging the server. It keeps
+   the user's `core.sshCommand`, with batch mode added, because the
+   `GIT_SSH_COMMAND` it sets overrides that setting, and people on Windows set
+   it to use the SSH keys that Windows holds.
+10. Give git a secret only through the environment, as `quietEnv` does with
    the GitHub token. Never put one in a URL, an argument or git's
    configuration files: git prints URLs in its errors, and other programs
    can read the rest.
-10. Put any shape that the local app's front end also needs in
+11. Put any shape that the local app's front end also needs in
    `src/views.ts`, as types only. The front end cannot load a file that
    imports Node modules, even for its types.
-11. Only `src/cli.ts`, `src/verbs/`, `src/own/`, `src/files.ts`, `src/connections.ts`, `src/tree.ts`,
+12. Only `src/cli.ts`, `src/verbs/`, `src/own/`, `src/files.ts`, `src/connections.ts`, `src/tree.ts`,
    `src/troubleshoot.ts`, `src/github.ts` and `src/git.ts` use Node modules. The format code, and `src/feed.ts`, which
    builds the feed from items already read, must still run in a browser. See the
    [structure skill](../structure/SKILL.md).
@@ -87,6 +102,11 @@ What a command is called, what it takes and how it prints are in the
 3. Use `exists` from `src/files.ts` here. It throws when a file is there and
    cannot be read. The one in `src/connections.ts` gives false for any error,
    so that one connection's problem never stops the rest.
+4. Delete a folder with `removeDirectory`, and rename one with
+   `moveDirectory`, both in `src/files.ts`, here and in
+   `src/connections.ts`. Windows refuses both for a moment while another
+   program, often a virus scanner, has a file in the folder open, and they
+   try again.
 
 ## Acting as a user
 

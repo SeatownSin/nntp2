@@ -22,8 +22,19 @@ const NEVER_ASK = {
   GCM_INTERACTIVE: "never",
 } as const;
 
+/**
+ * Settings for every run of git. The path of an image in a copy can pass 200
+ * characters before the folder nntp2 is in is counted, and git on Windows
+ * stops at 260 without `core.longpaths`. Other systems have no such limit, and
+ * their git ignores it.
+ */
+const EVERY_RUN = ["-c", "core.longpaths=true"] as const;
+
 function git(dir: string, args: readonly string[]): { status: number | null; stdout: string } {
-  const result = spawnSync("git", ["-C", dir, ...args], { encoding: "utf8", env: { ...process.env, ...NEVER_ASK } });
+  const result = spawnSync("git", [...EVERY_RUN, "-C", dir, ...args], {
+    encoding: "utf8",
+    env: { ...process.env, ...NEVER_ASK },
+  });
   if (result.error !== undefined) throw new Error(`could not run git: ${result.error.message}`);
   return { status: result.status, stdout: result.stdout };
 }
@@ -54,9 +65,39 @@ export function quietEnv(env: NodeJS.ProcessEnv = process.env): NodeJS.ProcessEn
   return {
     ...env,
     ...NEVER_ASK,
-    GIT_SSH_COMMAND: env["GIT_SSH_COMMAND"] ?? "ssh -o BatchMode=yes",
+    GIT_SSH_COMMAND: env["GIT_SSH_COMMAND"] ?? `${sshCommand(env) ?? "ssh"} -o BatchMode=yes`,
     ...(env["NNTP2_GITHUB_TOKEN"] ? githubTokenConfig(env) : {}),
   };
+}
+
+/** The `core.sshCommand` that git has for each set of variables that say where its settings are. */
+const sshCommands = new Map<string, string | undefined>();
+
+/**
+ * The `core.sshCommand` the user set up, or undefined. People on Windows set
+ * it to use the SSH keys that Windows holds, and `GIT_SSH_COMMAND` would
+ * override it. Asked once for each place git's settings can be.
+ */
+function sshCommand(env: NodeJS.ProcessEnv): string | undefined {
+  const where = [
+    "GIT_CONFIG_GLOBAL",
+    "GIT_CONFIG_SYSTEM",
+    "GIT_CONFIG_NOSYSTEM",
+    "HOME",
+    "USERPROFILE",
+    "XDG_CONFIG_HOME",
+  ];
+  const key = JSON.stringify(where.map((name) => env[name]));
+  if (!sshCommands.has(key)) {
+    // From the temporary folder, which is no repository, so no repository's own settings are read.
+    const { stdout } = spawnSync("git", ["config", "--get", "core.sshCommand"], {
+      cwd: os.tmpdir(),
+      encoding: "utf8",
+      env,
+    });
+    sshCommands.set(key, stdout?.trim() || undefined);
+  }
+  return sshCommands.get(key);
 }
 
 /**
@@ -167,7 +208,7 @@ export async function gitVersion(): Promise<string> {
 /** Runs git without blocking. Throws an Error holding git's message on failure. */
 function gitAsync(args: readonly string[], cwd?: string, env = quietEnv()): Promise<string> {
   return new Promise((resolve, reject) => {
-    execFile("git", args, { cwd, env, timeout: 60_000 }, (error, stdout, stderr) => {
+    execFile("git", [...EVERY_RUN, ...args], { cwd, env, timeout: 60_000 }, (error, stdout, stderr) => {
       if (error === null) {
         resolve(stdout);
         return;
@@ -267,7 +308,7 @@ export async function peek(
       }
       return found;
     } finally {
-      fs.rmSync(dir, { recursive: true, force: true });
+      fs.rmSync(dir, { recursive: true, force: true, maxRetries: 5 });
     }
   });
 }
@@ -320,7 +361,9 @@ export async function update(dir: string, branch?: string, mode?: GitMode): Prom
 
 /** The bytes of `file`, a path relative to the repository, as committed at `HEAD`. */
 export function committedBytes(dir: string, file: string): Uint8Array<ArrayBuffer> {
-  const result = spawnSync("git", ["-C", dir, "cat-file", "blob", `HEAD:${file}`], { maxBuffer: 64 * 1024 * 1024 });
+  const result = spawnSync("git", [...EVERY_RUN, "-C", dir, "cat-file", "blob", `HEAD:${file}`], {
+    maxBuffer: 64 * 1024 * 1024,
+  });
   if (result.error !== undefined) throw new Error(`could not run git: ${result.error.message}`);
   if (result.status !== 0) throw new Error(`could not read what is committed at ${file}`);
   return new Uint8Array(result.stdout);
@@ -395,7 +438,10 @@ export function commit(dir: string, paths: readonly string[], message: string, a
     GIT_COMMITTER_EMAIL: author.email,
   };
   const run = (args: readonly string[]) => {
-    const result = spawnSync("git", ["-C", dir, "-c", "commit.gpgsign=false", ...args], { encoding: "utf8", env });
+    const result = spawnSync("git", [...EVERY_RUN, "-C", dir, "-c", "commit.gpgsign=false", ...args], {
+      encoding: "utf8",
+      env,
+    });
     if (result.error !== undefined) throw new Error(`could not run git: ${result.error.message}`);
     if (result.status !== 0) throw new Error(`git ${args[0]} failed: ${result.stderr.trim()}`);
   };

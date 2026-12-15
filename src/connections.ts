@@ -8,6 +8,7 @@
 import fs from "node:fs/promises";
 import path from "node:path";
 import { clone, isRepository, peek, remoteUrl, update } from "./git.ts";
+import { moveDirectory, removeDirectory, windowsCanName } from "./files.ts";
 import { readWho } from "./githubaddress.ts";
 import { contentRepositories } from "./github.ts";
 import { type Bytes, type Identity, PUBLIC_KEY } from "./keys.ts";
@@ -47,6 +48,10 @@ export async function listConnections(dir: string, connections: readonly Connect
       continue;
     }
     claimed.set(name, c);
+    if (!canName(name)) {
+      views.push({ dir: name, connection: c, cloned: false, warnings: [NO_FOLDER(name)] });
+      continue;
+    }
     views.push(await view(path.join(dir, name), name, c));
   }
   const strays = (await entries(dir)).filter((e) => !claimed.has(e));
@@ -70,21 +75,21 @@ export async function refreshConnections(
   const names = new Set(connections.map((c) => dirName(c).toLowerCase()));
   for (const stray of (await entries(dir)).filter((e) => !names.has(e.toLowerCase()))) {
     // One that cannot be deleted is still listed as a stray.
-    await fs.rm(path.join(dir, stray), { recursive: true, force: true }).catch(() => undefined);
+    await removeDirectory(path.join(dir, stray)).catch(() => undefined);
   }
   const problems = new Map<string, string>();
   const seen = new Set<string>();
   await Promise.all(
     connections.map(async (c) => {
       const name = dirName(c);
-      if (seen.has(name)) return;
+      if (seen.has(name) || !canName(name)) return;
       seen.add(name);
       const copy = path.join(dir, name);
       const before = await lastFetch(copy);
       try {
         if (isRepository(copy)) await update(copy, branch, mode);
         else {
-          await fs.rm(copy, { recursive: true, force: true });
+          await removeDirectory(copy);
           await clone(c.location, copy, branch, mode);
         }
       } catch (e) {
@@ -109,6 +114,15 @@ export async function refreshConnections(
 
 /** A connection that was refused. The message says why, and what to do. */
 export class ConnectError extends Error {}
+
+/** Whether this system can make the folder for a copy called `name`. */
+function canName(name: string): boolean {
+  return process.platform !== "win32" || windowsCanName(name);
+}
+
+/** The warning on a connection whose folder this system cannot make. */
+const NO_FOLDER = (name: string) =>
+  `Windows cannot make a folder called ${name}, so it is not copied: remove it and add it again with an alias`;
 
 export interface ConnectRequest {
   /** Where they publish: a git URL. */
@@ -257,6 +271,12 @@ export async function connect(
       others: [],
     };
     const name = dirName(connection);
+    // On every system, because a profile made on one may be used on Windows later.
+    if (!windowsCanName(name)) {
+      throw new ConnectError(
+        `Windows cannot make a folder called ${name}, so it cannot be the name of a connection. ${connection.alias === undefined ? "Give this one an alias, which is a display name of your own." : "Give it another alias."}`,
+      );
+    }
     const taken = own.connections.some((c) => dirName(c).toLowerCase() === name.toLowerCase());
     if (taken) {
       throw new ConnectError(
@@ -266,15 +286,15 @@ export async function connect(
 
     const updated = await addOwnConnection(meDir, identity, connection);
     try {
-      await fs.rm(path.join(dir, name), { recursive: true, force: true });
-      await fs.rename(incoming, path.join(dir, name));
+      await removeDirectory(path.join(dir, name));
+      await moveDirectory(incoming, path.join(dir, name));
     } catch {
       // The connection is in the profile; it shows as not fetched, and "Fetch" copies it.
     }
     const listed = await listConnections(dir, updated.connections);
     return listed.connections.find((v) => v.connection.publicKey === publicKey)!;
   } finally {
-    await fs.rm(incoming, { recursive: true, force: true });
+    await removeDirectory(incoming);
   }
 }
 
@@ -318,7 +338,7 @@ export async function disconnect(meDir: string, identity: Identity, dir: string,
   const copy = path.join(dir, folder);
   if (shared || !(await exists(copy))) return { connection, copyRemoved: false };
   try {
-    await fs.rm(copy, { recursive: true, force: true });
+    await removeDirectory(copy);
     return { connection, copyRemoved: true };
   } catch (e) {
     return { connection, copyRemoved: false, copyProblem: e instanceof Error ? e.message : String(e) };

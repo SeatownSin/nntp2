@@ -80,7 +80,12 @@ does is in "The local app" in the [README](../../../README.md).
    steps are done. What Preferences holds, such as the look, may be what
    someone needs to get past the step they are on.
 2. Commands shown to the user start with a `cd` to the directory they run
-   in, using the real paths from `Status`.
+   in, using the real paths from `Status`. Build them in
+   `app/web/commands.ts`, for the shell that `Status.shell` names, with every
+   path quoted for it: a home folder can have a space or a `'` in it, and the
+   browser cannot tell which system the server runs on. Say where to paste
+   them with `terminal`, which names PowerShell on Windows: the command
+   prompt there reads them otherwise.
 3. Say when something is saved but not published. `SyncBar`, above
    the feed and the profile, does this. Commit and push only when the user
    presses "Publish" or "Fetch and publish", never as a side effect of

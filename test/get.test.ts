@@ -4,6 +4,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { type TestContext, test } from "node:test";
+import { NEEDS_BASH } from "./helpers.ts";
 
 const script = path.resolve(import.meta.dirname, "../install/get.sh");
 const REPO = "https://github.com/facetcounter/nntp2.git";
@@ -49,14 +50,14 @@ function setup(t: TestContext) {
   return { home, bin, git, release, get };
 }
 
-test("it gets the code into ~/nntp2 and runs install.sh there", (t) => {
+test("it gets the code into ~/nntp2 and runs install.sh there", { skip: NEEDS_BASH }, (t) => {
   const { home, get } = setup(t);
   const { status, stdout, stderr } = get();
   assert.equal(status, 0, stderr);
   assert.match(stdout, new RegExp(`^first in ${home}/nntp2$`, "m"));
 });
 
-test("NNTP2_DIR chooses another folder, also one with a space", (t) => {
+test("NNTP2_DIR chooses another folder, also one with a space", { skip: NEEDS_BASH }, (t) => {
   const { home, get } = setup(t);
   const { status, stdout, stderr } = get({ NNTP2_DIR: path.join(home, "my apps/nntp2") });
   assert.equal(status, 0, stderr);
@@ -64,7 +65,7 @@ test("NNTP2_DIR chooses another folder, also one with a space", (t) => {
   assert.equal(fs.existsSync(path.join(home, "nntp2")), false);
 });
 
-test("run again, it gets the newest code and leaves me/ alone", (t) => {
+test("run again, it gets the newest code and leaves me/ alone", { skip: NEEDS_BASH }, (t) => {
   const { home, release, get } = setup(t);
   get();
   const key = path.join(home, "nntp2/me/identity.key");
@@ -77,7 +78,7 @@ test("run again, it gets the newest code and leaves me/ alone", (t) => {
   assert.equal(fs.readFileSync(key, "utf8"), "a secret");
 });
 
-test("a checkout that cannot move forward is left as it is, and still set up", (t) => {
+test("a checkout that cannot move forward is left as it is, and still set up", { skip: NEEDS_BASH }, (t) => {
   const { home, git, release, get } = setup(t);
   get();
   const dir = path.join(home, "nntp2");
@@ -96,7 +97,7 @@ test("a checkout that cannot move forward is left as it is, and still set up", (
   assert.equal(git(dir, "branch", "--show-current"), "work");
 });
 
-test("a folder that is something else is refused and not changed", (t) => {
+test("a folder that is something else is refused and not changed", { skip: NEEDS_BASH }, (t) => {
   const { home, get } = setup(t);
   const dir = path.join(home, "nntp2");
   fs.mkdirSync(dir);
@@ -108,7 +109,7 @@ test("a folder that is something else is refused and not changed", (t) => {
   assert.deepEqual(fs.readdirSync(dir), ["notes.txt"]);
 });
 
-test("with no git and nobody at a terminal, it says how to get git and stops", (t) => {
+test("with no git and nobody at a terminal, it says how to get git and stops", { skip: NEEDS_BASH }, (t) => {
   const { home, bin, get } = setup(t);
   fs.writeFileSync(path.join(bin, "git"), "#!/bin/bash\nexit 127\n", { mode: 0o755 });
   const { status, stderr } = get();
@@ -117,7 +118,7 @@ test("with no git and nobody at a terminal, it says how to get git and stops", (
   assert.deepEqual(fs.readdirSync(home), []);
 });
 
-test("a download that was cut short runs nothing", (t) => {
+test("a download that was cut short runs nothing", { skip: NEEDS_BASH }, (t) => {
   const { home, get } = setup(t);
   const text = fs.readFileSync(script, "utf8");
   get({}, text.slice(0, text.lastIndexOf("main")));

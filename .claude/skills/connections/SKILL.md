@@ -48,7 +48,11 @@ and exit, is in the [commands skill](../commands/SKILL.md).
    is taken by another connection, it fails and says to pass an
    alias. A name the tool made up would be shown as theirs in the reader.
    It does not record an alias that is the same as their handle, because the
-   app sends the name it shows whether or not the user changed it.
+   app sends the name it shows whether or not the user changed it. It also
+   refuses a name that Windows cannot give a folder, which `windowsCanName`
+   in `src/files.ts` decides, on every system, because a profile made on a
+   Mac may be used on Windows later. On Windows, a connection already in the
+   profile with such a name gets a warning and no copy.
 9. `update` in `src/git.ts` resets a copy to its upstream branch, so a
    connection who rewrote their history is shown as they are now. It calls
    `keepBytes` before the reset, which repairs a copy whose files git

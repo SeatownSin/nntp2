@@ -3,6 +3,7 @@ import { useState } from "react";
 import { formatConnectionLine } from "../../src/connectionline.ts";
 import { HANDLE } from "../../src/profile.ts";
 import type { Status } from "../types.ts";
+import { cloneCommands, keyCommands, removeProfilesCommands, terminal } from "./commands.ts";
 import { ErrorText, when } from "./common.tsx";
 import { usePanelFocus } from "./focus.ts";
 import { useCreateRepository, useInit, useKeygen, useSetProfile, useStatus } from "./queries.ts";
@@ -64,11 +65,9 @@ export function Profile({ status }: { status: Status }) {
  * commits only the user's own tree, so it cannot do this.
  */
 function OtherProfiles({ status }: { status: Status }) {
-  const { otherProfiles = [], meDir } = status;
+  const { otherProfiles = [], meDir, shell } = status;
   const { publicKey, handle } = status.profile!;
-  // Commits as a publish does, so that git's own name and email are not published.
-  const author = `-c user.name=${handle ?? publicKey.slice(0, 16)} -c user.email=${publicKey}@nntp2.invalid`;
-  const commands = `cd ${meDir}\ngit rm -r ${otherProfiles.join(" ")}\ngit ${author} commit -m "Remove other profiles"\ngit push`;
+  const commands = removeProfilesCommands(shell, meDir, otherProfiles, handle ?? publicKey.slice(0, 16), publicKey);
   const { result, copy } = useCopy(commands);
   if (otherProfiles.length === 0) return null;
   return (
@@ -96,7 +95,7 @@ function OtherProfiles({ status }: { status: Status }) {
         </button>
         <CheckAgain />
       </div>
-      {result === "copied" && <p className="muted small">Copied. Paste them into a terminal.</p>}
+      {result === "copied" && <p className="muted small">Copied. Paste them into {terminal(shell)}.</p>}
       {result === "failed" && (
         <p className="small">The browser did not allow the copy. Select the commands above and copy them.</p>
       )}
@@ -256,7 +255,8 @@ function OwnRepository({ status }: { status: Status }) {
         </div>
       </form>
       <h3>Or clone it yourself</h3>
-      <pre>{`cd ${parent(status.meDir)}\ngit clone <git URL> ${base(status.meDir)}`}</pre>
+      <p>Run these in {terminal(status.shell)}.</p>
+      <pre>{cloneCommands(status.shell, status.meDir)}</pre>
       <CheckAgain />
     </details>
   );
@@ -321,8 +321,11 @@ function NoKey({ status }: { status: Status }) {
         </div>
         <div>
           <h3>I already have a key</h3>
-          <p>Copy your backed-up key file into place, then check again. The key never passes through this page.</p>
-          <pre>{`cd ${parent(status.keyFile)}\ncp <your backup> ${base(status.keyFile)}\nchmod 600 ${base(status.keyFile)}`}</pre>
+          <p>
+            Copy your backed-up key file into place with these commands in {terminal(status.shell)}, then check again.
+            The key never passes through this page.
+          </p>
+          <pre>{keyCommands(status.shell, status.keyFile)}</pre>
           <CheckAgain />
         </div>
       </div>
@@ -386,14 +389,4 @@ export function handleIn(location: string | undefined): string | undefined {
   if (name === undefined || !name.endsWith(REPOSITORY)) return undefined;
   const handle = name.slice(0, -REPOSITORY.length);
   return HANDLE.test(handle) ? handle : undefined;
-}
-
-/** The directory a path is in. */
-export function parent(p: string): string {
-  return p.slice(0, p.lastIndexOf("/")) || "/";
-}
-
-/** The last name in a path. */
-export function base(p: string): string {
-  return p.slice(p.lastIndexOf("/") + 1);
 }

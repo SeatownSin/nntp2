@@ -1,16 +1,11 @@
 import { screen, waitFor } from "@testing-library/react";
 import { describe, expect, test, vi } from "vitest";
 import { api } from "./api.ts";
-import { base, handleIn, parent, Profile, repositoryName, Setup } from "./Profile.tsx";
+import { handleIn, Profile, repositoryName, Setup } from "./Profile.tsx";
 import { useStatus } from "./queries.ts";
 import { BRIAN, ME, PHIL, serve, show, status, unready } from "./testing.tsx";
 
 vi.mock("./api.ts");
-
-test("the directory and the last name of a path", () => {
-  expect([parent("/home/facet/me"), base("/home/facet/me")]).toEqual(["/home/facet", "me"]);
-  expect([parent("/me"), base("/me")]).toEqual(["/", "me"]);
-});
 
 test("a repository is named after a handle, and the handle is found in its address", () => {
   for (const handle of ["brianKantor", "a.b_c-nntp2", "x"]) {
@@ -68,7 +63,7 @@ describe("setting up", () => {
     const { user, container } = show(<Setup status={unready("no-key")} />);
     expect(step(container)).toBe("Key");
     expect(container.querySelector("pre")!.textContent).toBe(
-      "cd /home/facet/keys\ncp <your backup> nntp2.key\nchmod 600 nntp2.key",
+      "cd /home/facet/keys\n(umask 077 && cp <your backup> nntp2.key)",
     );
     expect(screen.queryByRole("textbox"), "a key is never typed into the page").toBeNull();
 
@@ -170,9 +165,9 @@ describe("your profile", () => {
   });
 
   test("with no origin there is nothing to copy, and it says why", () => {
-    const { stage, meDir, keyFile, profile } = status();
+    const { stage, shell, meDir, keyFile, profile } = status();
     serve();
-    show(<Profile status={{ stage, meDir, keyFile, profile: profile! }} />);
+    show(<Profile status={{ stage, shell, meDir, keyFile, profile: profile! }} />);
     expect(screen.queryByRole("button", { name: "Copy my connection info" })).toBeNull();
     expect(screen.getByText(/so no one can add you as a connection yet/)).toBeDefined();
   });

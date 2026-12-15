@@ -4,7 +4,7 @@
  */
 import fs from "node:fs/promises";
 import path from "node:path";
-import { exists, isMissing } from "../files.ts";
+import { exists, isMissing, removeDirectory } from "../files.ts";
 import {
   checkoutBranch,
   clone,
@@ -17,7 +17,7 @@ import {
 import { PUBLIC_KEY } from "../keys.ts";
 import { readProfile } from "../profile.ts";
 import { NewerFormat } from "../signed.ts";
-import type { Status } from "../views.ts";
+import type { Shell, Status } from "../views.ts";
 import { keepBytesOf } from "./bytes.ts";
 import { ignoreKeyFile, loadKeyFile } from "./keyfile.ts";
 import { readOwnProfile } from "./profile.ts";
@@ -50,7 +50,7 @@ export async function initRepository(meDir: string, keyFile: string, url: string
       }
       checkContentRepository(meDir, url);
     } catch (e) {
-      if (made === "created") await fs.rm(meDir, { recursive: true, force: true });
+      if (made === "created") await removeDirectory(meDir);
       else await emptyDir(meDir);
       throw e;
     }
@@ -111,7 +111,7 @@ export async function claimDir(meDir: string, url: string): Promise<"created" | 
 
 /** Removes everything inside `dir`, which `claimDir` found empty. */
 async function emptyDir(dir: string): Promise<void> {
-  for (const entry of await fs.readdir(dir)) await fs.rm(path.join(dir, entry), { recursive: true, force: true });
+  for (const entry of await fs.readdir(dir)) await removeDirectory(path.join(dir, entry));
 }
 
 /**
@@ -120,9 +120,10 @@ async function emptyDir(dir: string): Promise<void> {
  * person to look at it, not a fresh start.
  */
 export async function ownStatus(meDir: string, keyFile: string): Promise<Status> {
-  if (!(await exists(meDir)) || !isRepository(meDir)) return { stage: "no-repo", meDir, keyFile };
+  const shell: Shell = process.platform === "win32" ? "powershell" : "sh";
+  if (!(await exists(meDir)) || !isRepository(meDir)) return { stage: "no-repo", shell, meDir, keyFile };
   const location = remoteUrl(meDir);
-  const base = { meDir, keyFile, ...(location === undefined ? {} : { location }) };
+  const base = { shell, meDir, keyFile, ...(location === undefined ? {} : { location }) };
   if (!(await exists(keyFile))) return { stage: "no-key", ...base };
   const { publicKey } = await loadKeyFile(keyFile);
   const profile = await readOwnProfile(meDir, publicKey);

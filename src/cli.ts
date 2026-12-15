@@ -138,6 +138,9 @@ function check<Input>(verb: Verb<Input>, given: object): Input {
 /** Text a person writes: after `-m`, or on standard input. */
 const MESSAGE = { message: { type: "string", short: "m" } } as const;
 
+/** What ends the text typed at a terminal on this system. */
+const END_OF_TEXT = process.platform === "win32" ? "Ctrl-Z and then Enter" : "Ctrl-D";
+
 /**
  * Adds the `text` to the rest of a verb's input: `message`, else standard
  * input. Checks the rest first, so that nobody types a text for nothing.
@@ -145,7 +148,7 @@ const MESSAGE = { message: { type: "string", short: "m" } } as const;
 async function withText(verb: Verb, rest: object, message: string | undefined): Promise<object> {
   if (message !== undefined) return { ...rest, text: message };
   check(verb, { ...rest, text: "-" });
-  if (process.stdin.isTTY) console.error("Type the text, then press Ctrl-D on a line of its own.");
+  if (process.stdin.isTTY) console.error(`Type the text, then press ${END_OF_TEXT} on a line of its own.`);
   const chunks: Buffer[] = [];
   for await (const chunk of process.stdin) chunks.push(chunk as Buffer);
   return { ...rest, text: Buffer.concat(chunks).toString("utf8") };

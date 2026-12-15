@@ -561,9 +561,16 @@ test("the front end's imports are served, and other files in the repository are 
   const imported = /from "(\/@fs\/[^"]*\/src\/connectionline\.ts[^"]*)"/.exec(page)?.[1];
   assert.ok(imported, "Profile.tsx imports the format code");
   assert.equal((await fetch(base + imported)).status, 200);
+  // Vite takes a path with "/", and with one before a drive letter: /@fs/C:/...
+  const fsUrl = (file: string) =>
+    `${base}/@fs${path
+      .join(root, file)
+      .replaceAll("\\", "/")
+      .replace(/^(?!\/)/, "/")}`;
+  assert.equal((await fetch(fsUrl("src/connectionline.ts"))).status, 200, "the address is one Vite reads");
   // A file beside me/, so what holds for it holds for me/identity.key.
   for (const query of ["", "?raw", "?url", "?import&raw"]) {
-    const res = await fetch(`${base}/@fs${path.join(root, "config/default.json")}${query}`);
+    const res = await fetch(fsUrl("config/default.json") + query);
     assert.equal(res.status, 403, `config/default.json${query}`);
   }
 });

@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import fs from "node:fs";
+import fsp from "node:fs/promises";
 import path from "node:path";
 import { test } from "node:test";
 import {
@@ -12,6 +13,7 @@ import {
   refreshConnections,
   verifyConnections,
 } from "../src/connections.ts";
+import { moveDirectory } from "../src/files.ts";
 import { writeItem } from "../src/item.ts";
 import { newIdentity } from "../src/keys.ts";
 import { type Connection, writeProfile } from "../src/profile.ts";
@@ -19,6 +21,7 @@ import { profilePath, readOwnProfile, writeOwnProfile } from "../src/own/profile
 import { FORMAT } from "../src/signed.ts";
 import {
   git,
+  linkOrSkip,
   newUser,
   type NewUser,
   publishedUser,
@@ -177,20 +180,22 @@ test("a tampered profile is treated as missing", async () => {
   assert.match(view?.warnings.join(" ") ?? "", /no valid profile/);
 });
 
-test("a profile that is a link is not followed, and is a warning on that connection alone", async () => {
+test("a profile that is a link is not followed, and is a warning on that connection alone", async (t) => {
   const [phil, brian] = await Promise.all([publishedUser("philLapsley"), publishedUser("brianKantor")]);
   const dir = tempDir("connections");
   // To a file that would verify, because a link to a device such as /dev/zero would never end if it were followed.
   const elsewhere = path.join(tempDir("elsewhere"), "profile.txt");
   const published = path.join(phil.work, phil.identity.publicKey, "profile.txt");
   fs.renameSync(published, elsewhere);
-  fs.symlinkSync(elsewhere, published);
+  if (!linkOrSkip(t, elsewhere, published)) return;
   git(phil.work, "add", "-A");
   git(phil.work, "commit", "-qm", "link");
   git(phil.work, "push", "-q", "origin", "main");
 
   const { connections } = await refreshConnections(dir, [pull(phil, { alias: "phil" }), pull(brian)]);
-  assert.equal(fs.lstatSync(path.join(dir, "phil", phil.identity.publicKey, "profile.txt")).isSymbolicLink(), true);
+  // Git for Windows makes no links by default: it writes a file that holds where the link points.
+  const copied = fs.lstatSync(path.join(dir, "phil", phil.identity.publicKey, "profile.txt"));
+  assert.equal(copied.isSymbolicLink() || process.platform === "win32", true);
   assert.equal(connections[0]!.profile, undefined);
   assert.match(connections[0]!.warnings.join(" "), /no valid profile/);
   assert.equal(connections[1]!.profile?.handle, "brianKantor");
@@ -313,6 +318,91 @@ test("connect with an alias names the copy and the line by it", async () => {
   assert.equal(view.connection.handle, "philLapsley");
   assert.deepEqual(fs.readdirSync(dir), ["phil"]);
 });
+
+test("connect refuses a name that Windows cannot give a folder, and takes the connection with an alias", async () => {
+  const me = await newUser("brianKantor");
+  const dir = tempDir("connections");
+  for (const handle of ["con", "NUL", "Aux.txt", "com1", "lpt9.notes", "lpt0", "COM0", "prn", "philLapsley."]) {
+    const user = await publishedUser(handle);
+    await assert.rejects(connectTo(me, dir, user.url), (e: Error) => {
+      return (
+        e.message.includes(`Windows cannot make a folder called ${handle},`) && /Give this one an alias/.test(e.message)
+      );
+    });
+  }
+  const con = await publishedUser("con");
+  await assert.rejects(connectTo(me, dir, con.url, { alias: "lpt1" }), /Give it another alias/);
+  assert.deepEqual(fs.readdirSync(dir), [], "nothing is left in the connections folder");
+  assert.deepEqual((await readOwnProfile(me.me, me.identity.publicKey))!.connections, []);
+
+  const view = await connectTo(me, dir, con.url, { alias: "conrad" });
+  assert.equal(view.dir, "conrad");
+  assert.deepEqual(fs.readdirSync(dir), ["conrad"]);
+});
+
+test(
+  "on Windows, a connection already called what Windows cannot name is a warning, and is not copied",
+  { skip: process.platform !== "win32" && "Windows alone has names it cannot give a folder" },
+  async () => {
+    const con = await publishedUser("con");
+    const phil = await publishedUser("philLapsley");
+    const dir = tempDir("connections");
+    const { connections } = await refreshConnections(dir, [pull(con, { handle: "con" }), pull(phil)]);
+    assert.equal(connections[0]!.cloned, false);
+    assert.match(connections[0]!.warnings.join(" "), /Windows cannot make a folder called con.*alias/);
+    assert.equal(connections[1]!.profile?.handle, "philLapsley", "the others are copied");
+  },
+);
+
+test("a folder is moved once Windows lets go of it, and the error is given when it does not", async (t) => {
+  const from = tempDir("from");
+  const to = path.join(tempDir("to"), "moved");
+  const busy = (code: string) => Promise.reject(Object.assign(new Error(`${code}: in use`), { code }));
+  const rename = t.mock.method(fsp, "rename");
+  rename.mock.mockImplementationOnce(() => busy("EPERM"));
+  await moveDirectory(from, to);
+  assert.equal(rename.mock.callCount(), 2);
+  assert.ok(fs.existsSync(to) && !fs.existsSync(from));
+
+  rename.mock.resetCalls();
+  rename.mock.mockImplementation(() => busy("EBUSY"));
+  const started = Date.now();
+  await assert.rejects(moveDirectory(to, from), /EBUSY: in use/);
+  assert.ok(Date.now() - started >= 900, "for about a second");
+  assert.ok(rename.mock.callCount() > 2);
+
+  rename.mock.resetCalls();
+  rename.mock.mockImplementation(() => busy("ENOENT"));
+  await assert.rejects(moveDirectory(to, from), /ENOENT/);
+  assert.equal(rename.mock.callCount(), 1, "anything else is given at once");
+});
+
+test(
+  "on Windows, a copy whose paths are longer than 260 characters is made, fetched and deleted",
+  { skip: process.platform !== "win32" && "other systems have no such limit" },
+  async () => {
+    const phil = await publishedUser("philLapsley");
+    const long = path.join(phil.identity.publicKey, "files", `${"x".repeat(200)}.png`);
+    fs.mkdirSync(path.join(phil.work, path.dirname(long)), { recursive: true });
+    fs.writeFileSync(path.join(phil.work, long), "");
+    git(phil.work, "add", "-A");
+    git(phil.work, "commit", "-qm", "long");
+    git(phil.work, "push", "-q", "origin", "main");
+    const dir = tempDir("connections");
+    const copied = path.join(dir, "philLapsley", long);
+    assert.ok(copied.length > 260);
+
+    const connections = [pull(phil, { handle: "philLapsley" })];
+    const first = await refreshConnections(dir, connections);
+    assert.equal(first.connections[0]!.unreachable, undefined, first.connections[0]!.warnings.join(" "));
+    assert.ok(fs.existsSync(copied));
+    await publishProfile(phil, "philLapsley", "New");
+    const fetched = await refreshConnections(dir, connections);
+    assert.equal(fetched.connections[0]!.profile?.bio, "New");
+    await refreshConnections(dir, []);
+    assert.deepEqual(fs.readdirSync(dir), [], "the copy is deleted with its stray");
+  },
+);
 
 test("connect keeps unknown headers and the connections already there", async () => {
   const me = await newUser("brianKantor");

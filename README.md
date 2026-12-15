@@ -19,8 +19,9 @@ reader that runs in a browser with nothing installed is not written yet.
 
 ## Getting started
 
-You need a Mac or Linux. You do not need to have used a terminal, Homebrew or
-GitHub before.
+You need a Mac, Linux, or Windows 10 or 11. You do not need to have used a
+terminal, Homebrew or GitHub before. On Windows, follow
+[On Windows](#on-windows) for the first two steps, then go on from step 3.
 
 1. Open a terminal. On a Mac it is the app called Terminal. Paste this
    line into it, and press Return:
@@ -68,6 +69,57 @@ To put nntp2 somewhere else, run `export NNTP2_DIR=<folder>` before you paste
 the line. To read the script before you run it, it is
 [install/get.sh](install/get.sh). You can also clone this repository yourself
 and run `install/install.sh` in it, which is all that the line does.
+
+### On Windows
+
+1. Open PowerShell: press the Windows key, type `PowerShell`, and press
+   Enter. A command prompt works as well. Run this, which installs git with
+   winget, the program that comes with Windows to install others:
+
+   ```
+   winget install --id Git.Git --exact
+   ```
+
+2. Close the window and open a new one, so that it finds git. Then run these
+   one at a time:
+
+   ```
+   git clone https://github.com/facetcounter/nntp2.git
+   cd nntp2
+   install\install.cmd
+   ```
+
+   `install\install.cmd` does what `install/install.sh` does on a Mac, with
+   winget in place of Homebrew: it installs GitHub's command-line tool and
+   mise, then Node and the packages, and offers to sign you in to GitHub. It
+   changes no setting of Windows. It runs
+   [install/install.ps1](install/install.ps1), which PowerShell would
+   otherwise refuse to run.
+3. Double-click `start.cmd` in the `nntp2` folder, or run `cmd /c start.cmd`
+   in it, then go on from step 3 above. That is also how to start the app
+   another day.
+
+The commands the app shows, such as the ones that copy a key in by hand, are
+for PowerShell.
+
+To run the [command-line tool](#implementation-plan) in PowerShell, from any
+folder, use the line `install\install.cmd` prints at the end, which names
+the `nntp2` folder:
+
+```
+& (mise -C 'C:\Users\brianKantor\nntp2' which node) 'C:\Users\brianKantor\nntp2\src\cli.ts' <thing> <action>
+```
+
+It runs Node, which gets the text you give as you typed it. Do not use
+`nntp2.cmd` in PowerShell: PowerShell runs it through the command prompt,
+which changes `%NAME%` to the value of `NAME`, and stops the text at `&`,
+`|`, `<` or `>`, and nntp2 signs what it gets. `nntp2.cmd <thing> <action>` is
+for the command prompt, where text goes in double quotes.
+
+Use [PowerShell 7](https://aka.ms/powershell) to give text. Windows
+PowerShell 5.1, the one that comes with Windows, takes out the `"` in text it
+gives a program, and turns letters outside plain English into `?` when it
+pipes text to one.
 
 ### The names you will meet
 
@@ -257,7 +309,7 @@ src/githubaddress.ts the addresses of repositories on GitHub, and what someone t
 src/config.ts    configuration, and the secrets in .env (command-line tool only)
 src/github.ts    what only GitHub can do: making your content repository, listing an account's (Node only)
 src/git.ts       git: is the key file ignored, commit, push, clone, fetch (Node only)
-src/files.ts     whether a file is there (Node only)
+src/files.ts     whether a file is there, and moving and deleting folders as Windows allows (Node only)
 src/own/         your own content, one file for each part of it (Node only)
 src/own/keyfile.ts the key file, and keeping it out of git
 src/own/bytes.ts keeping the exact bytes of your signed files, whatever git is set up to do
@@ -281,6 +333,10 @@ site/            the pages on GitHub Pages: overview, verbs, cryptography, group
 install/get.sh       what the line in "Getting started" runs: gets the code, then runs install.sh
 install/install.sh   installs what nntp2 needs, sets up your terminal, and signs you in to GitHub
 install/Brewfile     the tools Homebrew installs
+install/install.cmd  what Windows runs to install: install.ps1, which PowerShell would refuse to run by itself
+install/install.ps1  installs what nntp2 needs on Windows, with winget, and signs you in to GitHub
+start.cmd            starts the app on Windows, from any folder; it can be double-clicked
+nntp2.cmd            the nntp2 command in the command prompt on Windows, from any folder
 docs/accessibility.md  what to check by hand in the app, with the keyboard and with a screen reader
 scripts/worktree.sh  makes a worktree for a branch, set up to act as a user
 scripts/sim.sh       runs the app for several users
@@ -300,7 +356,8 @@ run in Node and in a browser.
 Everything a user can do is a **verb**, named by the thing it acts on and the
 action, and defined once in `src/verbs/`. Each is a command,
 `nntp2 <thing> <action>`, and a route of the local app's API. Run a command
-with `node src/cli.ts <thing> <action>`. A thing alone, such as
+with `node src/cli.ts <thing> <action>`, or on Windows as
+[On Windows](#on-windows) says. A thing alone, such as
 `node src/cli.ts connection`, lists its actions.
 
 ```
@@ -359,7 +416,8 @@ and 1 when it fails. `file get` prints the bytes of the image either way.
 2. `identity create` makes the key file. It never overwrites one. Before it
    writes the key, it adds the key file to the content repository's
    `.gitignore` if git does not already ignore it, then checks that git
-   ignores it.
+   ignores it. The key file is for you alone: its mode is `0600`, and on
+   Windows, which has no modes, you are the one account on its access list.
 3. `identity show` prints your public key, your handle, your bio and where
    your content repository is, and the command for the next step of setting
    up if one is left. `identity set` writes `<public key>/profile.txt` again
@@ -396,7 +454,9 @@ and 1 when it fails. `file get` prints the bytes of the image either way.
    a repository on GitHub is taken for the repository. It refuses a repository with no profile or with
    more than one, your own repository, a public key you already have a
    connection to, a `--key` that does not match, and a name that another
-   connection already uses: pass `--alias` then. It prints the public key
+   connection already uses or that Windows cannot give a folder, such as
+   `con` or `lpt1`: pass `--alias` then. It refuses such a name on every
+   system, because your profile may be used on Windows later. It prints the public key
    for you to check against the one they gave you. It does not publish.
 6. `post create` signs a new `text/markdown` item with the text after `-m`,
    or with standard input when there is no `-m`, and an optional title. It
@@ -648,8 +708,11 @@ implementable plans in `plans/ready/`, finished work in `plans/done/`.
 
 ## Development
 
-`install/install.sh` sets up everything, as "Getting started" says. Run it
-again when `mise.toml`, `install/Brewfile` or `package-lock.json` changes.
+`install/install.sh` sets up everything, as "Getting started" says, and
+`install\install.cmd` on Windows. Run it again when `mise.toml`,
+`install/Brewfile` or `package-lock.json` changes. On Windows, run each `npm`
+and `npx` below through mise, as `npm.cmd` and `npx.cmd`, which PowerShell
+runs whatever its execution policy: `mise exec -- npm.cmd run check`.
 The version of Node is pinned in `mise.toml` and managed by
 [mise](https://mise.jdx.dev/).
 
@@ -664,6 +727,13 @@ checks types. `npm test` runs the tests in `test/` with Node's built-in test
 runner, then the tests beside the front end's code in `app/web/` with
 [Vitest](https://vitest.dev/), which can run React components. To run the
 front end's alone, and again after each change, use `npx vitest`.
+
+A workflow, [.github/workflows/check.yml](.github/workflows/check.yml), runs
+`npm run check` on Windows, macOS and Linux for every pull request. "Run
+workflow" on its page on GitHub runs it on any branch. On Windows, `npm run sim`,
+`npm run walkthrough`, `npm run smoke` and `scripts/worktree.sh` are bash
+scripts, or start one: run them in WSL. The tests that run bash scripts are
+skipped there, and run on the other two.
 
 Prettier formats everything but Markdown, which is wrapped by hand. ESLint's
 rules are in `eslint.config.js`. `package.json` has two versions of
@@ -816,7 +886,8 @@ repository, wherever the tool is run from. The key file is an exception: a
 relative path starts at `me.dir`, so the key stays with your content
 repository. `simulation.dir` and `experiments.dir` are the others: a relative
 path starts at the directory that holds the main checkout, so every worktree
-finds the same ones. A leading `~` means your home directory.
+finds the same ones. A leading `~` means your home directory, and so does `~\`
+on Windows.
 
 | Setting            | Default        | Environment variable |
 |--------------------|----------------|----------------------|

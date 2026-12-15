@@ -36,7 +36,7 @@ import {
 } from "../src/verbs/repository.ts";
 import { methodOf, NotFound, type Paths, Refused, type Verb } from "../src/verbs/verb.ts";
 import { FORMAT } from "../src/signed.ts";
-import { emptyRepo, git, newUser, publishedUser, remoteFiles, signedAt, tempDir } from "./helpers.ts";
+import { emptyRepo, git, NEEDS_BASH, newUser, publishedUser, remoteFiles, signedAt, tempDir } from "./helpers.ts";
 import { IMAGES, SVG } from "./images.ts";
 
 /** Checks `given` and runs the verb on it, as a command and a route do. */
@@ -110,7 +110,7 @@ async function withGitHub(use: (github: { dir: string; calls: () => string }) =>
     esac`;
   fs.writeFileSync(path.join(bin, "gh"), script, { mode: 0o755 });
   const before = process.env["PATH"];
-  process.env["PATH"] = `${bin}:${before}`;
+  process.env["PATH"] = `${bin}${path.delimiter}${before}`;
   try {
     await use({ dir: bin, calls: () => fs.readFileSync(log, "utf8") });
   } finally {
@@ -124,35 +124,39 @@ function nobody(): Paths {
   return { meDir, keyFile: path.join(meDir, "identity.key"), connectionsDir: tempDir("connections") };
 }
 
-test("repository create makes the repository on GitHub and clones it, and uses one that is there", async () => {
-  refusesInputs(repositoryCreate, {}, { name: "" }, { name: "a b" }, { name: "someone/else" }, { name: "--public" });
-  await withGitHub(async ({ calls }) => {
-    const paths = nobody();
-    const name = "brianKantor-nntp2";
-    const made = await run(repositoryCreate, paths, { name: ` ${name} ` });
-    assert.deepEqual([made.created, made.stage], [true, "no-key"]);
-    assert.match(made.location!, /\/facetcounter-test\/brianKantor-nntp2$/, "in the account that is signed in");
-    assert.match(calls(), /^repo create facetcounter-test\/brianKantor-nntp2 --public /m);
-    await run(identityCreate, paths);
-    await run(identitySet, paths, { handle: "brian" });
-    await run(repositoryPublish, paths, { confirm: true });
+test(
+  "repository create makes the repository on GitHub and clones it, and uses one that is there",
+  { skip: NEEDS_BASH },
+  async () => {
+    refusesInputs(repositoryCreate, {}, { name: "" }, { name: "a b" }, { name: "someone/else" }, { name: "--public" });
+    await withGitHub(async ({ calls }) => {
+      const paths = nobody();
+      const name = "brianKantor-nntp2";
+      const made = await run(repositoryCreate, paths, { name: ` ${name} ` });
+      assert.deepEqual([made.created, made.stage], [true, "no-key"]);
+      assert.match(made.location!, /\/facetcounter-test\/brianKantor-nntp2$/, "in the account that is signed in");
+      assert.match(calls(), /^repo create facetcounter-test\/brianKantor-nntp2 --public /m);
+      await run(identityCreate, paths);
+      await run(identitySet, paths, { handle: "brian" });
+      await run(repositoryPublish, paths, { confirm: true });
 
-    // The same person on another computer, or after the clone failed. The handle and the name differ, and that is fine.
-    const before = calls().length;
-    const again = nobody();
-    const found = nntp2(again, "repository", "create", name);
-    assert.equal(found.status, 0, found.err);
-    assert.match(found.out, /GitHub has .* already/);
-    assert.doesNotMatch(calls().slice(before), /repo create/);
-    assert.equal(fs.readdirSync(again.meDir).filter((n) => /^[0-9a-f]{64}$/.test(n)).length, 1);
+      // The same person on another computer, or after the clone failed. The handle and the name differ, and that is fine.
+      const before = calls().length;
+      const again = nobody();
+      const found = nntp2(again, "repository", "create", name);
+      assert.equal(found.status, 0, found.err);
+      assert.match(found.out, /GitHub has .* already/);
+      assert.doesNotMatch(calls().slice(before), /repo create/);
+      assert.equal(fs.readdirSync(again.meDir).filter((n) => /^[0-9a-f]{64}$/.test(n)).length, 1);
 
-    const second = await run(repositoryCreate, again, { name: "other" }).catch((e: unknown) => e);
-    assert.match((second as Refused).message, /already a git repository/);
-    assert.doesNotMatch(calls(), /other/, "GitHub is not asked when there is nowhere to clone to");
-  });
-});
+      const second = await run(repositoryCreate, again, { name: "other" }).catch((e: unknown) => e);
+      assert.match((second as Refused).message, /already a git repository/);
+      assert.doesNotMatch(calls(), /other/, "GitHub is not asked when there is nowhere to clone to");
+    });
+  },
+);
 
-test("repository create makes nothing on GitHub that it could not clone", async () => {
+test("repository create makes nothing on GitHub that it could not clone", { skip: NEEDS_BASH }, async () => {
   await withGitHub(async ({ dir, calls }) => {
     const full = nobody();
     fs.mkdirSync(full.meDir);
@@ -176,14 +180,22 @@ test("repository create makes nothing on GitHub that it could not clone", async 
   });
 });
 
-test("repository create says what to do without gh", async () => {
+test("repository create says what to do without gh", async (t) => {
   const before = process.env["PATH"];
-  // Git and nothing else.
-  const bin = tempDir("bin");
-  fs.symlinkSync(spawnSync("which", ["git"], { encoding: "utf8" }).stdout.trim(), path.join(bin, "git"));
+  // Git and nothing else. Windows keeps git.exe in a folder of its own, and a link to it would not run.
+  const windows = process.platform === "win32";
+  const found = spawnSync(windows ? "where.exe" : "which", ["git"], { encoding: "utf8" }).stdout.split(/\r?\n/)[0]!;
+  const bin = windows ? path.dirname(found) : tempDir("bin");
+  // As with scoop, which puts every program it installs in one folder: the real gh would make a repository.
+  if (windows && fs.readdirSync(bin).some((name) => /^gh(\.|$)/i.test(name))) {
+    t.skip(`gh is in ${bin}, beside git`);
+    return;
+  }
+  if (!windows) fs.symlinkSync(found, path.join(bin, "git"));
   process.env["PATH"] = bin;
   try {
-    await assert.rejects(run(repositoryCreate, nobody(), { name: "x-nntp2" }), /install\/install\.sh/);
+    const installer = windows ? /install\\install\.cmd/ : /install\/install\.sh/;
+    await assert.rejects(run(repositoryCreate, nobody(), { name: "x-nntp2" }), installer);
   } finally {
     process.env["PATH"] = before;
   }
@@ -247,7 +259,8 @@ test("a connection is created, pulled, verified and removed by name", async () =
   const { own, connections } = await run(repositoryVerify, paths);
   assert.deepEqual(own, { items: 0, problems: [] });
   assert.deepEqual([connections[0]!.items, connections[0]!.problems], [0, []]);
-  const profile = path.join("phil", phil.identity.publicKey, "profile.txt");
+  // As git names it, with "/" on every system.
+  const profile = `phil/${phil.identity.publicKey}/profile.txt`;
   fs.appendFileSync(path.join(paths.connectionsDir, profile), "more");
   assert.equal((await run(repositoryVerify, paths)).connections[0]!.problems[0]!.path, profile);
 

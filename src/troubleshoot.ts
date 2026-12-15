@@ -6,7 +6,7 @@ import fs from "node:fs/promises";
 import path from "node:path";
 import { profileAt } from "./connections.ts";
 import { gitVersion, isRepository, readProblem, type Way } from "./git.ts";
-import { signedInAs, takesToken, unreachable } from "./github.ts";
+import { INSTALLER, signedInAs, takesToken, unreachable } from "./github.ts";
 import { githubRepository } from "./githubaddress.ts";
 import { type Connection, dirName } from "./profile.ts";
 import type { Check, Troubleshooting } from "./views.ts";
@@ -45,7 +45,7 @@ async function checkGit(): Promise<Check> {
   try {
     return { name, result: "ok", detail: await gitVersion() };
   } catch (e) {
-    return { name, result: "problem", detail: message(e), fix: "Run install/install.sh, then restart the app." };
+    return { name, result: "problem", detail: message(e), fix: `Run ${INSTALLER}, then restart the app.` };
   }
 }
 

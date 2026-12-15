@@ -4,7 +4,7 @@
  */
 import fs from "node:fs/promises";
 import path from "node:path";
-import { exists } from "../files.ts";
+import { exists, removeDirectory } from "../files.ts";
 import { cleanImage, filesIn, ImageError, imageMarkdown, MAX_IMAGES } from "../image.ts";
 import {
   isEmoji,
@@ -125,7 +125,7 @@ export async function removeOwnItem(meDir: string, publicKey: string, id: string
   await keepOwnBytes(meDir, publicKey);
   const dir = path.join(meDir, publicKey, id);
   if (!(await exists(dir))) return false;
-  await removingFiles(meDir, publicKey, () => fs.rm(dir, { recursive: true, force: true }));
+  await removingFiles(meDir, publicKey, () => removeDirectory(dir));
   return true;
 }
 

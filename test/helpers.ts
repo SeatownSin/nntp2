@@ -4,17 +4,45 @@ import { spawnSync } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
+import type { TestContext } from "node:test";
 import { type Bytes, type Identity, newIdentity } from "../src/keys.ts";
 import { writeProfile } from "../src/profile.ts";
 import { createKeyFile } from "../src/own/keyfile.ts";
 import { updateOwnProfile } from "../src/own/profile.ts";
+
+/**
+ * Why a test that runs a bash script cannot run on this system, or undefined
+ * where it can. Pass it as the test's `skip`. On Windows the scripts in
+ * `install/` and `scripts/` run in WSL, and Node starts only a `.exe` that it
+ * finds on the path, so a stand-in for a program, such as `gh`, is not found.
+ */
+export const NEEDS_BASH =
+  process.platform === "win32" ? "it runs bash scripts, which Windows runs only in WSL" : undefined;
+
+/**
+ * Makes a symbolic link at `at` to `target`, and says whether it could.
+ * Windows lets only an administrator, or anyone in developer mode, make one:
+ * elsewhere the test is skipped there.
+ */
+export function linkOrSkip(t: TestContext, target: string, at: string): boolean {
+  try {
+    fs.symlinkSync(target, at);
+    return true;
+  } catch (e) {
+    if (process.platform !== "win32" || !(e instanceof Error && "code" in e && e.code === "EPERM")) throw e;
+    t.skip("Windows makes a symbolic link only for an administrator, or in developer mode");
+    return false;
+  }
+}
 
 export function tempDir(prefix: string): string {
   return fs.mkdtempSync(path.join(os.tmpdir(), `nntp2-${prefix}-`));
 }
 
 export function git(dir: string, ...args: string[]): string {
-  const result = spawnSync("git", ["-C", dir, "-c", "user.name=t", "-c", "user.email=t@t", ...args], {
+  // Long paths as src/git.ts has them, which Windows needs.
+  const settings = ["-c", "user.name=t", "-c", "user.email=t@t", "-c", "core.longpaths=true"];
+  const result = spawnSync("git", ["-C", dir, ...settings, ...args], {
     encoding: "utf8",
   });
   assert.equal(result.status, 0, `git ${args.join(" ")}: ${result.stderr}`);

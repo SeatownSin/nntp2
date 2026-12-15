@@ -7,7 +7,7 @@ import { writeItem } from "../src/item.ts";
 import { newIdentity } from "../src/keys.ts";
 import { type Connection, writeProfile } from "../src/profile.ts";
 import { readTree, readTrees } from "../src/tree.ts";
-import { tempDir } from "./helpers.ts";
+import { linkOrSkip, tempDir } from "./helpers.ts";
 import { IMAGES, SVG } from "./images.ts";
 
 const body = (s: string) => new TextEncoder().encode(s);
@@ -139,13 +139,13 @@ test("readTrees reads nothing from a stray, a connection with no copy, or a seco
   assert.deepEqual(texts(items), ["brian"]);
 });
 
-test("readTree follows no link to a profile or an item", async () => {
+test("readTree follows no link to a profile or an item", async (t) => {
   const { identity, repo, tree, id } = await treeWith();
   for (const file of ["profile.txt", `${id}/2.txt`]) {
     // To a file that would verify, because a link to a device such as /dev/zero would never end if it were followed.
     const elsewhere = path.join(tempDir("elsewhere"), "file.txt");
     fs.renameSync(path.join(tree, file), elsewhere);
-    fs.symlinkSync(elsewhere, path.join(tree, file));
+    if (!linkOrSkip(t, elsewhere, path.join(tree, file))) return;
   }
   const { profile, items, problems } = await readTree(repo, identity.publicKey);
   assert.equal(profile, undefined);
@@ -156,7 +156,7 @@ test("readTree follows no link to a profile or an item", async () => {
   assert.deepEqual(problems.map((p) => path.basename(p.path)).sort(), ["2.txt", "profile.txt"]);
 });
 
-test("readTree checks what is in files/ only when asked, and never follows a link", async () => {
+test("readTree checks what is in files/ only when asked, and never follows a link", async (t) => {
   const { identity, repo, tree, put } = await treeWith();
   const pk = identity.publicKey;
   const good = await cleanImage(IMAGES.png);
@@ -167,7 +167,7 @@ test("readTree checks what is in files/ only when asked, and never follows a lin
   const link = `${"1".repeat(64)}.png`;
   put(`files/${changed}`, IMAGES.png);
   put("files/cat.svg", SVG);
-  fs.symlinkSync(path.join(tree, "files", good.name), path.join(tree, "files", link));
+  if (!linkOrSkip(t, path.join(tree, "files", good.name), path.join(tree, "files", link))) return;
   const names = async (checkFiles: boolean) =>
     (await readTree(repo, pk, { checkFiles })).problems.map((p) => path.basename(p.path)).sort();
   assert.deepEqual(await names(false), [link, "cat.svg"]);

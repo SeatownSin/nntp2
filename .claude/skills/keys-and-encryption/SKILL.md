@@ -34,7 +34,18 @@ description: Read this when you change `src/keys.ts`, add anything that signs, v
 5. Never overwrite an existing key file. A lost secret is a lost identity,
    and nothing can recover it. `createKeyFile` checks first and then writes
    with the `wx` flag, so a file that appears in between is not replaced.
-6. Create the key file readable by its owner only (mode `0600`).
+6. Create the key file readable by its owner only from the moment it
+   exists: mode `0600`, given as the file is opened. A file made private
+   later is not private: the system checks who may read a file when it is
+   opened, and another account that opened it before keeps reading what is
+   written into it. Windows ignores the mode, and a new file there takes the
+   permissions of its folder, which can let every account on the computer
+   read it. So on Windows `emptyPrivateFileOnWindows` in
+   `src/own/keyfile.ts` makes the file in a new folder that `icacls` has
+   first made the user's alone, gives the file a list of its own, links it
+   into place, and only then is the secret written. If any step fails, no key
+   is written. The commands the app shows for copying a key in by hand, in
+   `app/web/commands.ts`, keep the same order.
 7. Tests make their own identities with `newIdentity`. Never read the real
    key file in a test.
 

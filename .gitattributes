@@ -1,2 +1,8 @@
+# Text is checked out with LF on every system: bash scripts do not run with
+# CRLF, and the tests that read docs/ and plans/ split lines on "\n". Windows
+# runs .cmd files, and wants CRLF in them.
+* text=auto eol=lf
+*.cmd text eol=crlf
+
 # Signed files, and the image one of them names. Git must never change a byte.
 test/formats/** -text

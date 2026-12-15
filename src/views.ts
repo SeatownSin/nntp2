@@ -7,7 +7,12 @@ import type { Connection, Profile } from "./profile.ts";
 /** How far a user has got with setting up their content repository. */
 export type Stage = "no-repo" | "no-key" | "no-profile" | "ready";
 
+/** The shell of the computer the tools run on, for the commands the app shows. */
+export type Shell = "powershell" | "sh";
+
 export interface Status {
+  /** Which shell the commands the app shows are written for. The browser must not guess. */
+  readonly shell: Shell;
   /** The branch published to and read from, when the configuration names one. */
   readonly branch?: string;
   readonly stage: Stage;

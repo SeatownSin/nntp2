@@ -86,6 +86,7 @@ export const TUESDAY = "2026-12-08T10:00:00.000Z";
 
 export const status = (change: Partial<Status> = {}): Status => ({
   stage: "ready",
+  shell: "sh",
   meDir: "/home/facet/nntp2/me",
   keyFile: "/home/facet/keys/nntp2.key",
   publicKey: ME,
@@ -104,8 +105,8 @@ export const status = (change: Partial<Status> = {}): Status => ({
 
 /** A status before the profile is made, when there is none to show. */
 export const unready = (stage: "no-repo" | "no-key" | "no-profile"): Status => {
-  const { meDir, keyFile } = status();
-  return { stage, meDir, keyFile };
+  const { shell, meDir, keyFile } = status();
+  return { stage, shell, meDir, keyFile };
 };
 
 export const connection = (

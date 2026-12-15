@@ -176,7 +176,8 @@ test("identity create ignores the key file in git, then writes it for its owner 
   const run = nntp2(me, "identity", "create");
   assert.equal(run.status, 0, run.err);
   assert.match(fs.readFileSync(path.join(me, ".gitignore"), "utf8"), /^\/identity\.key$/m);
-  assert.equal(fs.statSync(path.join(me, "identity.key")).mode & 0o777, 0o600);
+  // Windows has no modes: test/keyfile.test.ts checks who may read it there.
+  if (process.platform !== "win32") assert.equal(fs.statSync(path.join(me, "identity.key")).mode & 0o777, 0o600);
   assert.equal(git(me, "check-ignore", "-q", "identity.key").status, 0);
   const secret = fs.readFileSync(path.join(me, "identity.key"), "utf8");
   assert.ok(!run.out.includes(secret.trim()), "the secret must not be printed");
@@ -197,6 +198,16 @@ test("identity create never overwrites a key file", () => {
   assert.equal(again.status, 1);
   assert.match(again.err, /already exists/);
   assert.equal(fs.readFileSync(path.join(me, "identity.key"), "utf8"), before);
+});
+
+test("an empty key file, from an identity create that was stopped, says to delete it", () => {
+  const me = repo();
+  fs.writeFileSync(path.join(me, "identity.key"), "");
+  for (const verb of ["show", "create"]) {
+    const run = nntp2(me, "identity", verb);
+    assert.notEqual(run.status, 0, verb);
+    assert.match(run.err, /identity\.key is empty: .* Delete it, then run "nntp2 identity create" again\./, verb);
+  }
 });
 
 test("identity create refuses while git still tracks a key file", () => {
