@@ -1,7 +1,7 @@
 # A clone that fails deletes a key made while it ran
 
 Level: high
-Confirmed: no
+Confirmed: yes
 
 ## Where
 
@@ -27,3 +27,16 @@ delete each other's work.
 
 A key is never deleted. Cloning beside `me/` and renaming it into place at the
 end would do it. A lock in git's directory cannot, because there is none yet.
+
+## Result
+
+`initRepository` clones into a directory beside `me/` whose name starts with
+`.incoming-`, and renames it to `me/` when the clone is complete and checked.
+Until then there is no repository, so `identity create` is refused. The rename
+fails when `me/` holds anything, and what is there stays. Of two clones of one
+repository at once, the first to end is kept and both succeed. Changed in
+`src/own/repository.ts`, with tests in `test/slowclone.test.ts`.
+
+A program killed during a clone leaves its `.incoming-` directory. It holds
+only what is public and can be deleted. This repository ignores one beside the
+default `me/`.

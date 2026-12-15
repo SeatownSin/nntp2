@@ -37,6 +37,9 @@ What a command is called, what it takes and how it prints are in the
    covers, whatever the user's settings say. Do not pass
    `-c core.autocrlf=false` instead: it does nothing about attributes
    files.
+   Clone beside the place where the clone will be, and rename it into place
+   when all of it is there and checked, as `initRepository` does. Never clean
+   up by deleting `me/`: the user can make a key there while a clone runs.
 6. A function that changes the user's content repository calls
    `keepOwnBytes` before it reads the tree. It repairs a `me/` that the user
    cloned by hand. Every verb that changes something calls `keepBytesOf`

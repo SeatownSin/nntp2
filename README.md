@@ -382,7 +382,9 @@ and 1 when it fails. `file get` prints the bytes of the image either way.
    key file to its `.gitignore` if git does not already ignore it. `repository init` refuses
    a repository whose commits hold anything but `.gitignore` and one
    `<public key>/` tree, so pasting the URL of some other repository fails
-   and leaves nothing behind. It also refuses when `me/` is already a
+   and leaves nothing behind. It clones into a directory beside `me/` whose
+   name starts with `.incoming-`, and moves it to `me/` when it is complete,
+   so a clone that fails never touches what is in `me/`. It also refuses when `me/` is already a
    repository or holds anything. It does not commit the `.gitignore` change.
 2. `identity create` makes the key file. It never overwrites one. Before it
    writes the key, it adds the key file to the content repository's
