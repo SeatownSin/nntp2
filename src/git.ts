@@ -419,9 +419,17 @@ export function unpushed(dir: string): number {
   return Number(stdout.trim());
 }
 
+/**
+ * The largest push, in bytes, that git sends over HTTPS with its length given
+ * first. Git's own limit is 1 MiB, which one image can pass. It sends more than
+ * that in chunks, and a server or a proxy on the way can refuse those with
+ * "HTTP 400".
+ */
+const POST_BUFFER = 500_000_000;
+
 /** Pushes the current branch to `origin`, and makes it the upstream. */
 export async function push(dir: string): Promise<void> {
-  await gitAsync(["push", "--quiet", "-u", "origin", "HEAD"], dir);
+  await gitAsync(["-c", `http.postBuffer=${POST_BUFFER}`, "push", "--quiet", "-u", "origin", "HEAD"], dir);
 }
 
 /**
