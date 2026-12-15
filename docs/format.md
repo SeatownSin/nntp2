@@ -248,7 +248,7 @@ so a value may contain `=`.
 |------------|-------|-------------------------------------------------------------|
 | `key`      | 1     | Their public key.                                           |
 | `type`     | 1     | The kind of connection, matching `[a-z0-9-]+`.              |
-| `location` | 1     | Where they publish: a git URL.                              |
+| `location` | 1     | Where they publish: a git URL anyone can read.              |
 | `handle`   | 0–1   | What their profile called them when the connection was made. |
 | `alias`    | 0–1   | A name the profile's owner gives them.                      |
 
@@ -260,6 +260,10 @@ so a value may contain `=`.
    `pull`.
 5. A reader ignores fields it does not know. A tool that rewrites the
    profile keeps them.
+6. A reader reads a `location` anonymously, with no sign-in. It reads an
+   address on github.com in SSH form, such as `git@github.com:<account>/<name>.git`,
+   over HTTPS at `https://github.com/<account>/<name>.git`. The profile keeps
+   the address as it was written.
 
 ## The index
 

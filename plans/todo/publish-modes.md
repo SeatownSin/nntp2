@@ -1,6 +1,9 @@
-# Publish modes
+# When to publish
 
-Give the user two ways to publish, and let them choose.
+Let the user choose when what they write is published: when they say so, or at
+once. Where it is published is something else, in
+[where-you-publish](../ready/where-you-publish.md), and this choice is the same
+for every destination.
 
 1. **On demand.** What there is now: a change is saved, and nothing is
    published until the user presses "Publish" or runs the command.
@@ -13,13 +16,17 @@ Give the user two ways to publish, and let them choose.
 Continuous mode makes the app feel like the ones people know: you post and
 it is out, and you see what others wrote since.
 
-## In the header
+## In the app
 
-1. A toggle shows which mode is on, continuous or on demand, and switches
-   it.
-2. A refresh button pulls from the user's connections, in either mode. "Fetch"
-   in the bar above the feed does this already.
-3. Beside the button, the time of the last refresh: when a pull last ran,
+1. The choice is on the [Preferences page](../done/preferences.md), under
+   "Publishing", with "Ask before publishing". It is not at the top of the
+   page: it is chosen once and seldom changed. It is called "When to publish",
+   and never a mode, in what the user reads.
+2. The bar above the feed shows what the choice means now. With continuous it
+   says that what you write is published at once.
+3. A refresh button pulls from the user's connections, with either choice.
+   "Fetch" in the bar does this already.
+4. Beside the button, the time of the last refresh: when a pull last ran,
    from the button or from an action in continuous mode, whether or not
    every connection answered. The bar shows when anything was last fetched,
    so a pull that nobody answered does not change it.
@@ -45,9 +52,7 @@ the plan.
    with its own answer, and continuous mode has to respect both.
 2. What a new user starts with. On demand is the careful one. The choice
    can be kept as "Don't show this again" is, in the browser, for one
-   identity on one branch, and be on the
-   [Preferences page](../done/preferences.md) as well as or in place of the
-   header. The command line would not see it there.
+   identity on one branch. The command line would not see it there.
 3. Is it one verb that does all three, such as `post create` with the mode
    on, or does the caller run `post create`, `repository publish` and
    `connection pull` in turn? The command line needs the same answer as
@@ -67,7 +72,7 @@ the plan.
 9. Where the time of the last pull is kept, so that it is still there
    after the app starts again. Each copy has its own `fetchedAt` in
    `src/views.ts`, but none of them says when a pull last ran.
-10. Whether the toggle is a `switch` and how it is named, by the
+10. Whether the choice is a `switch` or two radio buttons, by the
     [web-platform skill](../../.claude/skills/web-platform/SKILL.md)'s
     guides and the
     [accessibility skill](../../.claude/skills/accessibility/SKILL.md).
