@@ -8,15 +8,19 @@ import path from "node:path";
 import { checkImage, checkSize, FILE_NAME } from "./image.ts";
 import { type Item, type ItemKey, readItem } from "./item.ts";
 import type { Bytes } from "./keys.ts";
+import { isSealed } from "./private.ts";
 import { type Connection, dirName, type Profile, readProfile } from "./profile.ts";
-import { ID, VERSION } from "./ref.ts";
+import { ID, type Ref, VERSION } from "./ref.ts";
+import type { Encryption } from "./seal.ts";
 import { NewerFormat } from "./signed.ts";
 import type { Problem } from "./views.ts";
 
 export interface Tree {
   readonly profile?: Profile;
-  /** Every version of every item that verifies. */
+  /** Every version of every item that verifies, but for those in `sealed`. */
   readonly items: Item[];
+  /** Private items that verify and were not opened: the reader is not one they are for, or gave no key. */
+  readonly sealed: Item[];
   /** The names in `files/` that the format allows, whether or not an item names them. */
   readonly files: string[];
   /** What the profile, items and files come to, in bytes. */
@@ -34,15 +38,21 @@ const FILES = "files";
  *
  * What is inside the images in `files/` is checked only with `checkFiles`,
  * because that reads all of every image. Without it only their names are.
+ * With `encryption`, opens the private items that its holder can read.
  */
-export async function readTree(repo: string, publicKey: string, options: { checkFiles?: boolean } = {}): Promise<Tree> {
+export async function readTree(
+  repo: string,
+  publicKey: string,
+  options: { readonly checkFiles?: boolean; readonly encryption?: Encryption } = {},
+): Promise<Tree> {
   const items: Item[] = [];
+  const sealed: Item[] = [];
   const files: string[] = [];
   let size = 0;
   const problems: Problem[] = [];
   let profile: Profile | undefined;
   const top = await entries(path.join(repo, publicKey));
-  if (top === undefined) return { items, files, size, problems };
+  if (top === undefined) return { items, sealed, files, size, problems };
 
   for (const entry of top) {
     const rel = `${publicKey}/${entry.name}`;
@@ -91,13 +101,14 @@ export async function readTree(repo: string, publicKey: string, options: { check
         const key = { author: publicKey, id: entry.name, version: Number(version) };
         const raw = await read(path.join(file, v.name));
         size += raw.length;
-        items.push(await readItem(raw, key));
+        const item = await readItem(raw, key, options.encryption);
+        (isSealed(item) ? sealed : items).push(item);
       } catch (e) {
         problems.push(problem(vrel, e));
       }
     }
   }
-  return { ...(profile === undefined ? {} : { profile }), items, files, size, problems };
+  return { ...(profile === undefined ? {} : { profile }), items, sealed, files, size, problems };
 }
 
 /** A file that can be signed: the profile, or the item whose key its path gives. */
@@ -164,18 +175,20 @@ export async function readFile(repo: string, publicKey: string, name: string): P
   return bytes;
 }
 
-/**
- * Where each tree the reader shows is: the user's own, then each connection's
- * inside its copy. A connection whose directory an earlier one already has is
- * left out.
- */
-function sources(
+/** Where each tree the reader shows is: the user's own, then each connection's. */
+const sources = (
   meDir: string,
   publicKey: string,
   connectionsDir: string,
   connections: readonly Connection[],
-): [repo: string, publicKey: string][] {
-  const found: [repo: string, publicKey: string][] = [[meDir, publicKey]];
+): [repo: string, publicKey: string][] => [[meDir, publicKey], ...copies(connectionsDir, connections)];
+
+/**
+ * Where each connection's tree is, inside its copy. A connection whose
+ * directory an earlier one already has is left out.
+ */
+function copies(connectionsDir: string, connections: readonly Connection[]): [repo: string, publicKey: string][] {
+  const found: [repo: string, publicKey: string][] = [];
   const claimed = new Set<string>();
   for (const c of connections) {
     const name = dirName(c);
@@ -208,8 +221,53 @@ export async function readFileOf(
 }
 
 /**
+ * Every version you have of the content `ref` names, whoever wrote it, oldest
+ * first. Empty when it is not here, or is by someone who is not a connection.
+ * One that is private and not for the holder of `encryption` is sealed.
+ */
+export async function readContent(
+  ref: Ref,
+  meDir: string,
+  publicKey: string,
+  connectionsDir: string,
+  connections: readonly Connection[],
+  encryption: Encryption,
+): Promise<Item[]> {
+  const source = sources(meDir, publicKey, connectionsDir, connections).find(([, key]) => key === ref.author);
+  if (source === undefined) return [];
+  const found: Item[] = [];
+  for (const { path: file, key } of await signedPaths(...source)) {
+    if (key?.id !== ref.id) continue;
+    // One that fails is treated as missing.
+    const item = await read(path.join(source[0], file))
+      .then((raw) => readItem(raw, key, encryption))
+      .catch(() => undefined);
+    if (item !== undefined) found.push(item);
+  }
+  return found.sort((a, b) => a.key.version - b.key.version);
+}
+
+/** The verified profile in each connection's copy, by public key. One that is missing or fails is left out. */
+export async function readProfiles(
+  connectionsDir: string,
+  connections: readonly Connection[],
+): Promise<Map<string, Profile>> {
+  const found = new Map<string, Profile>();
+  await Promise.all(
+    copies(connectionsDir, connections).map(async ([repo, key]) => {
+      const profile = await read(path.join(repo, key, "profile.txt"))
+        .then((raw) => readProfile(raw, key))
+        .catch(() => undefined);
+      if (profile !== undefined) found.set(key, profile);
+    }),
+  );
+  return found;
+}
+
+/**
  * Every item that verifies in the user's own tree and in each connection's
- * tree. A connection's items come only from its own tree inside its copy, so
+ * tree, with the private ones that the holder of `encryption` can read. Any
+ * other private one is left out. A connection's items come only from its own tree inside its copy, so
  * another tree in the same copy is never read, and nor is a stray. A
  * connection with no copy, or one whose directory an earlier connection
  * already has, adds nothing. Problems are dropped: a file that fails is
@@ -220,11 +278,12 @@ export async function readTrees(
   publicKey: string,
   connectionsDir: string,
   connections: readonly Connection[],
+  encryption?: Encryption,
 ): Promise<Item[]> {
   const trees = await Promise.all(
     sources(meDir, publicKey, connectionsDir, connections).map(async ([repo, key]) => {
       try {
-        return (await readTree(repo, key)).items;
+        return (await readTree(repo, key, encryption === undefined ? {} : { encryption })).items;
       } catch {
         return [];
       }

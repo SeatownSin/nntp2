@@ -109,11 +109,15 @@ the author can bring it forward, as only they can sign it.
    of none of them. Some may no longer be connections.
 5. The `salt` must be new. With the old one, the same key and nonce would
    encrypt two texts, and the old one is in the git history for anyone to
-   compare.
-6. An upgrade leaves a private item of the user's own that does not open
+   compare. So the functions that seal make the salt themselves, and take
+   none from the caller.
+6. The upgrade refuses to write a post whose `to` headers are not exactly the
+   ones it had. The slots stay the same, so a changeset that altered `to`
+   would make the post name people who are not its readers.
+7. An upgrade leaves a private item of the user's own that does not open
    alone, and `publishState` does not count it as older.
-7. An upgrade protects nothing: the old bytes stay in the history.
-8. A change to the slots themselves, such as another key exchange, is not a
+8. An upgrade protects nothing: the old bytes stay in the history.
+9. A change to the slots themselves, such as another key exchange, is not a
    changeset. It needs a new private type, and each reader's new key.
 
 ### Reading
@@ -213,7 +217,9 @@ wait for it: the rule for now is to accept it and say so.
 ## Steps
 
 1. Ask someone who knows cryptography, and who did not write it, to review
-   this design. The bytes cannot be changed once people publish them.
+   this design. The bytes cannot be changed once people publish them. Ask
+   about sealing again with the same content key and a new salt in particular.
+   Building need not wait for this. Merging does.
 2. `src/seal.ts`: derive the key, seal, open and seal again, with WebCrypto
    only. It runs in Node and in a browser, as `src/keys.ts` does.
 3. The `encrypt` header in `src/profile.ts`.
@@ -250,7 +256,8 @@ wait for it: the rule for now is to accept it and say so.
 10. With a trial changeset, an old private post reads the same before and
     after an upgrade, for each reader and the author. The upgrade works with
     no reader's profile at hand, keeps `slots` byte for byte, changes `salt`,
-    and gives nobody else a way in.
+    and gives nobody else a way in. With a changeset that alters `to`, it
+    writes nothing. Sealing the same post again twice gives two salts.
 11. A post with a `to` too many or too few, one given twice, one that is the
     author, or an inner `nntp2` that is not the outer one is missing.
 12. A commit with a private item whose push failed is in the "Private"

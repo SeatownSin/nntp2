@@ -4,6 +4,7 @@ import { formatConnectionLine } from "../../src/connectionline.ts";
 import { HANDLE } from "../../src/profile.ts";
 import type { Status } from "../types.ts";
 import { ErrorText, when } from "./common.tsx";
+import { Encryption } from "./Encryption.tsx";
 import { usePanelFocus } from "./focus.ts";
 import { useCreateRepository, useInit, useKeygen, useSetProfile, useStatus } from "./queries.ts";
 import { useCopy } from "./useCopy.ts";
@@ -23,6 +24,7 @@ export function Profile({ status }: { status: Status }) {
       </p>
       <OtherProfiles status={status} />
       <Upgrade />
+      <Encryption status={status} />
       <section className="card">
         {editing ? (
           <>

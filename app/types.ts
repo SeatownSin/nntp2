@@ -3,6 +3,7 @@
  * end, so it imports types only, never Node code.
  */
 import type {
+  Change,
   Check,
   Connections,
   ConnectionView,
@@ -12,9 +13,11 @@ import type {
   GitMode,
   ItemView,
   MissingView,
+  PrivateView,
   PublishState,
   Reacted,
   ReactionView,
+  ReaderView,
   Signed,
   Status,
   ThreadView,
@@ -22,6 +25,7 @@ import type {
 } from "../src/views.ts";
 
 export type {
+  Change,
   Check,
   Connections,
   ConnectionView,
@@ -31,9 +35,11 @@ export type {
   GitMode,
   ItemView,
   MissingView,
+  PrivateView,
   PublishState,
   Reacted,
   ReactionView,
+  ReaderView,
   Signed,
   Status,
   ThreadView,

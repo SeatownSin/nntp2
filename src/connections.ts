@@ -11,7 +11,7 @@ import { clone, isRepository, peek, remoteUrl, update } from "./git.ts";
 import { readWho } from "./githubaddress.ts";
 import { contentRepositories } from "./github.ts";
 import { type Bytes, type Identity, PUBLIC_KEY } from "./keys.ts";
-import { type Connection, dirName, HANDLE, type Profile, readProfile } from "./profile.ts";
+import { type Connection, connectionsCalled, dirName, HANDLE, type Profile, readProfile } from "./profile.ts";
 import { NewerFormat } from "./signed.ts";
 import { keepOwnBytes } from "./own/bytes.ts";
 import { addOwnConnection, profilePath, readOwnProfile, removeOwnConnection } from "./own/profile.ts";
@@ -302,9 +302,7 @@ export async function disconnect(meDir: string, identity: Identity, dir: string,
   const own = await readOwnProfile(meDir, identity.publicKey);
   if (own === undefined)
     throw new DisconnectError(`you have no profile yet. Run "nntp2 identity set --handle <h>" first.`);
-  const byKey = own.connections.filter((c) => c.publicKey === name);
-  const matches =
-    byKey.length > 0 ? byKey : own.connections.filter((c) => dirName(c).toLowerCase() === name.toLowerCase());
+  const matches = connectionsCalled(own.connections, name);
   if (matches.length === 0) throw new DisconnectError(`you have no connection called ${name}`);
   if (matches.length > 1) {
     throw new DisconnectError(
@@ -352,7 +350,7 @@ export async function verifyConnections(
 async function readTreeSafely(repo: string, publicKey: string): Promise<{ items: number; problems: Problem[] }> {
   try {
     const tree = await readTree(repo, publicKey, { checkFiles: true });
-    return { items: tree.items.length, problems: tree.problems };
+    return { items: tree.items.length + tree.sealed.length, problems: tree.problems };
   } catch (e) {
     return { items: 0, problems: [{ path: publicKey, reason: e instanceof Error ? e.message : String(e) }] };
   }

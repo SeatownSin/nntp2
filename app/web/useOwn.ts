@@ -32,7 +32,12 @@ export function useOwn(item: ItemView, isPost: boolean, actions: FeedActions) {
     askRemove: () => setMode("remove"),
     cancel: () => setMode("view"),
     canSave: !actions.busy && text.trim() !== "",
-    save: () => void actions.edit(item.key, { ...(isPost ? { title } : {}), text }).then((ok) => ok && setMode("view")),
+    save: () => {
+      // The edit says who it leaves out, so saving it is a yes to that.
+      const leaveOut = item.private !== undefined && item.private.leftOut.length > 0;
+      const change = { ...(isPost ? { title } : {}), text, ...(leaveOut ? { leaveOut } : {}) };
+      void actions.edit(item.key, change).then((ok) => ok && setMode("view"));
+    },
     /** Removes every version, and stops asking at once. */
     remove: () => {
       setMode("view");

@@ -39,6 +39,13 @@ export function textField(given: unknown, mayBeEmpty = false): string {
   return text;
 }
 
+/** A field that is `true` or `false`. Absent is `false`. */
+export function flagField(given: unknown, name: string): boolean {
+  const value = field(given, name) ?? false;
+  if (typeof value !== "boolean") throw new Refused(`"${name}" must be true or false`);
+  return value;
+}
+
 /** The `ref`: content, whoever wrote it. */
 export function refField(given: unknown): Ref {
   const ref = parseRef(stringField(given, "ref") ?? "");

@@ -115,7 +115,7 @@ The body.
 | `id`      | 1     | Content id.                                              |
 | `version` | 1     | Version of this content, starting at 1.                  |
 | `created` | 1     | RFC 3339 time this version was made, as claimed by the author. |
-| `type`    | 1     | Media type of the body. `application/x-nntp2-reaction` for a reaction. |
+| `type`    | 1     | Media type of the body. `application/x-nntp2-reaction` for a reaction, and `application/x-nntp2-private` for a private item. |
 | `title`   | 0–1   | Display title.                                           |
 | `ref`     | 0+    | An item this one responds to.                            |
 | `file`    | 0–4   | An image this item may show: `<sha256>.<ext>`. See "Files". |
@@ -159,6 +159,89 @@ Rules for readers:
    the `ref` gives.
 4. To take a reaction back, the user removes the item. As with any
    removal, copies may remain.
+
+### Private items
+
+A private item is one that only the readers its author chose can open. It is
+in the author's repository like any other item, and anyone can check who
+signed it. Its type, title, references and text are sealed inside its body.
+
+The outer item has `type: application/x-nntp2-private` and no `title`, `ref`
+or `file` header. Its body is bytes, in this order:
+
+| Part     | Bytes        | What it is |
+|----------|--------------|------------|
+| `commit` | 32           | SHA-256 of `nntp2 private commit 1`, then the content key |
+| `count`  | 1            | How many slots there are, 1 to 255 |
+| `slots`  | 1168 × count | The content key, encrypted once to each reader, in random order |
+| `salt`   | 32           | Random bytes, new each time anything is sealed |
+| `sealed` | the rest     | The inner item, encrypted with the post key |
+
+Text in this section that goes into a hash or a key, such as
+`nntp2 private commit 1`, is ASCII with nothing before, between or after it.
+The **item key** is `<public key>/<contentid>/<version>` of the outer item.
+
+1. The content key is 32 random bytes, new for each version of an item.
+2. Each reader has one slot, and the author is always a reader. A slot is the
+   1,120 bytes that `MLKEM768-X25519` encapsulation gives for the reader's
+   encryption key, then the content key encrypted with the slot key, 48
+   bytes. "Encryption keys" under "Profiles" says whose key is whose.
+3. The slot key is HKDF-SHA-256 of the shared secret from the encapsulation,
+   with an empty salt. The info is `nntp2 private slot 1`, then the SHA-256
+   of these three together: the item key, the 1,120 bytes, and the reader's
+   encryption key as its 1,216 bytes.
+4. The post key is HKDF-SHA-256 of the content key, with `salt` as the salt.
+   The info is `nntp2 private post 1`, then the item key.
+5. Both are 32-byte keys for AES-256-GCM with a 16-byte tag and a nonce of 12
+   zero bytes. The additional data of `sealed` is every byte of the body
+   before it. A slot has none.
+6. A nonce of zeros is safe only because each key encrypts one thing. A tool
+   must never encrypt two texts with one key. So whenever it seals, it makes a
+   new `salt`.
+
+What `sealed` holds, once decrypted, is a 4-byte length, big-endian, then that
+many bytes of the inner item, then zeros up to the next power of two, and at
+least 1,024 bytes in all. A reader does not check that the padding is zeros.
+
+The inner item has the headers and the body of a signed file, divided in the
+same way, with no `sig` line:
+
+| Header  | Count | Meaning |
+|---------|-------|---------|
+| `nntp2` | 1     | The format version of the inner item, the same as the outer one's. |
+| `type`, `title`, `ref` | as for an item | As for an item. |
+| `to`    | 0–254 | The public key of each reader but the author. |
+
+A reader treats a private item as missing unless all of these hold, besides
+the rules for any item:
+
+1. `commit` is that of the content key in the reader's slot. Otherwise an
+   author could make one item that shows different text to different readers.
+2. The inner item keeps the rules for an item of its `type`, and that type is
+   not `application/x-nntp2-private`.
+3. The inner `nntp2` is the same as the outer one.
+4. There is no inner `author`, `id`, `version` or `created`. The outer item
+   gives them.
+5. Each `to` is a public key, none is the author's, and none is given twice.
+6. `count` is the number of `to` headers plus 1.
+
+Rules for readers:
+
+1. Try every slot. One for someone else gives a key that decrypts nothing, and
+   that is not an error.
+2. Leave out an item with no slot for the user. It is not a gap, so show no
+   placeholder for it.
+3. Say who can read an item in words that make it the author's claim. A slot
+   does not say whose it is, so an author can name one person in `to` and
+   give the slot to another. Rule 6 above only catches one more or one fewer.
+4. Never write the opened text to a file. A content repository is published.
+5. A response to a private item is private, to the same readers. Its `ref`
+   would otherwise show what it answers.
+6. A private item has no images yet. Ignore an inner `file` header.
+
+Anyone can still see that the author published something private, when, its
+size to the nearest power of two, and how many can read it. It stays public
+for good, and a reader's key that leaks opens everything ever sealed to it.
 
 ### Files
 
@@ -229,6 +312,7 @@ Free text about the user goes in the body.
 | `handle`     | 0–1   | What the user calls themselves.                            |
 | `updated`    | 1     | RFC 3339 time. A reader prefers the newest profile it has seen. |
 | `connection` | 0+    | A connection. See below.                                   |
+| `encrypt`    | 0–1   | What others encrypt to, for this user to read. See "Encryption keys". |
 
 1. A handle is 1 to 64 letters, digits, `.`, `_` or `-`, and does not start
    with a dot, so it is safe as a directory name.
@@ -265,10 +349,30 @@ so a value may contain `=`.
    over HTTPS at `https://github.com/<account>/<name>.git`. The profile keeps
    the address as it was written.
 
+### Encryption keys
+
+An `encrypt` header is what others seal private items to, so that this user
+can open them. Its value is a number, a space and the key as 2,432 lowercase
+hex characters: `encrypt: 1 <1,216 bytes>`.
+
+1. The key pair is `MLKEM768-X25519`: ML-KEM-768 and X25519 together, which
+   holds as long as either one does.
+2. The private key is made from a 32-byte seed, HKDF-SHA-256 of the secret of
+   the user's Ed25519 key, with an empty salt and the info `nntp2 encrypt 1`.
+   The number in the header is the one in that text. Only 1 is used so far.
+3. A reader ignores an `encrypt` header that is malformed, is given twice, has
+   another number, or has a key that nothing can be encapsulated to. It keeps
+   the rest of the profile.
+4. Take an encryption key only from a verified profile. Its signature is what
+   ties the key to the user.
+5. Nobody can write privately to a user whose profile has no such header. A
+   tool adds it whenever it signs a profile.
+
 ## The index
 
 `index.json` lists each content id with its versions, and for the latest
-version its `created`, `type`, `title` and `ref` values. Static hosts cannot
+version its `created`, `type`, `title` and `ref` values. For a private item
+those are the outer ones, so there is no `title` or `ref`. Static hosts cannot
 list directories, so the index is how a reader finds a user's items over
 HTTP.
 
@@ -286,6 +390,8 @@ Reject an item unless all of these hold:
 3. `sig` is a valid signature of the signed bytes under the `author` key.
 4. It is stored at `<author>/<id>/<version>.txt`.
 5. `created` is an RFC 3339 time and every `ref` is well formed.
+6. If it is private, its outer headers and the length of its body are as
+   "Private items" says. Anyone can check this much without opening it.
 
 Reject a profile unless all of these hold:
 
@@ -317,6 +423,8 @@ page or thread from showing:
 5. A profile is missing, or lists a connection whose repository is gone.
 6. A file fails verification.
 7. An image that an item names is missing, or is not what its name says.
+8. A private item has a slot for the reader and breaks a rule under "Private
+   items", so it counts as missing.
 
 In each case the reader shows a placeholder for what is missing and keeps
 everything it does have, including responses to a missing item.
@@ -342,14 +450,27 @@ everything it does have, including responses to a missing item.
    `updated`. Readers who have not updated cannot read the new files, so a
    tool does this only when the author asks, except that a profile is
    written in the newest version whenever it changes.
+6. A private item is taken forward as a whole. A reader opens it first, joins
+   the outer `id`, `version` and `created` to the inner headers and body, and
+   takes that forward as it would a public item. An older outer body is never
+   changed. A reader for whom it does not open leaves it out, as always.
+7. When an author brings a private item forward, `commit`, `count` and `slots`
+   stay as they are, byte for byte, and `salt` is new. So exactly the same
+   people can read it, and the author needs nobody's encryption key. A change
+   of version never alters `to`, and a tool refuses to write one that did. The
+   old bytes stay in the repository's history, so this protects nothing.
+8. What the sealed parts look like does not change with the `nntp2` version. A
+   different way of sealing needs a new `type`.
 
 ## Open questions
 
 1. **Anonymous content.** All content is signed, so all of it has an author.
    Publishing without one is not supported.
-2. **Private content.** Content readable by chosen connections only. The
-   [private posts plan](../plans/ready/private-posts.md) has the design. It
-   is not part of the format yet.
+2. **What private items give away.** That one exists, when, its size and how
+   many can read it. Hiding more of that is the subject of
+   [signal](../plans/todo/signal.md), and sending to a large group without a
+   slot for each person is [group keys](../plans/todo/group-keys.md). Images
+   in private items are not defined either.
 3. **Pinning exact content.** A version number does not prove the content is
    unchanged. A reference could also carry a hash of the version it was
    written against, so a reader can tell when the original was rewritten.

@@ -100,9 +100,9 @@ export const repositoryVerify = defineVerb<void, Verified>({
   async run(paths) {
     const { profile } = await readyUser(paths);
     const { problems } = await publishState(paths.meDir, paths.keyFile, paths.branch);
-    const { items } = await readTree(paths.meDir, profile.publicKey);
+    const { items, sealed } = await readTree(paths.meDir, profile.publicKey);
     const copies = await verifyConnections(paths.connectionsDir, profile.connections);
-    return { own: { items: items.length, problems }, ...copies };
+    return { own: { items: items.length + sealed.length, problems }, ...copies };
   },
 });
 

@@ -151,6 +151,8 @@ interface NewPost {
   readonly title?: string;
   readonly text: string;
   readonly images: readonly { readonly file: Blob; readonly alt: string }[];
+  /** The public keys that a private post is for. Absent: it is public. */
+  readonly to?: readonly string[];
 }
 
 /** Makes `call`, which signs an item, give only the new feed: the page has no use for the item's key. */
@@ -162,9 +164,10 @@ const feedFrom =
 export const usePost = () =>
   useChange(
     FEED,
-    feedFrom(async ({ images, ...post }: NewPost) =>
+    feedFrom(async ({ images, to, ...post }: NewPost) =>
       api.post({
         ...post,
+        ...(to === undefined ? {} : { private: true, to }),
         images: await Promise.all(images.map(async (i) => ({ data: await toBase64(i.file), alt: i.alt }))),
       }),
     ),

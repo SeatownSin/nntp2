@@ -34,7 +34,10 @@ The [README](../README.md) explains the ideas and the exact rules.
 | [21. Find out why an address cannot be read](#21-phil-types-a-wrong-address-and-troubleshoots) | Phil | Phil |
 | [22. Publish without being asked](#22-phil-publishes-without-being-asked) | Phil | Brian |
 | [23. Change how the app looks](#23-brian-changes-how-the-app-looks) | Brian | Brian |
-| [24. Move content to a newer format](#24-phil-moves-to-a-newer-format) | Phil, then everyone | All three |
+| [24. Write to one person](#24-phil-writes-to-brian-alone) | Phil, Brian | Phil and Brian, not facetcounter-test |
+| [25. Write to two people, or to nobody](#25-brian-writes-to-both-and-keeps-a-note) | Brian, facetcounter-test | All three, and the note only Brian |
+| [26. React to, edit and remove a private post](#26-brian-and-phil-change-what-is-private) | Brian, Phil | Brian and Phil, not facetcounter-test |
+| [27. Move content to a newer format](#27-phil-moves-to-a-newer-format) | Phil, then everyone | All three |
 
 Two actions come up in every scenario:
 
@@ -75,7 +78,7 @@ When you are done, stop the app and run `npm run experiment -- reset try-1`
 to delete the branch. See "Experiments on a branch" in the
 [README](../README.md#experiments-on-a-branch).
 
-`npm run walkthrough` runs scenarios 2 to 24 in Chrome by itself. It checks
+`npm run walkthrough` runs scenarios 2 to 27 in Chrome by itself. It checks
 that scenario 1 is done, and does not do it. `npm run smoke` stops after
 scenario 3, and needs only Brian and Phil.
 
@@ -397,7 +400,7 @@ is kept in the browser, and nobody else is told.
 2. **Phil** posts something else and presses "Publish". It is published at
    once, with no question.
 3. **Phil** presses "Preferences" at the top of the page, and ticks "Ask before
-   publishing, and show what will be published." Then Phil presses "Back to the
+   publishing something public, and show what will be published." Then Phil presses "Back to the
    feed".
 4. **Phil** posts a third time and presses "Publish". The question is back.
    **Phil** presses "Cancel", and the top of the page still says "1 change not
@@ -420,7 +423,71 @@ this branch: it does not turn the question off for Phil's real repository.
 **Brian sees** "Everything is published". How the app looks is kept in the
 browser and is not content. Phil and facetcounter-test see no change.
 
-## 24. Phil moves to a newer format
+## 24. Phil writes to Brian alone
+
+1. **Phil** writes a post, and chooses "Private" under it. Phil's connections
+   show, with a box for each, and a warning about what a private post does not
+   protect. With no box ticked, it says "Only you can read this."
+2. **Phil** ticks "brianKantor" and presses "Post". Over the post it says "You
+   sent this to brianKantor."
+3. **Phil** presses "Publish". The list is under "Private", with a warning of
+   its own, and calls the post "a private post". Phil presses "Publish now".
+4. **Brian** and **facetcounter-test** press "Fetch". **Brian** presses "Reply"
+   under the post. The box says that the reply is private, for the same people.
+   Brian replies and publishes.
+5. **Phil** and **facetcounter-test** press "Fetch".
+
+**Brian and Phil see** the post and the reply. Brian's page says "philLapsley
+says this is for you."
+
+**facetcounter-test sees** neither, and no placeholder, though they are
+connected to both. On GitHub, anyone can see that Phil and Brian each published
+something private, and when.
+
+## 25. Brian writes to both, and keeps a note
+
+1. **Brian** opens "Preferences", takes the tick out of "Ask before publishing
+   something public, and show what will be published.", and goes back to the
+   feed.
+2. **Brian** writes a private post, ticks both "philLapsley" and
+   "facetcounter-test", and presses "Post".
+3. **Brian** writes another private post and ticks nobody, then a public one.
+4. **Brian** presses "Publish". The question still comes, because it is about
+   what is private. Above the two private posts, one line says "Also publishes
+   1 public change." Brian presses "Publish now".
+5. **facetcounter-test** presses "Fetch", replies to the private post, and
+   publishes. **Phil** and **Brian** press "Fetch".
+6. **Brian** turns the question about public posts on again.
+
+**Phil and facetcounter-test see** the post for them both, the reply and the
+public post. Neither sees Brian's note, nor that it is missing.
+
+**Brian sees** everything. Over the note it says "Only you can read this."
+
+## 26. Brian and Phil change what is private
+
+1. **Brian** adds 👍 to Phil's private post from scenario 24, and publishes.
+   The list calls the reaction "a private post" too.
+2. **Phil** presses "Fetch", then "Edit" on the post. Under the text it says
+   "It stays private, for the same people." Phil changes the text, presses
+   "Save" and publishes.
+3. **Brian** presses "Fetch", then "Remove" on the note from scenario 25, and
+   confirms. The app says that copies may remain. Brian publishes. The list has
+   "a private post" as removed, and not what the note said.
+4. **facetcounter-test** presses "Fetch".
+
+**Phil sees** "👍 1" under the post.
+
+**Brian sees** the new text, marked "edited" and still private, with the 👍.
+The note is gone from the feed. Its encrypted file is still in the history of
+Brian's repository.
+
+**facetcounter-test sees** no change at all.
+
+An edit cannot add or take away a reader. To change who can read a post, remove
+it and write another. Whoever could read the old one may keep it.
+
+## 27. Phil moves to a newer format
 
 Now and then a new version of nntp2 changes the format of the files. This
 shows what happens to people who update and to people who have not yet. The
@@ -453,8 +520,10 @@ still there, under a placeholder.
    `npm run sim -- --branch try-1 --newer me --newer brianKantor --newer philLapsley`.
 
 **Brian and facetcounter-test see** Phil's posts again, with everything that
-was under them, and no warning. They did not have to upgrade their own content
-for this. Their profiles offer it, and they can do it whenever they like.
+was under them, and no warning. Brian sees the private post from scenario 24
+again too, and facetcounter-test still does not. They did not have to upgrade
+their own content for this. Their profiles offer it, and they can do it whenever
+they like.
 
 ## From the command line
 
@@ -470,6 +539,7 @@ says how to choose.
 | "Create a new identity" | `identity create` |
 | "Sign and save" | `identity set --handle <h> --bio <text>` |
 | "Post", with "Add image" | `post create --title <t> -m <text> --image <file> --alt <description>` |
+| "Post", with "Private" | `post create --to <connection> -m <text>`, or `--private` for only you |
 | "Reply" | `reply create <ref> -m <text>` |
 | A reaction, and taking it back | `reaction create <ref> <emoji>`, `reaction remove <ref> <emoji>` |
 | "Edit" | `item edit <content> --title <t> -m <text>` |
@@ -513,4 +583,8 @@ Three things are only there:
 | "No one can add you as a connection" on your profile page | Your repository also holds someone else's profile. Run the commands shown there, then press "Check again" |
 | "no post of yours uses this image" in the list at the top | Delete the file it names |
 | "They publish with a newer version of nntp2" beside a connection | Update nntp2. What you can read of theirs still shows |
+| "Cannot be chosen yet" beside someone in a private post | Ask them to update nntp2, press "Sign my profile again" on their profile page and publish. Then press "Fetch" |
+| "Does not have you as a connection" beside someone in a private post | Ask them to add you. They see the post after that |
+| "No one can write to you privately yet" on your profile page | Press "Sign my profile again", then publish |
+| "this leaves out: …" beside a private reply or edit | You have no encryption key for those people. Add them as connections, or go on without them |
 | A warning beside a connection | Read it. If it says the public key is different, ask them before you trust it |

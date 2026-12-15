@@ -144,6 +144,8 @@ export interface Change {
   readonly kind: "new" | "changed" | "removed";
   /** What the file is, in words, such as `your profile`. */
   readonly what: string;
+  /** Whether it is a private item, or was one before it was removed. */
+  readonly private: boolean;
 }
 
 /** What is saved in your content repository and not published yet. */
@@ -152,6 +154,10 @@ export interface PublishState {
   readonly changes: readonly Change[];
   /** Commits not pushed yet. */
   readonly unpushed: number;
+  /** How many of those changed a private item. One that changed something public too counts in both. */
+  readonly unpushedPrivate: number;
+  /** How many of those changed anything else, or nothing. */
+  readonly unpushedPublic: number;
   /** What would stop a publish. A publish needs this to be empty. */
   readonly problems: readonly string[];
   /** What to know before publishing, that does not stop it. */
@@ -192,6 +198,25 @@ export interface ItemView {
   readonly text?: string;
   /** The files it may show, by name. They are in the author's `files/`. */
   readonly files: readonly string[];
+  /** Set when only some people can read it. */
+  readonly private?: PrivateView;
+}
+
+/** Someone who can read a private item. */
+export interface ReaderView {
+  readonly publicKey: string;
+  /** What you call them, if you have a name for them. */
+  readonly name?: string;
+  /** Whether it is you. */
+  readonly me: boolean;
+}
+
+/** Who can read a private item. Every name here is what its author says, and not proof. */
+export interface PrivateView {
+  /** Everyone but the author. */
+  readonly to: readonly ReaderView[];
+  /** Those a reply, a reaction or an edit of yours would not reach, because you do not have their encryption key. */
+  readonly leftOut: readonly ReaderView[];
 }
 
 /** One emoji and who added it to one piece of content. */
@@ -244,10 +269,12 @@ export interface Signed {
   /** `<public key>/<contentid>/<version>` of the new item. */
   readonly key: string;
   readonly feed: Feed;
+  /** What to know about who can read it, one sentence each. Only on a private item. */
+  readonly notes?: readonly string[];
 }
 
 /** What reacting gives. There is no `key` when you already had that emoji there, and nothing was written. */
-export type Reacted = Partial<Pick<Signed, "key">> & Pick<Signed, "feed">;
+export type Reacted = Partial<Pick<Signed, "key">> & Pick<Signed, "feed" | "notes">;
 
 /** What taking a reaction back gives: the feed, and how many reactions were removed. */
 export interface Unreacted extends Feed {

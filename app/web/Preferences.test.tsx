@@ -6,8 +6,8 @@ import { serve, show, unpublished, unready } from "./testing.tsx";
 
 vi.mock("./api.ts");
 
-const PENDING = unpublished({ changes: [{ path: "items/1", kind: "new", what: "a post" }] });
-const asks = () => screen.getByRole<HTMLInputElement>("checkbox", { name: /^Ask before publishing/ });
+const PENDING = unpublished({ changes: [{ path: "items/1", kind: "new", what: "a post", private: false }] });
+const asks = () => screen.getByRole<HTMLInputElement>("checkbox", { name: /^Ask before publishing something public/ });
 const link = (name: string) => screen.getByRole("link", { name });
 
 test("the question that was turned off when publishing is turned on again here", async () => {

@@ -23,13 +23,18 @@ export function Preferences({ ready }: { ready: boolean }) {
 }
 
 function Publishing() {
-  const [ask, setAsk] = useAskBeforePublishing();
+  const [askPublic, setAskPublic] = useAskBeforePublishing("public");
+  const [askPrivate, setAskPrivate] = useAskBeforePublishing("private");
   return (
     <>
       <h3>Publishing</h3>
       <label className="check small">
-        <input type="checkbox" checked={ask} onChange={(e) => setAsk(e.target.checked)} />
-        Ask before publishing, and show what will be published.
+        <input type="checkbox" checked={askPublic} onChange={(e) => setAskPublic(e.target.checked)} />
+        Ask before publishing something public, and show what will be published.
+      </label>
+      <label className="check small">
+        <input type="checkbox" checked={askPrivate} onChange={(e) => setAskPrivate(e.target.checked)} />
+        Ask before publishing something private, and show what will be published.
       </label>
     </>
   );

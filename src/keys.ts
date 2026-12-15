@@ -22,6 +22,17 @@ export function fromHex(hex: string): Bytes | undefined {
   return out;
 }
 
+/** The bytes of every part, one after another. */
+export function concat(...parts: readonly Uint8Array[]): Bytes {
+  const out = new Uint8Array(parts.reduce((length, part) => length + part.length, 0));
+  let at = 0;
+  for (const part of parts) {
+    out.set(part, at);
+    at += part.length;
+  }
+  return out;
+}
+
 /** A public key: the 32-byte Ed25519 public key in lowercase hex. */
 export const PUBLIC_KEY = /^[0-9a-f]{64}$/;
 /** A secret: the 32-byte Ed25519 seed in lowercase hex. */

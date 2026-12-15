@@ -81,6 +81,9 @@ export const ME = "f".repeat(64);
 export const BRIAN = "b".repeat(64);
 export const PHIL = "c".repeat(64);
 
+/** An encryption key, as far as the page can tell. */
+const KEY = "e".repeat(2432);
+
 export const MONDAY = "2026-12-07T10:00:00.000Z";
 export const TUESDAY = "2026-12-08T10:00:00.000Z";
 
@@ -95,6 +98,7 @@ export const status = (change: Partial<Status> = {}): Status => ({
     updated: MONDAY,
     connections: [],
     bio: "",
+    encryptKey: KEY,
     others: [],
     format: 1,
   },
@@ -125,6 +129,17 @@ export const connection = (
   fetchedAt: MONDAY,
   warnings: [],
   ...change,
+});
+
+/** The profile in someone's copy, whose owner has `to` as connections. Without `hasKey`, nothing can be sealed to them. */
+export const profileOf = (publicKey: string, to: readonly string[] = [ME], hasKey = true) => ({
+  publicKey,
+  updated: MONDAY,
+  connections: to.map((key) => connection(key).connection),
+  bio: "",
+  ...(hasKey ? { encryptKey: KEY } : {}),
+  others: [],
+  format: 1,
 });
 
 export const connections = (list: readonly ConnectionView[] = [], strays: readonly string[] = []): Connections => ({
@@ -169,6 +184,8 @@ export const feedActions = (busy = false) => ({
 export const unpublished = (change: Partial<PublishState> = {}): PublishState => ({
   changes: [],
   unpushed: 0,
+  unpushedPrivate: 0,
+  unpushedPublic: 0,
   problems: [],
   warnings: [],
   older: 0,

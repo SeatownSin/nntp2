@@ -193,9 +193,9 @@ What a command is called, what it takes and how it prints are in the
 2. Say in the message what to do next, such as which command to run first.
 3. A command that writes into the content repository and does not publish
    says that nothing is published until you run `nntp2 repository publish`.
-4. `repository publish` shows the files it will publish and the warning from
-   "Published is permanent" in the [content skill](../content/SKILL.md),
-   then asks. Without `--yes` and with no terminal it exits with `2` and
+4. `repository publish` shows the files it will publish, public and private
+   apart, each with its own warning from "Published is permanent" and "Private"
+   in the [content skill](../content/SKILL.md), then asks once. Without `--yes` and with no terminal it exits with `2` and
    publishes nothing.
 5. Never print the secret. `identity create` prints the public key and the key file's
    path, and nothing else about the key.

@@ -85,9 +85,12 @@ does is in "The local app" in the [README](../../../README.md).
    the feed and the profile, does this. Commit and push only when the user
    presses "Publish" or "Fetch and publish", never as a side effect of
    saving. Show the files and the warning first, unless the user has turned
-   the question off. `useAskBeforePublishing` keeps that choice for one
-   identity on one branch, so that turning it off for an experiment does not
-   turn it off for the real repository. Publish only what the user was
+   the question off. There are two questions, one for what is public and one
+   for what is private, because the warnings differ: someone tired of one has
+   not yet read the other. Turning one off leaves the other on, and the dialog
+   still says in one line what else goes out. `useAskBeforePublishing` keeps
+   each choice for one identity on one branch, so that turning it off for an
+   experiment does not turn it off for the real repository. Publish only what the user was
    shown: start the publish at once, and never after a fetch or any other
    wait in which they could write something more.
 4. Show warnings about a connection beside that connection, never as an
@@ -147,7 +150,10 @@ does is in "The local app" in the [README](../../../README.md).
    takes effect at once, with no "Save". What is content or is published, such
    as the handle, goes on the profile page. Leave a section out before the user
    is set up when what it keeps belongs to an identity.
-18. Put `Troubleshoot` wherever the page says that a repository could not be
+18. Say beside any box that writes something private who can read it, and who
+   is left out: `ChooseReaders` and `SameReaders` in `app/web/Readers.tsx`.
+   Take the words from `src/privacy.ts`, which the command line uses too.
+19. Put `Troubleshoot` wherever the page says that a repository could not be
    read. The message says what failed, and the user needs what to do.
 
 ## Tests
