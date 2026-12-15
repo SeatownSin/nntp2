@@ -408,15 +408,71 @@ export function commit(dir: string, paths: readonly string[], message: string, a
  * every commit that no branch of `origin` has counts. No network: the upstream is as last fetched or pushed.
  */
 export function unpushed(dir: string): number {
-  if (git(dir, ["rev-parse", "--verify", "--quiet", "HEAD"]).status !== 0) return 0;
+  return unpushedCommits(dir).length;
+}
+
+function unpushedCommits(dir: string): string[] {
+  if (git(dir, ["rev-parse", "--verify", "--quiet", "HEAD"]).status !== 0) return [];
   const hasUpstream = git(dir, ["rev-parse", "--verify", "--quiet", "@{upstream}"]).status === 0;
-  const { status, stdout } = git(dir, [
-    "rev-list",
-    "--count",
-    ...(hasUpstream ? ["@{upstream}..HEAD"] : ["HEAD", "--not", "--remotes=origin"]),
-  ]);
-  if (status !== 0) throw new Error(`could not count the commits in ${dir}`);
-  return Number(stdout.trim());
+  const range = hasUpstream ? ["@{upstream}..HEAD"] : ["HEAD", "--not", "--remotes=origin"];
+  const { status, stdout } = git(dir, ["rev-list", ...range]);
+  if (status !== 0) throw new Error(`could not list the commits in ${dir}`);
+  return stdout.split("\n").filter((line) => line !== "");
+}
+
+/** Runs git on `input`, and gives the bytes it prints. */
+function gitOn(dir: string, args: readonly string[], input: string): Buffer {
+  const result = spawnSync("git", ["-C", dir, ...args], { input, maxBuffer: 1024 * 1024 * 1024 });
+  if (result.error !== undefined) throw new Error(`could not run git: ${result.error.message}`);
+  if (result.status !== 0) throw new Error(`git ${args[0]} failed in ${dir}: ${result.stderr.toString().trim()}`);
+  return result.stdout;
+}
+
+/** A file that a commit changed. */
+export interface Committed {
+  /** Relative to the repository. */
+  readonly path: string;
+  /** Names the bytes it has after the commit, or had before one that removed it. See `blobs`. */
+  readonly blob: string;
+}
+
+/** The files that each unpushed commit changed. A commit that changed none has an empty list. */
+export function unpushedFiles(dir: string): Committed[][] {
+  const files = new Map<string, Committed[]>(unpushedCommits(dir).map((commit) => [commit, []]));
+  if (files.size === 0) return [];
+  const args = ["diff-tree", "--stdin", "--root", "--raw", "--no-abbrev", "--no-renames", "-r", "-m", "-z"];
+  let of: Committed[] | undefined;
+  const parts = gitOn(dir, args, [...files.keys(), ""].join("\n"))
+    .toString("utf8")
+    .split("\0");
+  // Each commit, then for each file `:<modes> <before> <after> <status>` and its path.
+  for (let i = 0; i < parts.length; i++) {
+    const part = parts[i]!;
+    if (!part.startsWith(":")) {
+      of = files.get(part) ?? of;
+      continue;
+    }
+    const [, , before, after, status] = part.split(" ") as [string, string, string, string, string];
+    of?.push({ path: parts[++i]!, blob: status === "D" ? before : after });
+  }
+  return [...files.values()];
+}
+
+/** The bytes that each of `names` stands for. All in one run of git, because there can be many. */
+export function blobs(dir: string, names: readonly string[]): Map<string, Uint8Array<ArrayBuffer>> {
+  const found = new Map<string, Uint8Array<ArrayBuffer>>();
+  if (names.length === 0) return found;
+  const out = gitOn(dir, ["cat-file", "--batch"], [...new Set(names), ""].join("\n"));
+  // Each is `<name> blob <size>`, a line end, the bytes and a line end.
+  for (let at = 0; at < out.length;) {
+    const end = out.indexOf("\n", at);
+    const [name, type, size] = out.toString("utf8", at, end).split(" ");
+    at = end + 1;
+    if (type !== "blob") continue;
+    found.set(name!, new Uint8Array(out.subarray(at, at + Number(size))));
+    at += Number(size) + 1;
+  }
+  return found;
 }
 
 /**

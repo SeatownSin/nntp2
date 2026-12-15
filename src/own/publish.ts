@@ -2,9 +2,13 @@
  * What is not published yet, and publishing it.
  * Takes every path as an argument. See `src/config.ts` for where they are.
  */
-import { changes, commit, currentBranch, push, unpushed } from "../git.ts";
+import { blobs, changes, commit, committedBytes, currentBranch, push, unpushed, unpushedFiles } from "../git.ts";
 import { sizeText } from "../image.ts";
-import { isReaction, type Item, reactionEmoji } from "../item.ts";
+import { isReaction, type Item, readItem, reactionEmoji } from "../item.ts";
+import type { Bytes } from "../keys.ts";
+import { isSealed } from "../private.ts";
+import { encryptionOf } from "../seal.ts";
+import { formatRef } from "../ref.ts";
 import { changesSince, FORMAT, now } from "../signed.ts";
 import { readTree } from "../tree.ts";
 import type { Change, PublishState } from "../views.ts";
@@ -27,7 +31,8 @@ function publishPaths(publicKey: string): string[] {
  * fetch.
  */
 export async function publishState(meDir: string, keyFile: string, branch?: string): Promise<PublishState> {
-  const { publicKey } = await loadKeyFile(keyFile);
+  const identity = await loadKeyFile(keyFile);
+  const { publicKey } = identity;
   const problems: string[] = [];
   try {
     checkKeyIgnored(meDir, keyFile);
@@ -40,7 +45,7 @@ export async function publishState(meDir: string, keyFile: string, branch?: stri
       `${meDir} is on ${on ?? "no branch"}, but the branch setting is ${branch}. Use a checkout made for that branch.`,
     );
   }
-  const tree = await readTree(meDir, publicKey, { checkFiles: true });
+  const tree = await readTree(meDir, publicKey, { checkFiles: true, encryption: await encryptionOf(identity) });
   for (const p of tree.problems) problems.push(`${p.path}: ${p.reason}`);
   if (tree.profile === undefined && !tree.problems.some((p) => p.path === `${publicKey}/profile.txt`)) {
     problems.push(`you have no profile yet. Make one with "nntp2 identity set --handle <h>".`);
@@ -58,14 +63,51 @@ export async function publishState(meDir: string, keyFile: string, branch?: stri
     );
   }
   const formats = [...(tree.profile === undefined ? [] : [tree.profile]), ...tree.items].map((file) => file.format);
-  const items = new Map(tree.items.map((i) => [`${i.key.author}/${i.key.id}/${i.key.version}.txt`, i]));
+  const items = new Map([...tree.items, ...tree.sealed].map((i) => [`${formatRef(i.key)}.txt`, i]));
+  const changed = await Promise.all(
+    changes(meDir, publishPaths(publicKey)).map(async (c): Promise<Change> => {
+      const item = items.get(c.path);
+      const secret =
+        item === undefined
+          ? c.kind !== "new" && ITEM.test(c.path) && (await isPrivateFile(committedBytes(meDir, c.path)))
+          : item.to !== undefined || isSealed(item);
+      return { ...c, what: secret ? "a private post" : describe(c.path, items), private: secret };
+    }),
+  );
   return {
-    changes: changes(meDir, publishPaths(publicKey)).map((c): Change => ({ ...c, what: describe(c.path, items) })),
-    unpushed: unpushed(meDir),
+    changes: changed,
+    ...(await unpushedOf(meDir)),
     problems,
     warnings,
     older: formats.filter((format) => format < FORMAT).length,
     upgrades: changesSince(Math.min(FORMAT, ...formats)),
+  };
+}
+
+/** The path of an item in a content repository. */
+const ITEM = /^[0-9a-f]{64}\/[0-9a-f]{32}\/[1-9][0-9]*\.txt$/;
+
+/** Whether the bytes of an item's file are a private one. Needs no key. */
+async function isPrivateFile(raw: Bytes): Promise<boolean> {
+  try {
+    return isSealed(await readItem(raw));
+  } catch {
+    return false;
+  }
+}
+
+/** How many commits are not pushed, and how many of them changed something private, and something public. */
+async function unpushedOf(
+  meDir: string,
+): Promise<Pick<PublishState, "unpushed" | "unpushedPrivate" | "unpushedPublic">> {
+  const commits = unpushedFiles(meDir);
+  const itemBlobs = commits.flatMap((files) => files.filter((f) => ITEM.test(f.path)).map((f) => f.blob));
+  const secret = new Set<string>();
+  for (const [name, raw] of blobs(meDir, itemBlobs)) if (await isPrivateFile(raw)) secret.add(name);
+  return {
+    unpushed: commits.length,
+    unpushedPrivate: commits.filter((files) => files.some((f) => secret.has(f.blob))).length,
+    unpushedPublic: commits.filter((files) => files.length === 0 || files.some((f) => !secret.has(f.blob))).length,
   };
 }
 

@@ -132,7 +132,8 @@ files. The host stores and serves files and is trusted for nothing else.
    that a central server gives, such as GitHub's, and nothing tries one way
    of signing in after another.
 2. **Privacy comes from encryption, never from a sign-in.** A private post
-   is encrypted, and published in the same public repository.
+   is encrypted, and published in the same public repository. See "Private
+   posts" below.
 3. **Only you publish to your repository.** This is the one place that
    needs a sign-in: plain `git push`, signed in however git on your computer
    is. Everything is signed, so someone else who could push could not write
@@ -143,6 +144,31 @@ files. The host stores and serves files and is trusted for nothing else.
    nobody else needs it. They are often the same. With an SSH key they are
    not: you push to `git@github.com:<account>/<name>.git`, and people read
    `https://github.com/<account>/<name>.git`.
+
+### Private posts
+
+A private post is for the connections you choose, or for nobody but you. It is
+encrypted on your machine, and only they and you can open it. Replies,
+reactions and edits to it are private too, for the same people.
+
+What "private" does not do:
+
+1. **It does not hide that there is a post.** Anyone can see that you
+   published something private, when, roughly how large it is and how many can
+   read it. They cannot see what it says, whose it answers, or who can read it.
+2. **It does not expire.** The encrypted file is public for good. If the key
+   file of anyone who can read it ever leaks, whoever has it can open every
+   private post that person could.
+3. **It does not stop a reader.** They can copy what they read, and someone
+   you leave out later keeps what they could read before.
+4. **It does not prove who else can read it.** What the app says about who a
+   post is for is its author's word.
+
+It cannot have images yet. Each reader adds about 1 KB to every post, reply and
+reaction, so it suits a few people and not a large group. Someone whose profile
+was signed before there were private posts cannot be chosen until they sign it
+again, which the app offers them. "Private items" in the
+[format](docs/format.md) has the encryption.
 
 ## How it is arranged
 
@@ -326,10 +352,12 @@ nntp2 connection troubleshoot <name, public key or address>
 nntp2 feed show                                show what you and your connections wrote
 nntp2 post create [--title <t>] [-m <text>] [--image <file> --alt <description>]...
                                                prints <public key>/<contentid>/1
+nntp2 post create (--to <connection>... | --private) [--title <t>] [-m <text>]
+                                               the same, for only those people, or only you
 nntp2 reply create <ref> [-m <text>]           respond to an item
 nntp2 reaction create <ref> <emoji>            add a reaction
 nntp2 reaction remove <ref> <emoji>            take back a reaction of yours
-nntp2 item edit <content> [--title <t>] [-m <text>]
+nntp2 item edit <content> [--title <t>] [-m <text>] [--leave-out]
                                                sign the next version of your own content
 nntp2 item remove <content>[/<version>]        delete your own content, or one version of it
 nntp2 file get <public key> <name> [--out <path>]
@@ -372,8 +400,9 @@ and 1 when it fails. `file get` prints the bytes of the image either way.
    else in `me/`, then pushes to `origin`. The commit is by your handle, with
    the address `<public key>@nntp2.invalid`, so your own git name and email
    are never published. It shows each file, what it is and whether it is new,
-   changed or removed, and a warning that publishing is
-   permanent, and asks before it does anything; `--yes` skips the question,
+   changed or removed, in two lists, "Public" and "Private". Each has a
+   warning of its own: that publishing is permanent, and what a private post
+   does not protect. It asks once, before it does anything; `--yes` skips the question,
    and `--json` needs it. A push that fails leaves the commit, and the next
    `repository publish` pushes it. It never pulls, merges or forces. It does
    not write `index.json` yet. It refuses an image that is not what its name
@@ -409,10 +438,21 @@ and 1 when it fails. `file get` prints the bytes of the image either way.
    empty. What the camera wrote in the image, such as the place and the
    time, is removed, and the pixels are not compressed again. An image over
    5 MB after that is refused, because everyone who reads you copies it.
+
+   `--to` makes the post private, for one connection by the name or public key
+   that `connection list` shows. Give it once for each person. `--private`
+   alone is for only you. It prints what a private post does not protect before
+   it signs, and afterwards names anyone who does not have you as a connection,
+   because they see nothing until they add you. It refuses someone whose
+   profile has no encryption key, and images. `repository changes` and
+   `repository publish` call it "a private post", with no title.
 7. `reply create` works as `post create` does, with one `ref` header for
    `<ref>` and no title. `<ref>` is `<public key>/<contentid>`, or with
    `/<version>` for one version. The item it names does not have to be on
-   this machine.
+   this machine. A reply or a reaction to a private post is private, for the
+   same people, and cannot be made public. It names anyone it has to leave out
+   because you do not have their encryption key, which you get only from the
+   profile of a connection of yours.
 8. `reaction create` signs a reaction, an item whose body is one emoji, as
    "Reactions" in the [format](docs/format.md) defines it. If you already
    have that emoji on that content, in any version, it writes nothing.
@@ -424,7 +464,10 @@ and 1 when it fails. `file get` prints the bytes of the image either way.
    versions, the `type` and every `ref`, each image that the new text still
    shows, and the title unless you give `--title`; `--title ""` removes it.
    The text comes from `-m` or standard input. A reaction cannot be edited. It says that anyone who fetched an
-   earlier version may keep it.
+   earlier version may keep it. An edit of a private post is for the same
+   people. When you no longer have the encryption key of one, it names them and
+   refuses, unless you give `--leave-out`. To change who can read a post,
+   remove it and write another.
 10. `item remove` deletes every version of your own content, or only the one
     version given, from your tree, and says that copies may remain. Images
     that nothing else of yours uses go too. Git keeps every image ever
@@ -457,7 +500,8 @@ and 1 when it fails. `file get` prints the bytes of the image either way.
     characters that control a terminal are taken out, and long lines are broken
     to fit the terminal, each part with its bar. Into a pipe they are broken at
     80 columns, so use `--json` for the exact text. Replies are indented to
-    half the width and no further.
+    half the width and no further. A private item has a line that says who can
+    read it. One that is not for you is left out.
 15. `connection find` shows whom you could add. For an address, it reads the
     profile there. For a GitHub username, it lists the account's repositories
     whose names end in `-nntp2`, and reads the profile in up to 12 of them. It
@@ -551,7 +595,8 @@ takes effect at once and is never published:
    are all easy to read: text has the contrast that
    [WCAG 2.2](https://www.w3.org/TR/WCAG22/) asks for at level AA.
    `app/web/themes/NOTICE.md` says whose they are.
-2. **Publishing.** "Ask before publishing". It shows once you are set up.
+2. **Publishing.** Whether "Publish" asks first, with one choice for what is
+   public and one for what is private. It shows once you are set up.
 
 Pressing a connection shows only the threads they are part of: those where
 they posted, replied or reacted. Pressing more than one shows the threads
@@ -565,7 +610,8 @@ The feed:
    change not published. "Add image" adds up to four images, each with a box for a
    description. An image stays in the page until you post, so one you drop
    is never in `me/`. For an image over 5 MB, the app offers to make it
-   smaller.
+   smaller. "Private" lists your connections with a box for each, and says what
+   a private post does not protect. With nobody ticked, only you can read it.
 2. The feed shows the posts in your tree and in each connection's copy as
    threads, the one with the latest activity first. Activity is a post, a
    reply, a reaction or an edit anywhere in the thread, at the time its
@@ -573,7 +619,8 @@ The feed:
    shows its latest version, with "edited" when that is not the first.
    Replies sit under what they reply to, oldest first, indented up to four
    levels. Below 50 levels, a reply comes after what it answers and not inside
-   it. A reply to a version other than the one shown says so.
+   it. A reply to a version other than the one shown says so. A private item
+   says who its author says can read it. One that is not for you does not show.
 3. When a reply or a reaction refers to content that is not here, a
    placeholder stands where it would be, says whose it is, and keeps the
    responses under it.
@@ -634,7 +681,8 @@ Rules for the app:
 1. The server listens on `127.0.0.1` only, and refuses requests whose `Host`
    or `Origin` is not that address or `localhost`. A web page you visit in
    another tab must not be able to drive it.
-2. The secret is never sent to the browser and never accepted from it.
+2. The secret is never sent to the browser and never accepted from it. The
+   server opens private posts, and keeps what it opened in memory only.
 3. The server acts as one user, chosen the same way as for the command-line
    tool. To run the app as a simulated user, set `NNTP2_ME_DIR` and
    `NNTP2_CONNECTIONS_DIR`, and set `PORT` so several users can run side by

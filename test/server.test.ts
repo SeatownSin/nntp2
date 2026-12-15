@@ -186,8 +186,8 @@ test("publish lists what is not published, needs confirm, then commits and pushe
     const state = await call(app.url, "GET", "/api/repository/changes");
     assert.equal(state.code, 200, state.text);
     assert.deepEqual(state.json["changes"], [
-      { path: ".gitignore", kind: "new", what: "keeps your private key out of git" },
-      { path: `${pk}/profile.txt`, kind: "new", what: "your profile" },
+      { path: ".gitignore", kind: "new", what: "keeps your private key out of git", private: false },
+      { path: `${pk}/profile.txt`, kind: "new", what: "your profile", private: false },
     ]);
     assert.deepEqual(state.json["problems"], []);
 
@@ -200,6 +200,8 @@ test("publish lists what is not published, needs confirm, then commits and pushe
     assert.deepEqual(done.json, {
       changes: [],
       unpushed: 0,
+      unpushedPrivate: 0,
+      unpushedPublic: 0,
       problems: [],
       warnings: [],
       older: 0,

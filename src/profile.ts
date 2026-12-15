@@ -3,6 +3,7 @@
  * profile is a signed file like an item, but it has no id or version.
  */
 import { type Bytes, type Identity, PUBLIC_KEY } from "./keys.ts";
+import { ENCRYPT_KEY, isUsable } from "./seal.ts";
 import { type Header, InvalidFile, now, one, optional, readSigned, time, values, writeSigned } from "./signed.ts";
 
 /**
@@ -45,6 +46,12 @@ export function dirName(c: Connection): string {
   return c.alias ?? c.handle ?? c.publicKey.slice(0, 16);
 }
 
+/** The connections that `name` means: the one with that public key, or else each called that, without case. */
+export function connectionsCalled(connections: readonly Connection[], name: string): Connection[] {
+  const byKey = connections.filter((c) => c.publicKey === name);
+  return byKey.length > 0 ? byKey : connections.filter((c) => dirName(c).toLowerCase() === name.toLowerCase());
+}
+
 export interface Profile {
   readonly publicKey: string;
   /** What the user calls themselves. Anyone can claim any handle. */
@@ -54,6 +61,11 @@ export interface Profile {
   readonly connections: readonly Connection[];
   /** Free text about the user. */
   readonly bio: string;
+  /**
+   * The public half of their encryption key, which is what a private item is
+   * sealed to. Absent when they have none yet, or published one that does not work.
+   */
+  readonly encryptKey?: string;
   /**
    * Headers this code does not know, in file order. A newer tool may have
    * written them. Pass them back to `writeProfile` to keep them.
@@ -71,10 +83,22 @@ export interface NewProfile {
   readonly bio?: string;
   /** Headers this code does not know, written after the known ones. */
   readonly others?: readonly Header[];
+  /** The public half of the user's encryption key. Without it, nobody can seal anything to them. */
+  readonly encryptKey?: string;
 }
 
 /** Headers a profile is read and written with, or must not have. */
-const KNOWN = new Set(["nntp2", "author", "handle", "updated", "connection", "id"]);
+const KNOWN = new Set(["nntp2", "author", "handle", "updated", "connection", "encrypt", "id"]);
+
+/** The value of an `encrypt` header. The number is the one the key was derived with. */
+export const encryptHeader = (encryptKey: string): Header => ({ key: "encrypt", value: `1 ${encryptKey}` });
+
+/** The encryption key in a profile, unless the header is malformed, of another kind, or there twice. */
+async function encryptKeyIn(headers: readonly Header[]): Promise<string | undefined> {
+  const [value, ...more] = values({ headers }, "encrypt");
+  const key = value?.startsWith("1 ") === true ? value.slice(2) : "";
+  return more.length === 0 && (await isUsable(key)) ? key : undefined;
+}
 
 /** Fields of a `connection` header, in the order they are written. */
 export const FIELDS: readonly string[] = ["key", "type", "location", "handle", "alias"];
@@ -88,6 +112,10 @@ export async function writeProfile(identity: Identity, profile: NewProfile): Pro
     headers.push({ key: "handle", value: profile.handle });
   }
   headers.push({ key: "updated", value: profile.updated ?? now() });
+  if (profile.encryptKey !== undefined) {
+    if (!ENCRYPT_KEY.test(profile.encryptKey)) throw new Error("bad encryption key");
+    headers.push(encryptHeader(profile.encryptKey));
+  }
   const seen = new Set<string>();
   for (const connection of profile.connections ?? []) {
     const value = formatConnection(connection);
@@ -181,12 +209,14 @@ export async function readProfile(raw: Bytes, expected?: string): Promise<Profil
   } catch {
     throw new InvalidFile("bio is not valid UTF-8");
   }
+  const encryptKey = await encryptKeyIn(file.headers);
   return {
     publicKey: file.author,
     ...(handle === undefined ? {} : { handle }),
     updated: time(one(file, "updated"), "updated"),
     connections,
     bio,
+    ...(encryptKey === undefined ? {} : { encryptKey }),
     others: file.headers.filter((h) => !KNOWN.has(h.key)),
     format: file.format,
   };

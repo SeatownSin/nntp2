@@ -1,0 +1,103 @@
+/** Who can read something private: choosing them, and keeping an answer to it among them. */
+import { feedNames } from "../feed.ts";
+import type { Item } from "../item.ts";
+import type { Identity } from "../keys.ts";
+import { audienceOf, isSealed, type Reader } from "../private.ts";
+import { connectionsCalled, type Profile } from "../profile.ts";
+import type { Ref } from "../ref.ts";
+import { encryptionOf } from "../seal.ts";
+import { readContent, readProfiles } from "../tree.ts";
+import { type Paths, Refused } from "./verb.ts";
+
+/** Who can read what is about to be signed, and what the user should know about that. */
+export interface Readers {
+  /** Absent: it is public. */
+  readonly readers?: readonly Reader[];
+  /** What to call each person it should reach and cannot. */
+  readonly leftOut: readonly string[];
+  readonly notes: readonly string[];
+}
+
+const PUBLIC: Readers = { leftOut: [], notes: [] };
+
+type User = { readonly identity: Identity; readonly profile: Profile };
+
+const nameOf = (profile: Profile, publicKey: string) =>
+  feedNames(profile).get(publicKey) ?? `${publicKey.slice(0, 16)}…`;
+
+/** What to say when nobody could answer privately: the key they would need is not in the user's profile. */
+async function ownKeyNotes({ identity, profile }: User): Promise<string[]> {
+  const { encryptKey } = await encryptionOf(identity);
+  return profile.encryptKey === encryptKey
+    ? []
+    : [
+        "Nobody can write to you privately yet, not even to answer this. " +
+          `Sign your profile again on the Profile page or with "nntp2 identity set", and publish it.`,
+      ];
+}
+
+/** The connections that `to` names, each by its name or its public key. Refuses one that nothing can be sealed to. */
+export async function chosenReaders(paths: Paths, user: User, to: readonly string[]): Promise<Readers> {
+  const { profile } = user;
+  const profiles = await readProfiles(paths.connectionsDir, profile.connections);
+  const readers = new Map<string, Reader>();
+  const notes: string[] = [];
+  for (const who of to) {
+    const found = connectionsCalled(profile.connections, who);
+    if (found.length === 0) throw new Refused(`you have no connection called ${who}`);
+    if (found.length > 1) throw new Refused(`${found.length} connections are called ${who}. Give a public key.`);
+    const { publicKey } = found[0]!;
+    if (readers.has(publicKey)) continue;
+    const name = nameOf(profile, publicKey);
+    const theirs = profiles.get(publicKey);
+    if (theirs?.encryptKey === undefined) {
+      throw new Refused(
+        `${name} cannot be sent anything private yet. They have to sign their profile with a newer version of nntp2, ` +
+          "and publish it, and you have to fetch it.",
+      );
+    }
+    readers.set(publicKey, { publicKey, encryptKey: theirs.encryptKey });
+    if (!theirs.connections.some((c) => c.publicKey === profile.publicKey)) {
+      notes.push(`${name} does not have you as a connection, so they will not see this until they add you.`);
+    }
+  }
+  return { readers: [...readers.values()], leftOut: [], notes: [...notes, ...(await ownKeyNotes(user))] };
+}
+
+/**
+ * Who can read an answer to the content `ref` names, or an edit of it. The
+ * same people, if it is private: its `ref` would show everyone else what it
+ * answers. Refuses when it is private and does not open for the user.
+ */
+export async function sameReaders(paths: Paths, user: User, ref: Ref): Promise<Readers> {
+  const { identity, profile } = user;
+  const { meDir, connectionsDir } = paths;
+  const encryption = await encryptionOf(identity);
+  const { publicKey, connections } = profile;
+  const versions = await readContent(ref, meDir, publicKey, connectionsDir, connections, encryption);
+  const opened = versions.filter((item): item is Item & { to: readonly string[] } => item.to !== undefined).at(-1);
+  if (opened === undefined) {
+    if (versions.some(isSealed)) throw new Refused("that is private, and your key does not open it");
+    return PUBLIC;
+  }
+  const profiles = await readProfiles(connectionsDir, connections);
+  const audience = audienceOf(opened, publicKey, (key) => profiles.get(key)?.encryptKey);
+  const leftOut = audience.leftOut.map((key) => nameOf(profile, key));
+  return {
+    readers: audience.readers,
+    leftOut,
+    notes: [
+      ...(leftOut.length === 0
+        ? []
+        : [`Left out, because you do not have their encryption key: ${leftOut.join(", ")}.`]),
+      ...(await ownKeyNotes(user)),
+    ],
+  };
+}
+
+/** The part of a verb's result that says who can read what it signed. */
+export const notesOf = ({ notes }: Readers): { notes?: readonly string[] } => (notes.length === 0 ? {} : { notes });
+
+/** The part of a new item that says who can read it. */
+export const readersOf = ({ readers }: Readers): { readers?: readonly Reader[] } =>
+  readers === undefined ? {} : { readers };

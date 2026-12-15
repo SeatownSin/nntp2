@@ -38,7 +38,13 @@ async function open(change: Parameters<typeof serve>[0] = {}) {
       ),
       { missing: { ref: `${PHIL}/gone`, author: PHIL }, replies: [thread(item(ME, "reply"))], reactions: [] },
     ),
-    publish: unpublished({ changes: [{ path: "items/1", kind: "new", what: "your post" }], warnings: ["Large."] }),
+    publish: unpublished({
+      changes: [
+        { path: "items/1", kind: "new", what: "your post", private: false },
+        { path: "items/2", kind: "new", what: "a private post", private: true },
+      ],
+      warnings: ["Large."],
+    }),
     ...change,
   });
   const shown = show(<App />);
@@ -71,6 +77,26 @@ test("an open edit, an open reply and the emoji to add", async () => {
   await expectAccessible(container);
 });
 
+test("a private post being written, and one in the feed with its reply box open", async () => {
+  const { user, container } = await open({
+    feed: feed(
+      thread(
+        item(BRIAN, "secret", {
+          title: "Hello",
+          private: {
+            to: [{ publicKey: ME, me: true }],
+            leftOut: [{ publicKey: PHIL, name: "phil", me: false }],
+          },
+        }),
+      ),
+    ),
+  });
+  await user.click(screen.getByRole("radio", { name: "Private" }));
+  await user.click(press("Reply"));
+  expect(screen.getByRole("checkbox", { name: "brian" }).matches(":disabled")).toBe(true);
+  await expectAccessible(container);
+});
+
 test("an image that is chosen", async () => {
   const { user, container } = await open();
   const input = container.querySelector<HTMLInputElement>("input[type=file]")!;
@@ -94,7 +120,7 @@ test("the profile, and the form that changes it", async () => {
 test("the preferences, before and after setting up", async () => {
   const { container, unmount } = await open();
   location.hash = "#/preferences";
-  await screen.findByRole("checkbox", { name: /^Ask before publishing/ });
+  await screen.findByRole("checkbox", { name: /^Ask before publishing something private/ });
   await expectAccessible(container);
   unmount();
   serve({ status: unready("no-repo") });

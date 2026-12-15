@@ -1,0 +1,35 @@
+/** Offers to put your encryption key in your profile, when it was signed before there was one. */
+import type { Status } from "../types.ts";
+import { ErrorText } from "./common.tsx";
+import { content, moveFocus } from "./focus.ts";
+import { useSetProfile } from "./queries.ts";
+
+export function Encryption({ status }: { status: Status }) {
+  const profile = status.profile!;
+  const save = useSetProfile();
+  if (profile.encryptKey !== undefined) return null;
+  return (
+    <section className="card" role="status" aria-label="Private posts">
+      <h2>No one can write to you privately yet</h2>
+      <p>
+        Your profile was signed before there were private posts, and has no encryption key for them. Sign it again to
+        add one, and then publish it. Nothing else in it changes.
+      </p>
+      <ErrorText error={save.error} />
+      <div className="row">
+        <button
+          onClick={({ currentTarget: button }) =>
+            // Any signing adds the key. Nothing here is left once it is done. `ErrorText` shows an error.
+            void save.mutateAsync({ bio: profile.bio }).then(
+              () => moveFocus(button, content()),
+              () => undefined,
+            )
+          }
+          disabled={save.isPending}
+        >
+          Sign my profile again
+        </button>
+      </div>
+    </section>
+  );
+}

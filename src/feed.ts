@@ -3,9 +3,10 @@
  * verified. No Node code, so the browser reader can use it too.
  */
 import { type Item, isReaction, reactionEmoji } from "./item.ts";
+import { audienceOf, isSealed } from "./private.ts";
 import type { Profile } from "./profile.ts";
 import { formatRef, type Ref } from "./ref.ts";
-import type { Feed, ItemView, MissingView, ReactionView, ThreadView } from "./views.ts";
+import type { Feed, ItemView, MissingView, PrivateView, ReactionView, ReaderView, ThreadView } from "./views.ts";
 
 export type { Feed, ItemView, MissingView, ReactionView, ThreadView };
 
@@ -61,10 +62,19 @@ function contentKey(ref: Ref): string {
  * its own. The thread with the latest activity is first. Activity is a post, a
  * reply, a reaction or an edit anywhere in the thread, at the time its author
  * claims.
+ *
+ * A private item that was not opened is left out, with no placeholder.
+ * `encryptKeys` has the encryption key of each person it is known for.
  */
-export function buildFeed(items: readonly Item[], me: string, names: ReadonlyMap<string, string>): Feed {
+export function buildFeed(
+  items: readonly Item[],
+  me: string,
+  names: ReadonlyMap<string, string>,
+  encryptKeys: ReadonlyMap<string, string> = new Map(),
+): Feed {
   const byContent = new Map<string, Content>();
   for (const item of items) {
+    if (isSealed(item)) continue;
     const id = contentKey(item.key);
     const seen = byContent.get(id);
     if (seen === undefined) {
@@ -131,7 +141,7 @@ export function buildFeed(items: readonly Item[], me: string, names: ReadonlyMap
     const toVersion = content.latest.refs[0]?.version;
     const other = shownVersion !== undefined && toVersion !== undefined && toVersion !== shownVersion;
     return {
-      item: view(content.latest, content.earliest.created, me, names),
+      item: view(content.latest, content.earliest.created, me, names, encryptKeys),
       ...(other ? { toVersion } : {}),
       ...base,
     };
@@ -205,7 +215,28 @@ function compare(a: string, b: string): number {
   return a < b ? -1 : a > b ? 1 : 0;
 }
 
-function view(item: Item, created: string, me: string, names: ReadonlyMap<string, string>): ItemView {
+/** Who can read a private item, as its author says. */
+function privateView(
+  { key, to }: { readonly key: Item["key"]; readonly to: readonly string[] },
+  me: string,
+  names: ReadonlyMap<string, string>,
+  encryptKeys: ReadonlyMap<string, string>,
+): PrivateView {
+  const reader = (publicKey: string): ReaderView => {
+    const name = names.get(publicKey);
+    return { publicKey, ...(name === undefined ? {} : { name }), me: publicKey === me };
+  };
+  const { leftOut } = audienceOf({ key, to }, me, (publicKey) => encryptKeys.get(publicKey));
+  return { to: to.map(reader), leftOut: leftOut.map(reader) };
+}
+
+function view(
+  item: Item,
+  created: string,
+  me: string,
+  names: ReadonlyMap<string, string>,
+  encryptKeys: ReadonlyMap<string, string>,
+): ItemView {
   const name = names.get(item.key.author);
   const text = asText(item);
   return {
@@ -219,6 +250,7 @@ function view(item: Item, created: string, me: string, names: ReadonlyMap<string
     ...(item.title === undefined ? {} : { title: item.title }),
     ...(text === undefined ? {} : { text }),
     files: item.files,
+    ...(item.to === undefined ? {} : { private: privateView({ key: item.key, to: item.to }, me, names, encryptKeys) }),
   };
 }
 

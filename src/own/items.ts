@@ -17,7 +17,9 @@ import {
   writeItem,
 } from "../item.ts";
 import type { Identity } from "../keys.ts";
+import type { Reader } from "../private.ts";
 import { ID, type Ref } from "../ref.ts";
+import { encryptionOf } from "../seal.ts";
 import { readTree } from "../tree.ts";
 import { keepOwnBytes } from "./bytes.ts";
 import { readOwnProfile } from "./profile.ts";
@@ -57,9 +59,17 @@ export interface NewImage {
 export async function writeOwnPost(
   meDir: string,
   identity: Identity,
-  post: { readonly title?: string; readonly text: string; readonly images?: readonly NewImage[] },
+  post: {
+    readonly title?: string;
+    readonly text: string;
+    readonly images?: readonly NewImage[];
+    /** Makes it private, as in `NewItem`. */
+    readonly readers?: readonly Reader[];
+  },
 ): Promise<ItemKey> {
   const images = post.images ?? [];
+  // A file in the tree is public.
+  if (images.length > 0 && post.readers !== undefined) throw new ImageError("a private post cannot have images yet");
   if (images.length > MAX_IMAGES) throw new ImageError(`a post can have at most ${MAX_IMAGES} images`);
   const cleaned = new Map<string, Uint8Array>();
   const shown: string[] = [];
@@ -90,6 +100,7 @@ export async function writeOwnPost(
     return await writeOwnItem(meDir, identity, {
       ...(post.title === undefined ? {} : { title: post.title }),
       files: [...cleaned.keys()],
+      ...(post.readers === undefined ? {} : { readers: post.readers }),
       body: new TextEncoder().encode(body),
     });
   } catch (e) {
@@ -156,21 +167,30 @@ export interface ItemChange {
   /** The new title. Omit to keep the title; `null` removes it. */
   readonly title?: string | null;
   readonly body: Uint8Array<ArrayBuffer>;
+  /** Who can read the new version, besides the user. Give it for private content, and only for that. */
+  readonly readers?: readonly Reader[];
 }
 
 /**
  * Signs the next version of one piece of the user's own content, keeping its
- * `type` and every `ref`, and keeping earlier versions. Throws if the user
+ * `type` and every `ref`, and keeping earlier versions. What is private stays
+ * private, and what is public stays public. Throws if the user
  * has no content with that id, or if it is a reaction. An image stays in the
  * new version if the new text still shows it.
  */
 export async function editOwnItem(meDir: string, identity: Identity, id: string, change: ItemChange): Promise<ItemKey> {
   if (!ID.test(id)) throw new Error(`bad content id ${JSON.stringify(id)}`);
   await keepOwnBytes(meDir, identity.publicKey);
-  const versions = (await readTree(meDir, identity.publicKey)).items.filter((item) => item.key.id === id);
+  const tree = await readTree(meDir, identity.publicKey, { encryption: await encryptionOf(identity) });
+  if (tree.sealed.some((item) => item.key.id === id))
+    throw new Error("your key does not open that, so it cannot be edited");
+  const versions = tree.items.filter((item) => item.key.id === id);
   if (versions.length === 0) throw new Error(`you have no content ${id}`);
   const latest = versions.reduce((a, b) => (b.key.version > a.key.version ? b : a));
   if (isReaction(latest)) throw new Error("a reaction cannot be edited. Remove it and react again.");
+  if ((latest.to === undefined) !== (change.readers === undefined)) {
+    throw new Error("an edit cannot make private content public, or public content private");
+  }
   const known = new Set(versions.flatMap((item) => item.files));
   const title = change.title === undefined ? latest.title : (change.title ?? undefined);
   return writeOwnItem(meDir, identity, {
@@ -180,6 +200,7 @@ export async function editOwnItem(meDir: string, identity: Identity, id: string,
     refs: latest.refs,
     files: filesIn(new TextDecoder().decode(change.body)).filter((name) => known.has(name)),
     ...(title === undefined ? {} : { title }),
+    ...(change.readers === undefined ? {} : { readers: change.readers }),
     body: change.body,
   });
 }
@@ -190,8 +211,8 @@ export function edited(version: number): string {
 }
 
 /** The user's reactions with `emoji` to the content `ref` names, whichever version. */
-async function ownReactions(meDir: string, publicKey: string, ref: Ref, emoji: string): Promise<Item[]> {
-  const { items } = await readTree(meDir, publicKey);
+async function ownReactions(meDir: string, identity: Identity, ref: Ref, emoji: string): Promise<Item[]> {
+  const { items } = await readTree(meDir, identity.publicKey, { encryption: await encryptionOf(identity) });
   return items.filter(
     (item) =>
       isReaction(item) &&
@@ -204,13 +225,24 @@ async function ownReactions(meDir: string, publicKey: string, ref: Ref, emoji: s
 /**
  * Adds the user's reaction `emoji` to the content `ref` names. If they already
  * have that emoji on that content, in any version, writes nothing and returns
- * undefined. See "Reactions" in docs/format.md.
+ * undefined. With `readers`, it is private, as in `NewItem`. See "Reactions" in docs/format.md.
  */
-export async function react(meDir: string, identity: Identity, ref: Ref, emoji: string): Promise<ItemKey | undefined> {
+export async function react(
+  meDir: string,
+  identity: Identity,
+  ref: Ref,
+  emoji: string,
+  readers?: readonly Reader[],
+): Promise<ItemKey | undefined> {
   if (!isEmoji(emoji)) throw new Error(`${JSON.stringify(emoji)} is not one emoji`);
   await keepOwnBytes(meDir, identity.publicKey);
-  if ((await ownReactions(meDir, identity.publicKey, ref, emoji)).length > 0) return undefined;
-  return writeOwnItem(meDir, identity, { type: REACTION_TYPE, refs: [ref], body: new TextEncoder().encode(emoji) });
+  if ((await ownReactions(meDir, identity, ref, emoji)).length > 0) return undefined;
+  return writeOwnItem(meDir, identity, {
+    type: REACTION_TYPE,
+    refs: [ref],
+    body: new TextEncoder().encode(emoji),
+    ...(readers === undefined ? {} : { readers }),
+  });
 }
 
 /**
@@ -220,7 +252,7 @@ export async function react(meDir: string, identity: Identity, ref: Ref, emoji: 
 export async function unreact(meDir: string, identity: Identity, ref: Ref, emoji: string): Promise<number> {
   if (!isEmoji(emoji)) throw new Error(`${JSON.stringify(emoji)} is not one emoji`);
   await keepOwnBytes(meDir, identity.publicKey);
-  const found = await ownReactions(meDir, identity.publicKey, ref, emoji);
+  const found = await ownReactions(meDir, identity, ref, emoji);
   const ids = new Set(found.map((item) => item.key.id));
   for (const id of ids) await removeOwnItem(meDir, identity.publicKey, id);
   return ids.size;

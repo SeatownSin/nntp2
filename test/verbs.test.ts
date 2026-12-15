@@ -197,6 +197,8 @@ test("repository changes lists what publish then publishes, and publish needs co
   assert.deepEqual(await run(repositoryPublish, paths, { confirm: true }), {
     changes: [],
     unpushed: 0,
+    unpushedPrivate: 0,
+    unpushedPublic: 0,
     problems: [],
     warnings: [],
     older: 0,

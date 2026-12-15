@@ -117,8 +117,14 @@ writes the result, when the user asks.
    and an old changeset must not change when they do.
 4. Keep every header it does not know, and lose nothing the user wrote.
    Never change `id`, `version`, `nntp2` or `author`: `readSigned` throws.
-5. It cannot read an encrypted body. A change to what is inside one needs a
-   design of its own.
+5. It sees a private item twice: the outer one, as any item, and the whole
+   one once it is opened, with the outer `id`, `version` and `created` joined
+   to the inner headers and body. Leave the body of an item with the type
+   `application/x-nntp2-private` alone, and never change a `to` header:
+   `forward` in `src/signed.ts` throws. The people who can open the item stay the same, so
+   another `to` would name the wrong ones. The bytes of the slots cannot
+   change here: that needs a new `type`, as the
+   [keys-and-encryption skill](../keys-and-encryption/SKILL.md) says.
 
 To add one:
 

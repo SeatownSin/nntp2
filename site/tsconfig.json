@@ -16,6 +16,6 @@
     "exactOptionalPropertyTypes": true,
     "skipLibCheck": true
   },
-  "include": ["."],
+  "include": [".", "../app/web/webcrypto.d.ts"],
   "exclude": ["dist"]
 }

@@ -2,16 +2,17 @@ import { act, waitFor } from "@testing-library/react";
 import { expect, test, vi } from "vitest";
 import type { Status } from "../types.ts";
 import { useStatus } from "./queries.ts";
-import { BRIAN, run, serve, status } from "./testing.tsx";
+import { BRIAN, ME, run, serve, status } from "./testing.tsx";
 import { useAskBeforePublishing } from "./useAskBeforePublishing.ts";
 
 vi.mock("./api.ts");
 
 function useAsk() {
-  const [ask, setAsk] = useAskBeforePublishing();
+  const [ask, setAsk] = useAskBeforePublishing("public");
   // Two components use the choice: the profile page and the bar that publishes.
-  const [elsewhere] = useAskBeforePublishing();
-  return { ask, setAsk, elsewhere, known: useStatus().data !== undefined };
+  const [elsewhere] = useAskBeforePublishing("public");
+  const [askPrivate, setAskPrivate] = useAskBeforePublishing("private");
+  return { ask, setAsk, elsewhere, askPrivate, setAskPrivate, known: useStatus().data !== undefined };
 }
 
 /** The choice, in a page opened by whoever `who` says. */
@@ -52,4 +53,13 @@ test("a choice made in another tab shows here", async () => {
     window.dispatchEvent(new StorageEvent("storage"));
   });
   expect(here.current.ask).toBe(true);
+});
+
+test("the two questions are apart, and a choice made when there was one is about public posts", async () => {
+  localStorage.setItem(`publish-without-asking ${ME} `, "yes");
+  const both = await ask();
+  expect(both.current).toMatchObject({ ask: false, askPrivate: true });
+  act(() => both.current.setAskPrivate(false));
+  act(() => both.current.setAsk(true));
+  expect(both.current).toMatchObject({ ask: true, askPrivate: false });
 });

@@ -8,6 +8,7 @@ import { root } from "../src/config.ts";
 import { readItem } from "../src/item.ts";
 import { loadIdentity } from "../src/keys.ts";
 import { readProfile, writeProfile } from "../src/profile.ts";
+import { encryptionOf } from "../src/seal.ts";
 import * as helpers from "./helpers.ts";
 import { SECRET, SVG, TAGGED } from "./images.ts";
 
@@ -366,6 +367,47 @@ test("repository publish without --yes and with no terminal asks nothing and pub
   assert.equal(run.status, 2);
   assert.match(run.err, /--yes/);
   assert.equal(commits(user.me), 0);
+});
+
+test("post create --to and --private warn first, and publish shows public and private apart", async () => {
+  const user = await helpers.newUser("brianKantor");
+  const phil = await helpers.publishedUser("philLapsley");
+  const { encryptKey } = await encryptionOf(phil.identity);
+  const theirs = path.join(phil.work, phil.identity.publicKey, "profile.txt");
+  fs.writeFileSync(theirs, await writeProfile(phil.identity, { handle: "philLapsley", encryptKey }));
+  helpers.git(phil.work, "commit", "-qam", "key");
+  helpers.git(phil.work, "push", "-q", "origin", "main");
+  const connections = helpers.tempDir("connections");
+  const run = (...args: string[]) => nntp2With(user.me, connections, ...args);
+  assert.equal(run("connection", "create", phil.url).status, 0);
+
+  const WARNING = /Only the people you chose can open this/;
+  const post = run("post", "create", "--to", "philLapsley", "--title", "Dinner", "-m", "At eight");
+  assert.equal(post.status, 0, post.err);
+  assert.match(post.out, WARNING);
+  assert.match(post.out, /philLapsley does not have you as a connection/);
+  assert.ok(post.out.search(WARNING) < post.out.indexOf("Signed and saved"));
+  assert.match(run("feed", "show").out, /^Private\. You sent this to philLapsley\.\n\| Dinner$/m);
+  const key = post.out.match(/^[0-9a-f]{64}\/[0-9a-f]{32}\/1$/m)![0];
+  assert.equal(run("reply", "create", key, "-m", "And bring wine").status, 0);
+  const alone = run("post", "create", "--private", "-m", "Note", "--json");
+  assert.doesNotMatch(alone.out, WARNING, "a program reads this");
+  assert.ok((JSON.parse(alone.out) as { key: string }).key);
+  assert.equal(run("post", "create", "--to", "nobody", "-m", "x").status, 1);
+  assert.equal(run("post", "create", "-m", "Hello").status, 0);
+
+  const listed = run("repository", "changes").out;
+  const [open, secret] = listed.split("\nPrivate:\n") as [string, string];
+  assert.match(open, /Public:\n[^]*your post "Hello"/);
+  assert.equal(secret.match(/\(a private post\)/g)!.length, 3, "the reply too");
+  assert.doesNotMatch(listed, /Dinner|eight|wine|Note/);
+  assert.doesNotMatch(listed, WARNING);
+
+  const published = run("repository", "publish", "--yes");
+  assert.equal(published.status, 0, published.err);
+  const [before, after] = published.out.split("\nPrivate:\n") as [string, string];
+  assert.match(before, /Publishing is permanent/);
+  assert.match(after, WARNING);
 });
 
 test("connection create prints the public key, makes the copy, and says nothing is published", async () => {

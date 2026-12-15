@@ -47,12 +47,20 @@ export const api = {
   /** `name` is what the connection is called, or its public key. */
   disconnect: (name: string) => call<Connections>("POST", "connection/remove", { name }),
   feed: () => call<Feed>("GET", "feed/show"),
-  post: (request: { title?: string; text: string; images: readonly PostImage[] }) =>
-    call<Signed>("POST", "post/create", request),
+  /** With `private`, only you and the public keys in `to` can read it. */
+  post: (request: {
+    title?: string;
+    text: string;
+    images: readonly PostImage[];
+    private?: boolean;
+    to?: readonly string[];
+  }) => call<Signed>("POST", "post/create", request),
   reply: (request: { ref: string; text: string }) => call<Signed>("POST", "reply/create", request),
   react: (request: { ref: string; emoji: string }) => call<Reacted>("POST", "reaction/create", request),
   unreact: (request: { ref: string; emoji: string }) => call<Feed>("POST", "reaction/remove", request),
-  edit: (request: { ref: string; title?: string; text: string }) => call<Signed>("POST", "item/edit", request),
+  /** `leaveOut` signs a private one again although some of its readers cannot be reached. */
+  edit: (request: { ref: string; title?: string; text: string; leaveOut?: boolean }) =>
+    call<Signed>("POST", "item/edit", request),
   /** Removes every version when `ref` names none, and otherwise only the one it names. */
   remove: (ref: string) => call<Feed>("POST", "item/remove", { ref }),
   publishState: () => call<PublishState>("GET", "repository/changes"),

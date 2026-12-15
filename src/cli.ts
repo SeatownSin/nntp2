@@ -11,6 +11,7 @@ import { config } from "./config.ts";
 import { DISCONNECTED } from "./connections.ts";
 import { keepBytesOf } from "./own/bytes.ts";
 import { edited, REMOVED } from "./own/items.ts";
+import { PRIVATE_WARNING, type Section, sectionOf, whoCanRead } from "./privacy.ts";
 import {
   connectionCreate,
   connectionFind,
@@ -170,6 +171,13 @@ const count = (n: number, what: string) => `${n} ${what}${n === 1 ? "" : "s"}`;
 const NOT_PUBLISHED = `Nothing is published until you run "nntp2 repository publish".`;
 const SIGNED = `Signed and saved. ${NOT_PUBLISHED}`;
 
+/** Says what was signed: its key, what to know about who can read it, and that it is not published. */
+function saySigned({ key, notes = [] }: { readonly key: string; readonly notes?: readonly string[] }): void {
+  say(key);
+  for (const note of notes) say(note);
+  say(SIGNED);
+}
+
 /** Shown before every publish. See "Published is permanent" in the content skill. */
 const WARNING = `Publishing is permanent. Anyone can copy what you publish, and you
 cannot take those copies back. Removing something later only changes
@@ -230,15 +238,26 @@ function sayYourConnections(listed: Connections): void {
 
 const isPublished = (state: PublishState) => state.changes.length === 0 && state.unpushed === 0;
 
-/** Prints what is not published, and what to know before publishing it. */
-function sayChanges(state: PublishState): void {
+/** The warning of each section of what is not published. */
+const WARNINGS: Readonly<Record<Section, string>> = { public: WARNING, private: PRIVATE_WARNING };
+
+/**
+ * Prints what is not published, the public and the private apart, and what to
+ * know before publishing it. With `warn`, each has its warning after it.
+ */
+function sayChanges(state: PublishState, warn = false): void {
   if (isPublished(state)) say("Nothing to publish.");
-  if (state.changes.length > 0) {
-    say(`To publish, from ${config.meDir}:`);
-    for (const c of state.changes) say(`  ${c.kind.padEnd(7)}  ${c.path}  (${c.what})`);
+  else say(`To publish, from ${config.meDir}:`);
+  for (const section of ["public", "private"] as const) {
+    const { changes, unpushed, empty } = sectionOf(state, section);
+    if (empty) continue;
+    say(section === "public" ? "\nPublic:" : "\nPrivate:");
+    for (const c of changes) say(`  ${c.kind.padEnd(7)}  ${c.path}  (${c.what})`);
+    if (unpushed > 0) say(`  ${count(unpushed, "commit")} not pushed yet`);
+    if (warn) say(`\n${WARNINGS[section]}`);
   }
+  if (!isPublished(state)) say("");
   if (config.branch !== undefined) say(`On the branch ${config.branch}.`);
-  if (state.unpushed > 0) say(`${count(state.unpushed, "commit")} not pushed yet.`);
   for (const w of state.warnings) say(`warning: ${w}`);
   if (state.older > 0) {
     say(`${count(state.older, "file")} of yours in an older format. "nntp2 repository upgrade" brings them forward.`);
@@ -293,6 +312,8 @@ function threadLines({ item, missing, toVersion, reactions, replies }: ThreadVie
     const notes = [item.edited ? "edited" : "", toVersion === undefined ? "" : `to version ${toVersion}`];
     const marks = notes.filter((n) => n !== "").map((n) => `  (${n})`);
     lines.push(`${who}  ${item.created}  ${item.key}${marks.join("")}`);
+    const readers = whoCanRead(item);
+    if (readers !== undefined) lines.push(`Private. ${readers}`);
     const shown = [...(item.title === undefined ? [] : [item.title]), item.text?.trimEnd() ?? `[${item.type}]`];
     for (const line of clean(shown.join("\n")).split("\n")) {
       for (const part of wrap(line, width - indent.length - 2)) lines.push(`| ${part}`.trimEnd());
@@ -318,9 +339,8 @@ async function confirmPublish(yes: boolean, json: boolean): Promise<{ confirm: t
   await keepBytesOf(config.meDir, config.keyFile);
   const state = await repositoryChanges.run(config);
   if (state.problems.length > 0) throw new Error(`nothing was published:\n  ${state.problems.join("\n  ")}`);
-  sayChanges(state);
+  sayChanges(state, true);
   if (isPublished(state)) return undefined;
-  say(`\n${WARNING}\n`);
   if (yes) return { confirm: true };
   if (!process.stdin.isTTY) throw new UsageError("not asking without a terminal. Pass --yes to publish.");
   const rl = createInterface({ input: process.stdin, output: process.stdout });
@@ -503,27 +523,29 @@ const COMMANDS: readonly Command[] = [
   }),
 
   command(postCreate, {
-    does: "sign a new post; the text is read from stdin without -m",
+    does: "sign a new post; --to or --private makes it private; the text is read from stdin without -m",
     options: {
       title: { type: "string" },
       ...MESSAGE,
       image: { type: "string", multiple: true },
       alt: { type: "string", multiple: true },
+      to: { type: "string", multiple: true },
+      private: { type: "boolean" },
     },
-    usage: "[--title <t>] [-m <text>] [--image <file> --alt <description>]...",
-    async read({ message, image = [], alt = [], title }) {
+    usage: "[--title <t>] [-m <text>] [--image <file> --alt <description>]... [--to <connection>]... [--private]",
+    async read({ message, image = [], alt = [], title, to = [], private: onlyMe }, json) {
       if (image.length !== alt.length) {
         throw new UsageError("give --alt once for each --image, in the same order, to say what the image shows");
       }
       const images = await Promise.all(
         image.map(async (file, i) => ({ data: (await fs.readFile(file)).toString("base64"), alt: alt[i] })),
       );
-      return withText(postCreate, { title, images }, message);
+      const isPrivate = onlyMe === true || to.length > 0;
+      // Before anything is typed or signed. With --json, what is printed is for a program.
+      if (isPrivate && !json) say(`${PRIVATE_WARNING}\n`);
+      return withText(postCreate, { title, images, to, private: isPrivate }, message);
     },
-    print({ key }) {
-      say(key);
-      say(SIGNED);
-    },
+    print: saySigned,
   }),
   command(replyCreate, {
     does: `sign a reply to ${REF}`,
@@ -531,22 +553,15 @@ const COMMANDS: readonly Command[] = [
     options: MESSAGE,
     usage: "<ref> [-m <text>]",
     read: ({ ref, message }) => withText(replyCreate, { ref }, message),
-    print({ key }) {
-      say(key);
-      say(SIGNED);
-    },
+    print: saySigned,
   }),
   command(reactionCreate, {
     does: "add a reaction",
     args: ["ref", "emoji"],
     usage: "<ref> <emoji>",
-    print({ key }, { emoji }) {
-      if (key === undefined) {
-        say(`You already have ${emoji} on that. Nothing was written.`);
-        return;
-      }
-      say(key);
-      say(SIGNED);
+    print({ key, notes = [] }, { emoji }) {
+      if (key === undefined) say(`You already have ${emoji} on that. Nothing was written.`);
+      else saySigned({ key, notes });
     },
   }),
   command(reactionRemove, {
@@ -566,11 +581,12 @@ const COMMANDS: readonly Command[] = [
   command(itemEdit, {
     does: "sign the next version of your own content",
     args: ["ref"],
-    options: { title: { type: "string" }, ...MESSAGE },
-    usage: "<content> [--title <t>] [-m <text>]",
-    read: ({ ref, title, message }) => withText(itemEdit, { ref, title }, message),
-    print({ key }) {
+    options: { title: { type: "string" }, ...MESSAGE, "leave-out": { type: "boolean" } },
+    usage: "<content> [--title <t>] [-m <text>] [--leave-out]",
+    read: ({ ref, title, message, "leave-out": leaveOut }) => withText(itemEdit, { ref, title, leaveOut }, message),
+    print({ key, notes = [] }) {
       say(key);
+      for (const note of notes) say(note);
       say(edited(Number(key.split("/")[2])));
       say(NOT_PUBLISHED);
     },

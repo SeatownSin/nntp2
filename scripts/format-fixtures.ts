@@ -10,11 +10,15 @@ import { cleanImage, imageMarkdown } from "../src/image.ts";
 import { type NewItem, REACTION_TYPE, writeItem } from "../src/item.ts";
 import { loadIdentity } from "../src/keys.ts";
 import { writeProfile } from "../src/profile.ts";
+import { encryptionOf } from "../src/seal.ts";
 import { FORMAT } from "../src/signed.ts";
 import { IMAGES } from "../test/images.ts";
 
 /** Not a secret: the key of test 1 in RFC 8032, which is in `test/signing.test.ts` too. */
 const identity = await loadIdentity("9d61b19deffd5a60ba844af492ec2cc44449c5697b326919703bac031cae7f60");
+
+/** Nor is this one, of test 2. The private post is for its owner. */
+const phil = await loadIdentity("4ccd089b28ff96da9db6c346ec114e0f5b8a319f35aba624da8cf6ed4fb8a6fb");
 
 const dir = path.join(import.meta.dirname, "../test/formats", String(FORMAT));
 await fs.mkdir(path.dirname(dir), { recursive: true });
@@ -71,6 +75,14 @@ const items: (NewItem & { id: string })[] = [
   },
   { id: "2".repeat(32), created: "2026-12-14T09:03:00Z", refs: [{ ...post, version: 2 }], body: text("Four sides.\n") },
   { id: "3".repeat(32), created: "2026-12-14T09:04:00Z", type: REACTION_TYPE, refs: [post], body: text("👍") },
+  {
+    id: "4".repeat(32),
+    created: "2026-12-14T09:05:00Z",
+    title: "Between us",
+    refs: [post],
+    body: text("Only two of us can read this.\n"),
+    readers: [{ publicKey: phil.publicKey, encryptKey: (await encryptionOf(phil)).encryptKey }],
+  },
 ];
 for (const item of items) await save(`${item.id}/${item.version ?? 1}.txt`, (await writeItem(identity, item)).raw);
 console.log(`wrote ${dir}`);

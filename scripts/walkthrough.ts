@@ -732,6 +732,7 @@ async function laterScenarios(
   );
   await phil.click(option("HTTPS", `document.querySelector("header")`), "the git mode HTTPS");
 
+  const ASK_PUBLIC = "Ask before publishing something public, and show what will be published.";
   const post = async (text: string) => {
     await phil.type(POST, text);
     await phil.press("Post");
@@ -748,7 +749,7 @@ async function laterScenarios(
   await phil.sees("Everything is published");
   check("22 nothing is asked after that", await phil.eval<boolean>(`${DIALOG} === null`));
   await phil.press("Preferences");
-  await phil.click(option("Ask before publishing, and show what will be published."), "the box that asks again");
+  await phil.click(option(ASK_PUBLIC), "the box that asks again");
   await phil.press("Back to the feed");
   await post("a third note");
   await phil.press("Publish");
@@ -791,16 +792,100 @@ async function laterScenarios(
   await brian.sees("Everything is published");
   check("23 it is not content", true);
 
+  const WARNING = "Only the people you chose can open this.";
+  /** Posts something that only the connections in `to` can read. */
+  const postPrivately = async (page: Page, text: string, to: readonly string[]) => {
+    await page.type(POST, text);
+    await page.click(option("Private", COMPOSE), "the choice of a private post");
+    await page.sees("Only you can read this.");
+    for (const name of to) await page.click(option(name, COMPOSE), `the box for ${name}`);
+    check(
+      `${page.name}: the box to write in warns about a private post`,
+      await page.eval<boolean>(`${COMPOSE}.innerText.includes(${js(WARNING)})`),
+    );
+    await page.press("Post", COMPOSE);
+    await page.feedHas(text);
+  };
+  const dialogText = `${DIALOG}.innerText`;
+  const SECRETLY = "only for you, Brian";
+  // Everything public first, so that nothing else can change what they see.
+  await facet.fetchAll();
+  const unaware = await facet.feed();
+  await postPrivately(phil, SECRETLY, ["brianKantor"]);
+  await phil.feedHas("You sent this to brianKantor.");
+  await phil.press("Publish");
+  await phil.until(`${DIALOG} && ${dialogText}.includes("a private post")`, "the question");
+  const asked = await phil.eval<string>(dialogText);
+  check(
+    "24 the question has the warning about private posts, and not what the post says",
+    asked.includes(WARNING) && !asked.includes(SECRETLY) && !asked.includes("Publishing is permanent"),
+  );
+  await phil.press("Publish now", DIALOG);
+  await phil.sees("Everything is published");
+  await brian.fetchAll();
+  await brian.feedHas(SECRETLY);
+  await brian.feedHas("philLapsley says this is for you.");
+  await brian.press("Reply", item(SECRETLY));
+  await brian.sees("Your reply is private, for the same people.");
+  await brian.type(REPLY, "nobody else knows");
+  await brian.press("Reply", formOf(REPLY));
+  await brian.feedHas("nobody else knows");
+  await brian.publish();
+  await phil.fetchAll();
+  await phil.feedHas("nobody else knows");
+  check("24 Brian and Phil read each other", true);
+  await facet.fetchAll();
+  check(
+    "24 facetcounter-test sees nothing of it, not even a gap",
+    unaware.includes("a third note") && (await facet.feed()) === unaware,
+  );
+
+  await brian.press("Preferences");
+  await brian.click(option(ASK_PUBLIC), "the box that stops the question about public posts");
+  await brian.press("Back to the feed");
+  await postPrivately(brian, "for the two of you", ["philLapsley", "facetcounter-test"]);
+  await postPrivately(brian, "a note to myself", []);
+  await brian.type(POST, "for everyone");
+  await brian.press("Post", COMPOSE);
+  await brian.sees("3 changes not published");
+  await brian.press("Publish");
+  await brian.until(`${DIALOG} && ${dialogText}.includes("Also publishes 1 public change.")`, "the question");
+  check(
+    "25 someone who turned off the question about public posts is asked about private ones",
+    await brian.eval<boolean>(`${dialogText}.includes(${js(WARNING)})`),
+  );
+  await brian.press("Publish now", DIALOG);
+  await brian.sees("Everything is published");
+  await facet.fetchAll();
+  await facet.feedHas("for the two of you");
+  await facet.press("Reply", item("for the two of you"));
+  await facet.type(REPLY, "thank you both");
+  await facet.press("Reply", formOf(REPLY));
+  await facet.feedHas("thank you both");
+  await facet.publish();
+  for (const p of [phil, brian]) {
+    await p.fetchAll();
+    await p.feedHas("thank you both");
+    await p.feedHas("for everyone");
+  }
+  check("25 all three read the post for two and the reply", true);
+  for (const p of [phil, facet]) {
+    check(`25 ${p.name} does not see Brian's note`, !(await p.feed()).includes("a note to myself"));
+  }
+  await brian.press("Preferences");
+  await brian.click(option(ASK_PUBLIC), "the box that asks about public posts again");
+  await brian.press("Back to the feed");
+
   const AHEAD = "They publish with a newer version of nntp2.";
   await brian.fetchAll();
   await brian.feedHas("one more thing");
   await restart(["philLapsley"]);
   await phil.feedHas("one more thing ★");
   await phil.feedHas("reply from brian ★");
-  check("24 Phil's app shows older posts as the new format has them", true);
+  check("26 Phil's app shows older posts as the new format has them", true);
   await phil.sees("Everything is published");
-  check("24 and has written nothing", true);
-  check("24 Brian's app shows them as before", !(await brian.feed()).includes("★"));
+  check("26 and has written nothing", true);
+  check("26 Brian's app shows them as before", !(await brian.feed()).includes("★"));
   await phil.openProfile();
   await phil.sees("Your content can move to the newest format");
   await phil.sees("Every text ends with a star.");
@@ -809,27 +894,32 @@ async function laterScenarios(
   await phil.press("Back to the feed");
   await phil.publish();
   check(
-    "24 Phil's post is not marked edited",
+    "26 Phil's post is not marked edited",
     await phil.eval<boolean>(`!${item("one more thing ★")}.innerText.includes("edited")`),
   );
   for (const p of [brian, facet]) {
     await p.fetchAll();
     await p.sees(AHEAD);
     await p.until(`!${FEED}.includes("one more thing")`, "Phil's post to go");
-    check(`24 ${p.name} is told to update, and cannot read Phil's posts`, true);
+    check(`26 ${p.name} is told to update, and cannot read Phil's posts`, true);
   }
   await facet.feedHas("that is not here");
 
   await restart(["me", "brianKantor", "philLapsley"]);
   for (const p of [brian, facet]) {
     await p.feedHas("one more thing ★");
-    check(`24 once updated, ${p.name} reads Phil's posts`, !(await p.text()).includes(AHEAD));
+    check(`26 once updated, ${p.name} reads Phil's posts`, !(await p.text()).includes(AHEAD));
   }
   await facet.until(`${item("look at this")}?.innerText.includes("🎉 1")`, "the reaction under Phil's photo");
-  check("24 what was under Phil's photo still is", true);
+  check("26 what was under Phil's photo still is", true);
+  await brian.feedHas(`${SECRETLY} ★`);
+  check(
+    "26 the upgraded private post opens for Brian, and still not for facetcounter-test",
+    !(await facet.feed()).includes(SECRETLY),
+  );
   await brian.openProfile();
   await brian.sees("Your content can move to the newest format");
-  check("24 Brian did not have to upgrade for that, and can", true);
+  check("26 Brian did not have to upgrade for that, and can", true);
 }
 
 function chromePath(): string {

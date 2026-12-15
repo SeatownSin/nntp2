@@ -11,7 +11,7 @@ export interface FeedActions {
   readonly busy: boolean;
   readonly reply: (ref: string, text: string) => Promise<boolean>;
   readonly react: (ref: string, emoji: string, remove: boolean) => Promise<boolean>;
-  readonly edit: (ref: string, change: { title?: string; text: string }) => Promise<boolean>;
+  readonly edit: (ref: string, change: { title?: string; text: string; leaveOut?: boolean }) => Promise<boolean>;
   /** `button` is the one that asked, which goes when the item does. */
   readonly remove: (ref: string, button: Element | null) => Promise<boolean>;
 }

@@ -7,6 +7,7 @@ import path from "node:path";
 import { isMissing } from "../files.ts";
 import type { Identity } from "../keys.ts";
 import { type Connection, HANDLE, type NewProfile, type Profile, readProfile, writeProfile } from "../profile.ts";
+import { encryptionOf } from "../seal.ts";
 import { NewerFormat, now } from "../signed.ts";
 import { keepOwnBytes } from "./bytes.ts";
 
@@ -37,12 +38,16 @@ export async function readOwnProfile(meDir: string, publicKey: string): Promise<
   }
 }
 
-/** Signs a profile and writes it into the content repository. Returns its path. */
+/**
+ * Signs a profile and writes it into the content repository, always with the
+ * user's encryption key, so that others can write to them. Returns its path.
+ */
 export async function writeOwnProfile(meDir: string, identity: Identity, profile: NewProfile): Promise<string> {
   await keepOwnBytes(meDir, identity.publicKey);
   const file = profilePath(meDir, identity.publicKey);
   await fs.mkdir(path.dirname(file), { recursive: true });
-  await fs.writeFile(file, await writeProfile(identity, profile));
+  const { encryptKey } = await encryptionOf(identity);
+  await fs.writeFile(file, await writeProfile(identity, { ...profile, encryptKey }));
   return file;
 }
 

@@ -1,6 +1,6 @@
 ---
 name: keys-and-encryption
-description: Read this when you change `src/keys.ts`, add anything that signs, verifies, encrypts or decrypts, or touch how the key file is read or written.
+description: Read this when you change `src/keys.ts`, `src/seal.ts` or `src/private.ts`, add anything that signs, verifies, encrypts or decrypts, or touch how the key file is read or written.
 ---
 
 # Keys and encryption
@@ -71,30 +71,57 @@ description: Read this when you change `src/keys.ts`, add anything that signs, v
 5. WebCrypto cannot do the conversion, so using one key would add a
    dependency to code that otherwise has none.
 
-## Not built yet: encryption
+## Encryption
 
-Nothing below exists in the code. Follow it when you build it.
+1. Derive the key with `encryptionOf` in `src/seal.ts`, from the same secret as
+   the signing key. The user then has two keys and one file to back up. The
+   secret rules above hold for the private half as well: keep it a `CryptoKey`
+   that cannot be extracted, and never send it to the browser.
+2. Take a reader's encryption key only from the `encrypt` header of their
+   verified profile, through `encryptKey` in `src/profile.ts`. The profile's
+   signature is what ties it to their public key.
+3. The bytes are defined under "Private items" in the
+   [format](../../../docs/format.md). Never change what `src/seal.ts` writes or
+   accepts. What is published stays, and a file in `test/formats/` has to open
+   for ever. Another way of sealing is a new `type`.
+4. Never let a key encrypt two things. The nonce is all zeros, and two texts
+   under one key show each other, to anyone who has both files. `seal` makes a
+   new content key, and `sealAfter` makes the salt itself. Never add a way to
+   give it either.
+5. Seal again with `again`, for the same readers, only to bring a file forward
+   to a newer format. An edit is a new version, with a new content key and new
+   slots.
+6. Always make the author a reader, as `sealContent` in `src/private.ts` does,
+   or they cannot read their own post.
+7. Keep `src/seal.ts` free of what an item is, and `src/private.ts` free of
+   files. Both run in Node and in a browser, as `src/keys.ts` does.
+8. Open a private item only through `readItem`, which checks the signature
+   first. Someone else's slot is no error: `open` returns undefined for an item
+   that is not for this user, and throws `InvalidFile` for one that is and
+   breaks a rule.
+9. Never write opened text to a file, a log or an error message. `openContent`
+   remembers it in memory, by the hash of the file, and nothing else may keep
+   it. A cache on disk would outlive the post, and `me/` is published.
+10. Show who can read an item with `whoCanRead` in `src/privacy.ts`. A slot
+    does not say whose it is, so the list is the author's word, and the text
+    has to say so.
 
-1. Derive the encryption key from the same secret as the signing key, using
-   HKDF-SHA-256 with a label that includes a number, starting at 1. The user
-   then has two keys and still has one file to back up.
-2. To replace the encryption key, derive it again with the next number. This
-   protects against a leaked encryption key. It does not protect against a
-   leaked secret, which gives away every key derived from it.
-3. Publish the encryption public key in the profile, in an `encrypt` header.
-   The profile's signature is what ties the encryption key to the public key.
-   Never accept an encryption key from anywhere else.
-4. Encrypt content once with a random key, then encrypt that key separately
-   to each reader. Include the author as a reader, or they cannot read their
-   own content. Use `MLKEM768-X25519` for the readers, because what is
-   published now will still be there when X25519 alone can be broken.
-5. Keep old encryption keys derivable. Content encrypted to an old key stays
-   in the repository and the user still expects to read it.
+Never tell a user that encryption does more than this.
 
-Encryption hides the body and nothing else. Never tell a user it does more.
+1. Anyone can see that the author published something private, when, its size
+   to the nearest power of two, and how many keys can open it, though not whose
+   they are.
+2. Content repositories keep their history. If a user's secret or encryption
+   key leaks, everything ever encrypted to it can be read, including content
+   the author has since removed.
+3. A reader can copy what they read.
 
-1. Anyone can see that the author published something, when, how large it
-   is, and how many keys can open it, though not whose they are.
-2. Content repositories keep their history. If an encryption key leaks,
-   everything ever encrypted to it can be read, including content the author
-   has since removed.
+## Not built yet: replacing an encryption key
+
+1. To replace the encryption key, derive it again with the next number in the
+   label, `nntp2 encrypt 2`, and publish that. This protects against a leaked
+   encryption key. It does not protect against a leaked secret, which gives
+   away every key derived from it.
+2. Keep old encryption keys derivable, and try each on every slot. Content
+   encrypted to an old key stays in the repository, and the user still expects
+   to read it.

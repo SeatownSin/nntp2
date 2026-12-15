@@ -1,0 +1,236 @@
+/** Private items: who can open one, and what makes one missing. See "Private items" in docs/format.md. */
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import { type Item, type NewItem, REACTION_TYPE, readItem, writeItem } from "../src/item.ts";
+import { type Bytes, concat, type Identity, newIdentity, toHex } from "../src/keys.ts";
+import { isSealed, PRIVATE_TYPE, type Reader } from "../src/private.ts";
+import { formatRef } from "../src/ref.ts";
+import { encryptionOf, isUsable, open, partsOf, seal } from "../src/seal.ts";
+import { FORMAT, formatContent, InvalidFile } from "../src/signed.ts";
+import { signedAt } from "./helpers.ts";
+
+const text = (s: string) => new TextEncoder().encode(s);
+const str = (bytes: Uint8Array) => new TextDecoder().decode(bytes);
+
+const [brian, phil, tester, stranger] = await Promise.all([newIdentity(), newIdentity(), newIdentity(), newIdentity()]);
+const reader = async (who: Identity): Promise<Reader> => ({
+  publicKey: who.publicKey,
+  encryptKey: (await encryptionOf(who)).encryptKey,
+});
+const readers = await Promise.all([reader(phil), reader(tester)]);
+const readAs = async (who: Identity, raw: Bytes): Promise<Item> => readItem(raw, undefined, await encryptionOf(who));
+const invalid = (read: Promise<unknown>, why?: RegExp) =>
+  assert.rejects(read, (e) => e instanceof InvalidFile && (why === undefined || why.test(e.message)));
+
+const REF = { author: phil.publicKey, id: "c".repeat(32), version: 1 };
+const POST: NewItem = { title: "A secret title", refs: [REF], body: text("Only for you."), readers };
+
+/** Where `needle` is in `hay`, or -1. */
+const find = (hay: Uint8Array, needle: string) => Buffer.from(hay).indexOf(needle);
+
+test("the author and each reader open a private item, and nobody else does", async () => {
+  const { raw, key } = await writeItem(brian, POST);
+  for (const who of [brian, phil, tester]) {
+    const item = await readAs(who, raw);
+    assert.deepEqual([item.title, str(item.body), item.type], ["A secret title", "Only for you.", "text/markdown"]);
+    assert.deepEqual([item.refs.map(formatRef), item.key], [[formatRef(REF)], key]);
+    assert.deepEqual(item.to, [phil.publicKey, tester.publicKey]);
+    assert.ok(!isSealed(item));
+  }
+  for (const item of [await readAs(stranger, raw), await readItem(raw, key)]) {
+    assert.ok(isSealed(item));
+    assert.deepEqual([item.title, item.refs, item.files, item.to], [undefined, [], [], undefined]);
+  }
+});
+
+test("a private item with no readers opens for its author only", async () => {
+  const { raw } = await writeItem(brian, { body: text("note"), readers: [] });
+  assert.deepEqual((await readAs(brian, raw)).to, []);
+  assert.ok(isSealed(await readAs(phil, raw)));
+});
+
+test("the file shows no title, reader, reference or text, and its size says little", async () => {
+  const { raw, key } = await writeItem(brian, POST);
+  for (const word of ["secret", "Only for", REF.id, phil.publicKey, tester.publicKey, "text/markdown", "title"]) {
+    assert.equal(find(raw, word), -1, word);
+  }
+  for (const { encryptKey } of readers) assert.equal(Buffer.from(raw).toString("hex").indexOf(encryptKey), -1);
+  assert.ok(find(raw, key.id) > 0);
+  const length = async (n: number) => (await writeItem(brian, { ...POST, body: text("x".repeat(n)) })).raw.length;
+  assert.equal(await length(1), await length(400));
+  assert.equal(await length(1500), await length(1700));
+});
+
+test("sealing the same thing twice gives nothing alike", async () => {
+  const key = { id: "a".repeat(32), version: 1, created: "2026-12-14T09:00:00Z" };
+  const [a, b] = [await writeItem(brian, { ...POST, ...key }), await writeItem(brian, { ...POST, ...key })];
+  const [x, y] = [a, b].map(({ raw }) => partsOf(raw.subarray(find(raw, "\n\n") + 2)));
+  assert.notDeepEqual(x!.commit, y!.commit);
+  assert.notDeepEqual(x!.salt, y!.salt);
+  assert.notDeepEqual(x!.sealed, y!.sealed);
+});
+
+const KEY = `${brian.publicKey}/${"a".repeat(32)}/1`;
+const opens = async (who: Identity, bytes: Bytes, key = KEY) => open(key, bytes, await encryptionOf(who));
+const keysOf = async (...who: Identity[]) => Promise.all(who.map(async (w) => (await encryptionOf(w)).encryptKey));
+
+test("a change to any part does not open", async () => {
+  const bytes = await seal(KEY, await keysOf(brian, phil), text("hello"));
+  assert.equal(str((await opens(phil, bytes))!.text), "hello");
+  const { head, before } = partsOf(bytes);
+  // One byte in the commitment, each slot, the salt, the sealed text and its tag.
+  for (const at of [0, 31, 33, 33 + 1168, 33 + 1130, head.length, before.length, bytes.length - 1]) {
+    const changed = bytes.slice();
+    changed[at]! ^= 1;
+    for (const who of [brian, phil]) {
+      const opened = await opens(who, changed).catch((e: unknown) => {
+        assert.ok(e instanceof InvalidFile, String(e));
+        return undefined;
+      });
+      assert.equal(opened, undefined, `byte ${at}`);
+    }
+  }
+  for (const short of [0, 32, 33, 100, before.length, bytes.length - 1100]) {
+    await invalid(opens(phil, bytes.slice(0, short)));
+  }
+  await invalid(opens(phil, concat(bytes, new Uint8Array(1))));
+});
+
+test("a copy under another author, id or version does not open", async () => {
+  const { raw, key } = await writeItem(brian, POST);
+  const body = raw.slice(find(raw, "\n\n") + 2);
+  const copy = async (who: Identity, id: string, version: number) => {
+    const headers = [
+      ["id", id],
+      ["version", String(version)],
+      ["created", "2026-12-14T09:00:00Z"],
+      ["type", PRIVATE_TYPE],
+    ] as const;
+    const head = await signedWith(who, headers, body);
+    return readAs(phil, head);
+  };
+  assert.ok(!isSealed(await copy(brian, key.id, key.version)));
+  assert.ok(isSealed(await copy(stranger, key.id, key.version)));
+  assert.ok(isSealed(await copy(brian, "b".repeat(32), key.version)));
+  assert.ok(isSealed(await copy(brian, key.id, 2)));
+});
+
+/** Signs a file whose body is any bytes. `signedAt` takes text. */
+async function signedWith(who: Identity, headers: readonly (readonly [string, string])[], body: Bytes): Promise<Bytes> {
+  const all = [["nntp2", String(FORMAT)], ["author", who.publicKey], ...headers] as [string, string][];
+  const signed = formatContent({ headers: all.map(([key, value]) => ({ key, value })), body });
+  return concat(text(`sig: ${await who.sign(signed)}\n`), signed);
+}
+
+test("slots that hold different keys do not open", async () => {
+  // Two whole posts for two people, put together as one: each would read another text.
+  const one = partsOf(await seal(KEY, await keysOf(phil), text("yes")));
+  const two = partsOf(await seal(KEY, await keysOf(tester), text("no")));
+  const both = concat(one.commit, new Uint8Array([2]), one.slots[0]!, two.slots[0]!, one.salt, one.sealed);
+  await invalid(opens(tester, both), /same key/);
+  await invalid(opens(phil, both), /changed/);
+});
+
+test("sealing again keeps the readers and their slots, with a new salt each time", async () => {
+  const bytes = await seal(KEY, await keysOf(brian, phil), text("old"));
+  const opened = (await opens(brian, bytes))!;
+  const [a, b] = [await opened.again(text("old")), await opened.again(text("new"))];
+  const salts = [bytes, a, b].map((x) => toHex(partsOf(x).salt));
+  assert.equal(new Set(salts).size, 3);
+  for (const again of [a, b]) assert.deepEqual(partsOf(again).head, partsOf(bytes).head);
+  assert.equal(str((await opens(phil, b))!.text), "new");
+  assert.equal(await opens(tester, b), undefined);
+});
+
+/** Signs a private item whose sealed part has exactly these headers, for as many readers as `sealedTo`. */
+async function crafted(
+  inner: readonly (readonly [string, string])[],
+  { sealedTo = [brian, phil], outside = [] as [string, string][], body = "hi" } = {},
+): Promise<Bytes> {
+  const content = { headers: inner.map(([key, value]) => ({ key, value })), body: text(body) };
+  const headers: [string, string][] = [
+    ["id", "a".repeat(32)],
+    ["version", "1"],
+    ["created", "2026-12-14T09:00:00Z"],
+    ["type", PRIVATE_TYPE],
+    ...outside,
+  ];
+  return signedWith(brian, headers, await seal(KEY, await keysOf(...sealedTo), formatContent(content)));
+}
+
+test("a private item that breaks a rule is missing", async () => {
+  const to = ["to", phil.publicKey] as const;
+  const type = ["type", "text/plain"] as const;
+  const nntp2 = ["nntp2", String(FORMAT)] as const;
+  const good = [nntp2, type, to];
+  assert.equal(str((await readAs(phil, await crafted(good))).body), "hi");
+  // A header that no reader knows yet is ignored.
+  await readAs(phil, await crafted([...good, ["x-later", "1"]]));
+
+  const missing = async (inner: readonly (readonly [string, string])[], why: RegExp, how = {}) =>
+    invalid(readAs(phil, await crafted(inner, how)), why);
+  await missing([nntp2, type], /one reader for each/);
+  await missing([...good, ["to", tester.publicKey]], /one reader for each/);
+  await missing([...good, to], /given twice/, { sealedTo: [brian, phil, phil] });
+  await missing([...good, ["to", brian.publicKey]], /names the author/, { sealedTo: [brian, phil, tester] });
+  await missing([...good, ["to", "phil"]], /bad "to"/, { sealedTo: [brian, phil, tester] });
+  await missing([["nntp2", String(FORMAT + 1)], type, to], /two versions/);
+  await missing([type, to], /"nntp2"/);
+  await missing([nntp2, to], /"type"/);
+  await missing([nntp2, ["type", PRIVATE_TYPE], to], /sealed in another/);
+  await missing([nntp2, ["type", `${PRIVATE_TYPE.toUpperCase()}; a=b`], to], /sealed in another/);
+  for (const [key, value] of [
+    ["author", phil.publicKey],
+    ["id", "a".repeat(32)],
+    ["version", "1"],
+    ["created", "2026-12-14T09:00:00Z"],
+  ] as const) {
+    await missing([...good, [key, value]], /header inside/);
+  }
+  await missing([nntp2, ["type", REACTION_TYPE], to], /reaction/);
+  for (const key of ["title", "ref", "file"]) {
+    const raw = await crafted(good, { outside: [[key, "x"]] });
+    // Anyone can see this one is wrong, with no key.
+    await invalid(readItem(raw), /header outside/);
+    await invalid(readAs(phil, raw), /header outside/);
+  }
+  await invalid(
+    readItem(
+      await signedAt(
+        brian,
+        FORMAT,
+        [
+          ["id", "a".repeat(32)],
+          ["version", "1"],
+          ["created", "2026-12-14T09:00:00Z"],
+          ["type", PRIVATE_TYPE],
+        ],
+        "not sealed",
+      ),
+    ),
+  );
+});
+
+test("writeItem refuses a private item that readers would reject", async () => {
+  const body = text("hi");
+  await assert.rejects(writeItem(brian, { body, readers: [readers[0], readers[0]] }), /twice/);
+  await assert.rejects(writeItem(brian, { body, readers: [await reader(brian)] }), /author/);
+  await assert.rejects(writeItem(brian, { body, readers, files: [`${"a".repeat(64)}.png`] }), /files/);
+  await assert.rejects(writeItem(brian, { body, type: PRIVATE_TYPE }), /not its type/);
+  await assert.rejects(writeItem(brian, { body, readers, type: PRIVATE_TYPE }), /not its type/);
+  const many = Array.from({ length: 255 }, (_, i) => ({
+    publicKey: String(i).padStart(64, "0"),
+    encryptKey: readers[0].encryptKey,
+  }));
+  await assert.rejects(writeItem(brian, { body, readers: many }), /at most 254/);
+  const { raw } = await writeItem(brian, { body, readers: many.slice(1) });
+  assert.equal((await readAs(brian, raw)).to!.length, 254);
+});
+
+test("a key that cannot be sealed to is not usable, and asking never throws", async () => {
+  const good = readers[0].encryptKey;
+  assert.ok(await isUsable(good));
+  for (const bad of ["", "00", "f".repeat(2432), "0".repeat(2432), good.toUpperCase(), good.slice(2)]) {
+    assert.equal(await isUsable(bad), false, bad.slice(0, 8));
+  }
+});

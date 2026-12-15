@@ -209,18 +209,16 @@ header :not(.git-mode) + .preferences {
 .operations .detail {
   color: var(--err);
 }
-.answer {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
+/* What is public and what is private, apart, where something is published. */
+.publish-section {
   margin-top: 16px;
 }
-/* At the left to see, and after the buttons for the keyboard. */
-.answer .check {
-  order: -1;
+.publish-section h2 {
+  font-size: 1.0625rem;
   margin: 0;
+}
+.publish-section .check {
+  margin-top: 4px;
 }
 .check {
   display: flex;
@@ -401,6 +399,24 @@ form .row {
 }
 .look .check {
   margin-top: 6px;
+}
+.readers fieldset {
+  margin: 8px 0 0;
+  padding: 0;
+  border: 0;
+}
+.readers legend {
+  padding: 0;
+}
+.readers .check {
+  margin-top: 4px;
+}
+/* Under the name it is about, and not under its box. */
+.readers .check + .muted {
+  margin: 0 0 0 24px;
+}
+.readers > p {
+  margin: 8px 0 0;
 }
 .more {
   margin-top: 12px;
@@ -696,6 +712,9 @@ button.summary.stopped {
   padding: 6px 0;
 }
 .posts h3 {
+  margin: 4px 0 0;
+}
+.posts .private {
   margin: 4px 0 0;
 }
 .posts .text {

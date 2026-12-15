@@ -10,7 +10,7 @@
  * The signature covers every byte after the first line.
  */
 import { CHANGESETS } from "./changesets/index.ts";
-import { type Bytes, type Identity, verify } from "./keys.ts";
+import { type Bytes, concat, type Identity, verify } from "./keys.ts";
 import { VERSION } from "./ref.ts";
 
 /** Thrown when a file is malformed, or is not signed by its stated author. */
@@ -55,6 +55,8 @@ export interface SignedContent extends Content {
   readonly author: string;
   /** The format version the file itself is at. */
   readonly format: number;
+  /** What the file itself says, before it was brought forward. */
+  readonly before: Content;
 }
 
 /** The format version this code writes, in the `nntp2` header. It reads every one up to it. */
@@ -71,17 +73,21 @@ function parseSigned(raw: Bytes): SignedFile {
   const first = decode(raw.subarray(0, firstEnd));
   if (!first.startsWith(SIG_PREFIX)) throw new InvalidFile('first line must start with "sig: "');
   const signed = raw.subarray(firstEnd + 1);
+  return { sig: first.slice(SIG_PREFIX.length), signed, ...parseContent(signed) };
+}
 
+/** Splits headers, a blank line and a body: what a signed file has after its first line. */
+export function parseContent(bytes: Bytes): Content {
   let blank = -1;
-  for (let i = 0; i + 1 < signed.length; i++) {
-    if (signed[i] === NEWLINE && signed[i + 1] === NEWLINE) {
+  for (let i = 0; i + 1 < bytes.length; i++) {
+    if (bytes[i] === NEWLINE && bytes[i + 1] === NEWLINE) {
       blank = i;
       break;
     }
   }
   if (blank < 0) throw new InvalidFile("no blank line between headers and body");
 
-  const headers = decode(signed.subarray(0, blank))
+  const headers = decode(bytes.subarray(0, blank))
     .split("\n")
     .map((line): Header => {
       const split = line.indexOf(": ");
@@ -93,7 +99,7 @@ function parseSigned(raw: Bytes): SignedFile {
       return { key, value };
     });
 
-  return { sig: first.slice(SIG_PREFIX.length), signed, headers, body: signed.subarray(blank + 2) };
+  return { headers, body: bytes.subarray(blank + 2) };
 }
 
 function decode(bytes: Bytes): string {
@@ -129,6 +135,12 @@ export function optional(file: Pick<Content, "headers">, key: string): string | 
 const ENVELOPE = new Set(["nntp2", "author"]);
 
 /**
+ * What no changeset may change. `to` is in a private item, and says who can
+ * open it: an upgrade keeps exactly those people.
+ */
+const FIXED = new Set([...ENVELOPE, "id", "version", "to"]);
+
+/**
  * Parses a file, checks its signature over the bytes as they are, and brings
  * what it says forward to the newest format version, in memory only. Throws
  * `InvalidFile` if it is malformed or not signed by its author, or by
@@ -153,16 +165,15 @@ export async function readSigned(raw: Bytes, expected?: string): Promise<SignedC
     );
   }
   const headers = file.headers.filter((h) => !ENVELOPE.has(h.key));
-  return { ...forward({ headers, body: file.body }, format), author, format };
+  const before = { headers, body: file.body };
+  return { ...forward(before, format), author, format, before };
 }
 
 /** Runs every changeset that a file at version `format` needs, in order. */
-function forward(content: Content, format: number): Content {
+export function forward(content: Content, format: number): Content {
   // What tells an item from a profile, in every version.
   const kind = values(content, "id").length > 0 ? "item" : "profile";
-  /** What no changeset may change. */
-  const fixed = ({ headers }: Content) =>
-    JSON.stringify(headers.filter((h) => h.key === "id" || h.key === "version" || ENVELOPE.has(h.key)));
+  const fixed = ({ headers }: Content) => JSON.stringify(headers.filter((h) => FIXED.has(h.key)));
   return CHANGESETS.slice(format - 1).reduce((before, changeset, i) => {
     const after = changeset[kind](before);
     if (fixed(after) !== fixed(before)) {
@@ -183,22 +194,20 @@ export function changesSince(format: number): string[] {
  */
 export async function writeSigned(identity: Identity, headers: readonly Header[], body: Bytes): Promise<Bytes> {
   const all = [{ key: "nntp2", value: String(FORMAT) }, { key: "author", value: identity.publicKey }, ...headers];
-  let head = "";
-  for (const { key, value } of all) {
-    if (!HEADER_KEY.test(key)) throw new Error(`bad header name ${JSON.stringify(key)}`);
-    if (/[\r\n]/.test(value)) throw new Error(`"${key}" must be a single line`);
-    head += `${key}: ${value}\n`;
-  }
-  const signed = concat(new TextEncoder().encode(head + "\n"), body);
+  const signed = formatContent({ headers: all, body });
   const sig = await identity.sign(signed);
   return concat(new TextEncoder().encode(`${SIG_PREFIX}${sig}\n`), signed);
 }
 
-function concat(a: Uint8Array, b: Uint8Array): Bytes {
-  const out = new Uint8Array(a.length + b.length);
-  out.set(a);
-  out.set(b, a.length);
-  return out;
+/** The bytes that `parseContent` splits. */
+export function formatContent({ headers, body }: Content): Bytes {
+  let head = "";
+  for (const { key, value } of headers) {
+    if (!HEADER_KEY.test(key)) throw new Error(`bad header name ${JSON.stringify(key)}`);
+    if (/[\r\n]/.test(value)) throw new Error(`"${key}" must be a single line`);
+    head += `${key}: ${value}\n`;
+  }
+  return concat(new TextEncoder().encode(head + "\n"), body);
 }
 
 const TIME = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?(?:Z|[+-]\d{2}:\d{2})$/;

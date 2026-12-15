@@ -94,3 +94,22 @@ description: Read this when you add a kind of content, change what is stored in 
 4. A file belongs to the user whose key signed it and whose tree it sits in.
    Both must agree. Pass the expected key or user to `readItem` and
    `readProfile` whenever the file came from a path.
+
+## Private
+
+1. A response to private content is private, to the same readers, and nobody
+   may make it public: its `ref` would show what it answers. `audienceOf` in
+   `src/private.ts` gives the readers. A new kind of response must use it.
+2. Leave out an item that does not open for the user, with no placeholder and
+   no count. `readTree` gives it in `sealed`, apart from `items`. A problem in
+   one is for `problems`, like that of any file.
+3. Name whoever a response or an edit leaves out, because their encryption key
+   is not at hand. Never drop a reader without a word.
+4. Call every private item "a private post" in a list of what is not
+   published, with no title, reader or kind. Those lists are copied and shown
+   to others.
+5. Nothing that is public may depend on what is inside a private item: not an
+   index, a file's name, a commit message or an image in `files/`. So a private
+   post has no images yet.
+6. "Published is permanent" holds for private content too. Give the warning in
+   `PRIVATE_WARNING` before it is signed, and again before it is published.
