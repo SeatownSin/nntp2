@@ -11,14 +11,11 @@ See the list.
 
 Each of these was removed or broken, and the tests still passed.
 
-1. `wx` in `writeOwnItem`, `src/own/items.ts`, which stops an edit from
-   replacing a version that cannot be read.
-2. `-- ...paths` in `commit`, `src/git.ts`, which keeps other staged files out
+1. `-- ...paths` in `commit`, `src/git.ts`, which keeps other staged files out
    of a publish.
-3. Reading each file back before an upgrade writes it, `src/own/upgrade.ts`.
-4. `isDirectory()` for `files/`, and `isFile()` in `readFile`, in
+2. `isDirectory()` for `files/`, and `isFile()` in `readFile`, in
    `src/tree.ts`.
-5. The question before Homebrew is installed, and the check that its download
+3. The question before Homebrew is installed, and the check that its download
    worked, `install/install.sh`.
 
 ## How to see it

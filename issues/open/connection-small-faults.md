@@ -20,6 +20,5 @@ Confirmed: no
 5. With ten directories with key-like names before the real one, `connection
    find` says that there is no profile yet, and `connection create` accepts
    the same address.
-6. No test fails without the `--` before an address in `clone` and `peek`, the
-   limits `PEEK_FILES` and `MOST_FOUND`, or the check for spaces in a
-   location.
+6. No test fails without the `--` before an address in `clone` and `peek`, or
+   the limit `PEEK_FILES`.
