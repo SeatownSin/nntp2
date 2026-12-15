@@ -19,6 +19,4 @@ Confirmed: no
    (`App.tsx`).
 5. "This browser could not make it smaller." is not read out (`Images.tsx`).
    Rule 4 of the accessibility skill asks for `ErrorText`.
-6. No test fails when nine buttons stay enabled while their work runs, such as
-   "Publish", "Remove" and "Add connection", when the error under "Create a
-   new identity" is removed, or when the focus does not move after "Upgrade".
+6. No test fails when the focus does not move after "Upgrade".

@@ -15,6 +15,5 @@ Confirmed: no
    (`src/own/items.ts`). If the first was published, replies to it now point
    at other text, and `docs/format.md` says that a version always has the same
    bytes.
-3. No test fails when an item may pass as a profile (`src/profile.ts`), or
-   without `wx` on the key file (`src/own/keyfile.ts`). Another check covers
-   each of them today.
+3. No test fails when an item may pass as a profile (`src/profile.ts`).
+   Another check covers it today.
