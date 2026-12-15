@@ -876,16 +876,53 @@ async function laterScenarios(
   await brian.click(option(ASK_PUBLIC), "the box that asks about public posts again");
   await brian.press("Back to the feed");
 
+  await facet.fetchAll();
+  const before26 = await facet.feed();
+  await brian.press("Add a reaction", item(SECRETLY));
+  await brian.press("React with 👍", item(SECRETLY));
+  await brian.until(`${item(SECRETLY)}?.innerText.includes("👍 1")`, "the reaction to the private post");
+  await brian.publish();
+  await phil.fetchAll();
+  await phil.until(`${item(SECRETLY)}?.innerText.includes("👍 1")`, "Brian's reaction");
+  check("26 Phil sees Brian's reaction to the private post", true);
+  const REWRITTEN = "still only for you, Brian";
+  await phil.press("Edit", item(SECRETLY));
+  await phil.sees("It stays private, for the same people.");
+  await phil.type(EDIT, REWRITTEN);
+  await phil.press("Save");
+  await phil.feedHas(REWRITTEN);
+  await phil.publish();
+  await brian.fetchAll();
+  await brian.feedHas(REWRITTEN);
+  check(
+    "26 Brian sees the edit, which is still private",
+    await brian.eval<boolean>(
+      `["edited", "philLapsley says this is for you.", "👍 1"].every((t) => ${item(REWRITTEN)}.innerText.includes(t))`,
+    ),
+  );
+  await brian.press("Remove", item("a note to myself"));
+  await brian.press("Remove", DIALOG);
+  await brian.until(`!${FEED}.includes("a note to myself")`, "the note to go");
+  await brian.sees("copies may remain");
+  await brian.until(
+    `${UNPUBLISHED}.includes("a private post") && !${UNPUBLISHED}.includes("a note to myself")`,
+    "the removed note among what is not published, with nothing of what it said",
+  );
+  await brian.publish();
+  check("26 removing a private post does not say what was in it", true);
+  await facet.fetchAll();
+  check("26 facetcounter-test sees none of this", (await facet.feed()) === before26);
+
   const AHEAD = "They publish with a newer version of nntp2.";
   await brian.fetchAll();
   await brian.feedHas("one more thing");
   await restart(["philLapsley"]);
   await phil.feedHas("one more thing ★");
   await phil.feedHas("reply from brian ★");
-  check("26 Phil's app shows older posts as the new format has them", true);
+  check("27 Phil's app shows older posts as the new format has them", true);
   await phil.sees("Everything is published");
-  check("26 and has written nothing", true);
-  check("26 Brian's app shows them as before", !(await brian.feed()).includes("★"));
+  check("27 and has written nothing", true);
+  check("27 Brian's app shows them as before", !(await brian.feed()).includes("★"));
   await phil.openProfile();
   await phil.sees("Your content can move to the newest format");
   await phil.sees("Every text ends with a star.");
@@ -894,32 +931,32 @@ async function laterScenarios(
   await phil.press("Back to the feed");
   await phil.publish();
   check(
-    "26 Phil's post is not marked edited",
+    "27 Phil's post is not marked edited",
     await phil.eval<boolean>(`!${item("one more thing ★")}.innerText.includes("edited")`),
   );
   for (const p of [brian, facet]) {
     await p.fetchAll();
     await p.sees(AHEAD);
     await p.until(`!${FEED}.includes("one more thing")`, "Phil's post to go");
-    check(`26 ${p.name} is told to update, and cannot read Phil's posts`, true);
+    check(`27 ${p.name} is told to update, and cannot read Phil's posts`, true);
   }
   await facet.feedHas("that is not here");
 
   await restart(["me", "brianKantor", "philLapsley"]);
   for (const p of [brian, facet]) {
     await p.feedHas("one more thing ★");
-    check(`26 once updated, ${p.name} reads Phil's posts`, !(await p.text()).includes(AHEAD));
+    check(`27 once updated, ${p.name} reads Phil's posts`, !(await p.text()).includes(AHEAD));
   }
   await facet.until(`${item("look at this")}?.innerText.includes("🎉 1")`, "the reaction under Phil's photo");
-  check("26 what was under Phil's photo still is", true);
-  await brian.feedHas(`${SECRETLY} ★`);
+  check("27 what was under Phil's photo still is", true);
+  await brian.feedHas(`${REWRITTEN} ★`);
   check(
-    "26 the upgraded private post opens for Brian, and still not for facetcounter-test",
-    !(await facet.feed()).includes(SECRETLY),
+    "27 the upgraded private post opens for Brian, and still not for facetcounter-test",
+    !(await facet.feed()).includes(REWRITTEN),
   );
   await brian.openProfile();
   await brian.sees("Your content can move to the newest format");
-  check("26 Brian did not have to upgrade for that, and can", true);
+  check("27 Brian did not have to upgrade for that, and can", true);
 }
 
 function chromePath(): string {

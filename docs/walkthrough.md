@@ -36,7 +36,8 @@ The [README](../README.md) explains the ideas and the exact rules.
 | [23. Change how the app looks](#23-brian-changes-how-the-app-looks) | Brian | Brian |
 | [24. Write to one person](#24-phil-writes-to-brian-alone) | Phil, Brian | Phil and Brian, not facetcounter-test |
 | [25. Write to two people, or to nobody](#25-brian-writes-to-both-and-keeps-a-note) | Brian, facetcounter-test | All three, and the note only Brian |
-| [26. Move content to a newer format](#26-phil-moves-to-a-newer-format) | Phil, then everyone | All three |
+| [26. React to, edit and remove a private post](#26-brian-and-phil-change-what-is-private) | Brian, Phil | Brian and Phil, not facetcounter-test |
+| [27. Move content to a newer format](#27-phil-moves-to-a-newer-format) | Phil, then everyone | All three |
 
 Two actions come up in every scenario:
 
@@ -77,7 +78,7 @@ When you are done, stop the app and run `npm run experiment -- reset try-1`
 to delete the branch. See "Experiments on a branch" in the
 [README](../README.md#experiments-on-a-branch).
 
-`npm run walkthrough` runs scenarios 2 to 26 in Chrome by itself. It checks
+`npm run walkthrough` runs scenarios 2 to 27 in Chrome by itself. It checks
 that scenario 1 is done, and does not do it. `npm run smoke` stops after
 scenario 3, and needs only Brian and Phil.
 
@@ -463,7 +464,30 @@ public post. Neither sees Brian's note, nor that it is missing.
 
 **Brian sees** everything. Over the note it says "Only you can read this."
 
-## 26. Phil moves to a newer format
+## 26. Brian and Phil change what is private
+
+1. **Brian** adds 👍 to Phil's private post from scenario 24, and publishes.
+   The list calls the reaction "a private post" too.
+2. **Phil** presses "Fetch", then "Edit" on the post. Under the text it says
+   "It stays private, for the same people." Phil changes the text, presses
+   "Save" and publishes.
+3. **Brian** presses "Fetch", then "Remove" on the note from scenario 25, and
+   confirms. The app says that copies may remain. Brian publishes. The list has
+   "a private post" as removed, and not what the note said.
+4. **facetcounter-test** presses "Fetch".
+
+**Phil sees** "👍 1" under the post.
+
+**Brian sees** the new text, marked "edited" and still private, with the 👍.
+The note is gone from the feed. Its encrypted file is still in the history of
+Brian's repository.
+
+**facetcounter-test sees** no change at all.
+
+An edit cannot add or take away a reader. To change who can read a post, remove
+it and write another. Whoever could read the old one may keep it.
+
+## 27. Phil moves to a newer format
 
 Now and then a new version of nntp2 changes the format of the files. This
 shows what happens to people who update and to people who have not yet. The
@@ -498,7 +522,8 @@ still there, under a placeholder.
 **Brian and facetcounter-test see** Phil's posts again, with everything that
 was under them, and no warning. Brian sees the private post from scenario 24
 again too, and facetcounter-test still does not. They did not have to upgrade
-their own content for this. Their profiles offer it, and they can do it whenever they like.
+their own content for this. Their profiles offer it, and they can do it whenever
+they like.
 
 ## From the command line
 
@@ -558,4 +583,8 @@ Three things are only there:
 | "No one can add you as a connection" on your profile page | Your repository also holds someone else's profile. Run the commands shown there, then press "Check again" |
 | "no post of yours uses this image" in the list at the top | Delete the file it names |
 | "They publish with a newer version of nntp2" beside a connection | Update nntp2. What you can read of theirs still shows |
+| "Cannot be chosen yet" beside someone in a private post | Ask them to update nntp2, press "Sign my profile again" on their profile page and publish. Then press "Fetch" |
+| "Does not have you as a connection" beside someone in a private post | Ask them to add you. They see the post after that |
+| "No one can write to you privately yet" on your profile page | Press "Sign my profile again", then publish |
+| "this leaves out: …" beside a private reply or edit | You have no encryption key for those people. Add them as connections, or go on without them |
 | A warning beside a connection | Read it. If it says the public key is different, ask them before you trust it |
