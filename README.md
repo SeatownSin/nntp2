@@ -853,12 +853,9 @@ runner, then the tests beside the front end's code in `app/web/` with
 [Vitest](https://vitest.dev/), which can run React components. To run the
 front end's alone, and again after each change, use `npx vitest`.
 
-A workflow, [.github/workflows/check.yml](.github/workflows/check.yml), runs
-`npm run check` on Windows, macOS and Linux for every pull request. "Run
-workflow" on its page on GitHub runs it on any branch. On Windows, `npm run sim`,
-`npm run walkthrough`, `npm run smoke` and `scripts/worktree.sh` are bash
-scripts, or start one: run them in WSL. The tests that run bash scripts are
-skipped there, and run on the other two.
+On Windows, `npm run sim`, `npm run walkthrough`, `npm run smoke` and
+`scripts/worktree.sh` are bash scripts, or start one: run them in WSL. The
+tests that run bash scripts are skipped there, and run on macOS and Linux.
 
 Prettier formats everything but Markdown, which is wrapped by hand. ESLint's
 rules are in `eslint.config.js`. `package.json` has two versions of

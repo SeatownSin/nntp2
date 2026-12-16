@@ -21,11 +21,13 @@ the README.
 
 ### Checks on every system first
 
-Nothing here has been run on Windows. A workflow,
-`.github/workflows/check.yml`, runs `npm run check` on Windows, macOS and
-Linux for every pull request. It comes first, and what fails on Windows is
-the list of what this plan has missed. Fix those as part of this work. The
-tests never use the network, and the workflow needs no secret.
+Nothing here has been run on Windows. Run `npm run check` on Windows, macOS
+and Linux, and what fails on Windows is the list of what this plan has
+missed. Fix those as part of this work. GitHub's runners are one way to run
+it on all three: check-workflow adds a workflow for macOS and Linux, and
+`windows-latest` joins its list once this work is merged. That is a
+pull request of its own, because whether to run checks on GitHub is the
+project's choice, apart from whether nntp2 runs on Windows.
 
 ### Installing and starting
 
@@ -131,10 +133,10 @@ second does this.
 
 ## Steps
 
-1. `check.yml`, and a `.gitattributes` for this repository:
-   `* text=auto eol=lf` and `*.cmd text eol=crlf`. Bash scripts do not run
-   with Windows line endings, and the tests that read `docs/` and `plans/`
-   split on `\n`. Ask the user to push, and read what fails on Windows.
+1. A `.gitattributes` for this repository: `* text=auto eol=lf` and
+   `*.cmd text eol=crlf`. Bash scripts do not run with Windows line endings,
+   and the tests that read `docs/` and `plans/` split on `\n`. Run the check
+   on Windows, and read what fails.
 2. "Git" and "Files and folders".
 3. The key file.
 4. `shell`, `commands.ts` and the message in `src/cli.ts`.
@@ -178,14 +180,11 @@ Each runs on every system unless one is named.
 4. Connections skill: the names that `connect` refuses.
 5. App skill, "The front end", rule 2: commands come from
    `app/web/commands.ts`, quoted.
-6. Branches-and-worktrees skill, "Pull requests": the workflow runs the
-   check on three systems.
 
 ## Done when
 
-1. The workflow passes on Windows, macOS and Linux.
+1. `npm run check` passes on Windows, macOS and Linux.
 2. On a Windows computer that never had nntp2, someone follows the README
    from the start, adds a connection, sees that person's posts, and
-   publishes a post that a reader on a Mac sees. The workflow cannot show
-   this one, because it does not install with winget, sign in or open a
-   browser.
+   publishes a post that a reader on a Mac sees. A check cannot show this
+   one, because it does not install with winget, sign in or open a browser.
