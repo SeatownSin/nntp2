@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { gitAddress, githubRepository, readWho } from "../src/githubaddress.ts";
+import { gitAddress, githubRepository, ownAddresses, publicAddress, readWho } from "../src/githubaddress.ts";
 
 const HTTPS = "https://github.com/philLapsley/philLapsley-nntp2.git";
 const SSH = "git@github.com:philLapsley/philLapsley-nntp2.git";
@@ -54,4 +54,59 @@ test("what someone types is an account, an address or neither", () => {
   }
   for (const text of ["", " ", "phil lapsley", "phil.example", "-x", "x?y=z"])
     assert.equal(readWho(text), undefined, text);
+});
+
+test("the address people read you at is the one over HTTPS, and has no user or password in it", () => {
+  for (const address of [SSH, "ssh://git@github.com/philLapsley/philLapsley-nntp2.git", HTTPS, WEB, `${WEB}/issues`]) {
+    assert.equal(publicAddress(address), HTTPS, address);
+  }
+  for (const user of ["philLapsley", "x-access-token:ghp_secret", "a:b@c"]) {
+    assert.equal(publicAddress(HTTPS.replace("//", `//${user}@`)), HTTPS);
+    assert.equal(publicAddress(`https://${user}@gitlab.com/a/b.git`), "https://gitlab.com/a/b.git");
+  }
+  for (const address of [
+    "git@gitlab.com:a/b.git",
+    "gitlab.com:a/b.git",
+    "ssh://git@gitlab.com/a/b.git",
+    "SSH://gitlab.com:22/a/b.git",
+    "git+ssh://git@gitlab.com/a/b.git",
+    "git@github.com-work:a/b.git",
+  ]) {
+    assert.equal(publicAddress(address), undefined, address);
+  }
+  for (const address of [
+    "https://gitlab.com/a/b.git",
+    "http://localhost:3000/a/b.git",
+    "/srv/git/phil",
+    "/srv/a:b",
+    "../phil",
+    "file:///srv/git/phil",
+    "C:\\git\\phil",
+    "C:/git/phil",
+  ]) {
+    assert.equal(publicAddress(address), address);
+  }
+});
+
+test("your two addresses come from the one you give, or from both", () => {
+  const other = "https://gitlab.com/a/b.git";
+  const otherSsh = "git@gitlab.com:a/b.git";
+  assert.deepEqual(ownAddresses(HTTPS), { location: HTTPS });
+  assert.deepEqual(ownAddresses(WEB), { location: HTTPS }, "a page is not an address to push to");
+  assert.deepEqual(ownAddresses(SSH), { location: HTTPS, push: SSH });
+  assert.deepEqual(ownAddresses(HTTPS, SSH), { location: HTTPS, push: SSH });
+  assert.deepEqual(ownAddresses(other, otherSsh), { location: other, push: otherSsh });
+  assert.deepEqual(ownAddresses(other, other), { location: other });
+  assert.throws(
+    () => ownAddresses(otherSsh),
+    /^Error: People read you over HTTPS\. Give that address, and this one as/,
+  );
+
+  const secret = "https://x-access-token:ghp_secret@github.com/a/b.git";
+  for (const [given, push] of [[secret], [HTTPS, secret], ["ssh://git:ghp_secret@gitlab.com/a/b.git"]]) {
+    assert.throws(
+      () => ownAddresses(given!, push),
+      (e) => e instanceof Error && /has a password in it/.test(e.message) && !e.message.includes("ghp_secret"),
+    );
+  }
 });

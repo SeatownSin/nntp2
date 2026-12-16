@@ -383,15 +383,11 @@ under the photo, and the answer to Brian that Phil could not see in scenario 5.
    stops a fetch", and what to do is under the tests that failed. "Test again"
    runs them again, for after something was put right.
 3. **Phil** presses "Close", then "Cancel". Nobody was added.
-4. **Phil** chooses "CLI" under "Git mode" at the top of the page. Git now
-   signs in to GitHub with its command-line tool, `gh`, which a private
-   repository needs. **Phil** presses "Fetch", which works as before: if one way
-   fails, the app tries the others.
-5. **Phil** chooses "HTTPS" again.
+4. **Phil** presses "Fetch", which works as before.
 
 **Phil sees** the same connections and the same feed as before. "Troubleshoot"
-is also beside a connection that "Fetch" could not reach. The git mode
-is kept in the browser, and nobody else is told.
+is also beside a connection that "Fetch" could not reach. Everyone's repository
+is public and is read with no sign-in, so there is nothing to sign in to here.
 
 ## 22. Phil publishes without being asked
 
@@ -535,7 +531,7 @@ says how to choose.
 | In the app | Command |
 |------------|---------|
 | "Make my repository" | `repository create <handle>-nntp2` |
-| "Clone" | `repository init <git-url>` |
+| "Clone" | `repository init <git-url>`, with `--push <git-url>` if you push to another address |
 | "Create a new identity" | `identity create` |
 | "Sign and save" | `identity set --handle <h> --bio <text>` |
 | "Post", with "Add image" | `post create --title <t> -m <text> --image <file> --alt <description>` |
@@ -549,7 +545,6 @@ says how to choose.
 | "Disconnect" | `connection remove <name>` |
 | "Fetch" | `connection pull` |
 | "Troubleshoot" | `connection troubleshoot <name or address>` |
-| "Git mode" | `--git https` or `--git cli`, on the commands that reach GitHub |
 | "Publish" | `repository publish` |
 | "Upgrade", on the profile page when the format has changed | `repository upgrade` |
 | Your profile page | `identity show` |

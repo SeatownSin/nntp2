@@ -5,7 +5,6 @@ import type {
   Connections,
   Feed,
   FoundConnections,
-  GitMode,
   PublishState,
   Reacted,
   ServerState,
@@ -35,15 +34,16 @@ export const api = {
   status: () => call<Status>("GET", "identity/show"),
   /** Makes the repository in the user's GitHub account, unless it is there already, and clones it. */
   createRepository: (name: string) => call<Status>("POST", "repository/create", { name }),
-  init: (location: string) => call<Status>("POST", "repository/init", { location }),
+  /** `push` is the address to push to, when it is not the one people read. */
+  init: (request: { location: string; push?: string }) => call<Status>("POST", "repository/init", request),
   keygen: () => call<Status>("POST", "identity/create"),
   profile: (change: { handle?: string; bio?: string }) => call<Status>("POST", "identity/set", change),
   connections: () => call<Connections>("GET", "connection/list"),
   /** `who` is a username on GitHub or an address. */
-  find: (request: { who: string; git: GitMode }) => call<FoundConnections>("POST", "connection/find", request),
-  connect: (request: { location: string; alias?: string; key?: string; git: GitMode }) =>
+  find: (who: string) => call<FoundConnections>("POST", "connection/find", { who }),
+  connect: (request: { location: string; alias?: string; key?: string }) =>
     call<Connections>("POST", "connection/create", request),
-  refresh: (request: { git: GitMode }) => call<Connections>("POST", "connection/pull", request),
+  refresh: () => call<Connections>("POST", "connection/pull"),
   /** `who` is a connection's public key or an address. */
   troubleshoot: (who: string) => call<Troubleshooting>("POST", "connection/troubleshoot", { who }),
   /** `name` is what the connection is called, or its public key. */

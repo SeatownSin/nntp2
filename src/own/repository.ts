@@ -13,7 +13,9 @@ import {
   hasCommits,
   isRepository,
   remoteUrl,
+  setPushUrl,
 } from "../git.ts";
+import { type OwnAddresses, publicAddress } from "../githubaddress.ts";
 import { PUBLIC_KEY } from "../keys.ts";
 import { readProfile } from "../profile.ts";
 import { NewerFormat } from "../signed.ts";
@@ -23,29 +25,37 @@ import { ignoreKeyFile, loadKeyFile } from "./keyfile.ts";
 import { readOwnProfile } from "./profile.ts";
 
 /**
- * Clones the user's content repository from `url` into `meDir`, then makes
- * git ignore the key file. Running it again with the same URL only does the
- * second part. Refuses when `meDir` holds anything else, and never deletes
- * or overwrites it. Refuses a repository that is not a content repository,
- * such as this code repository pasted by mistake. It clones beside `meDir`
- * and moves the whole clone into place at the end, so a failed clone leaves
- * nothing behind, and a key made in `meDir` meanwhile is safe.
+ * Clones the user's content repository into `meDir` from the address people
+ * read it at, with no sign-in, so one that nobody could read is found now. The
+ * clone pushes to the other address, if there is one. Then makes git ignore the
+ * key file. Running it again with the same address only does that last part.
+ * Refuses when `meDir` holds anything else, and never deletes or overwrites it.
+ * Refuses a repository that is not a content repository, such as this code
+ * repository pasted by mistake. It clones beside `meDir` and moves the whole
+ * clone into place at the end, so a failed clone leaves nothing behind, and a
+ * key made in `meDir` meanwhile is safe.
  *
  * With `branch`, a new clone is put on that branch, made from the default
- * branch if `url` does not have it. Refuses a repository with nothing
+ * branch if the repository does not have it. Refuses a repository with nothing
  * published: the first branch pushed to an empty GitHub repository becomes
  * its default branch, which everyone reads and GitHub will not delete.
  */
-export async function initRepository(meDir: string, keyFile: string, url: string, branch?: string): Promise<Status> {
-  if ((await claimDir(meDir, url)) === "cloned already") checkContentRepository(meDir, url);
-  else await cloneInto(meDir, url, branch);
+export async function initRepository(
+  meDir: string,
+  keyFile: string,
+  addresses: OwnAddresses,
+  branch?: string,
+): Promise<Status> {
+  const { location } = addresses;
+  if ((await claimDir(meDir, location)) === "cloned already") checkContentRepository(meDir, location);
+  else await cloneInto(meDir, addresses, branch);
   await keepBytesOf(meDir, keyFile);
   await ignoreKeyFile(meDir, keyFile);
   return ownStatus(meDir, keyFile);
 }
 
 /** Does the cloning for `initRepository`, and never deletes anything in `meDir`. */
-async function cloneInto(meDir: string, url: string, branch?: string): Promise<void> {
+async function cloneInto(meDir: string, { location: url, push }: OwnAddresses, branch?: string): Promise<void> {
   const parent = path.dirname(path.resolve(meDir));
   await fs.mkdir(parent, { recursive: true });
   // Beside `meDir`, because a rename works only within one disk.
@@ -54,6 +64,7 @@ async function cloneInto(meDir: string, url: string, branch?: string): Promise<v
     // `mkdtemp` makes a directory that only its owner can read. Git makes this one as it would make `meDir`.
     const copy = path.join(incoming, "me");
     await clone(url, copy);
+    if (push !== undefined) await setPushUrl(copy, push);
     if (branch !== undefined) {
       if (!hasCommits(copy)) {
         throw new Error(`${url} has nothing published yet. Publish it without a branch first, then start ${branch}.`);
@@ -139,8 +150,14 @@ export async function claimDir(meDir: string, url: string): Promise<"created" | 
  */
 export async function ownStatus(meDir: string, keyFile: string): Promise<Status> {
   if (!(await exists(meDir)) || !isRepository(meDir)) return { stage: "no-repo", meDir, keyFile };
-  const location = remoteUrl(meDir);
-  const base = { meDir, keyFile, ...(location === undefined ? {} : { location }) };
+  const origin = remoteUrl(meDir);
+  const location = origin === undefined ? undefined : publicAddress(origin);
+  const base = {
+    meDir,
+    keyFile,
+    ...(location === undefined ? {} : { location }),
+    ...(origin === undefined || location !== undefined ? {} : { unreadableOrigin: origin }),
+  };
   if (!(await exists(keyFile))) return { stage: "no-key", ...base };
   const { publicKey } = await loadKeyFile(keyFile);
   const profile = await readOwnProfile(meDir, publicKey);

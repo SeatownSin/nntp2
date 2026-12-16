@@ -65,7 +65,7 @@ There are three places for state. Choose by where the state comes from.
    should.
 8. Keep a choice for this browser with `useStored`, which shows a change in
    every component and every tab. Give each choice a hook of its own, such as
-   `useGitMode`.
+   `useTheme`.
 9. Keep the open page in the address, after the `#`, with `usePage` and
    `PAGES` in `app/web/usePage.ts`. A page is then a plain link, and the
    back button and reload work. Hide the feed's page and do not take it out

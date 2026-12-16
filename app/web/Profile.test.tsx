@@ -59,8 +59,15 @@ describe("setting up", () => {
     vi.mocked(api.init).mockRejectedValue(new Error("no such repository"));
     await user.type(screen.getByLabelText("Git URL"), "https://example.com/me.git");
     await user.click(screen.getByRole("button", { name: "Clone" }));
-    expect(api.init).toHaveBeenCalledWith("https://example.com/me.git");
+    expect(api.init).toHaveBeenCalledWith({ location: "https://example.com/me.git" });
     expect((await screen.findByRole("alert")).textContent).toBe("no such repository");
+
+    await user.type(screen.getByRole("textbox", { name: /^Address to push to/ }), "git@example.com:me.git");
+    await user.click(screen.getByRole("button", { name: "Clone" }));
+    expect(api.init).toHaveBeenLastCalledWith({
+      location: "https://example.com/me.git",
+      push: "git@example.com:me.git",
+    });
   });
 
   test("without a key, it offers a new one or says where to copy one", async () => {
@@ -175,6 +182,20 @@ describe("your profile", () => {
     show(<Profile status={{ stage, meDir, keyFile, profile: profile! }} />);
     expect(screen.queryByRole("button", { name: "Copy my connection info" })).toBeNull();
     expect(screen.getByText(/so no one can add you as a connection yet/)).toBeDefined();
+  });
+
+  test("with only an SSH address there is nothing to copy, and the commands that give people one are shown", () => {
+    const { stage, meDir, keyFile, profile } = status();
+    serve();
+    const { container } = show(
+      <Profile status={{ stage, meDir, keyFile, profile: profile!, unreadableOrigin: "git@gitlab.com:a/b.git" }} />,
+    );
+    expect(screen.queryByRole("button", { name: "Copy my connection info" })).toBeNull();
+    expect(screen.getByText(/^No one can add you as a connection yet\. People read you over HTTPS/)).toBeDefined();
+    expect(container.querySelector("pre")!.textContent).toBe(
+      "cd /home/facet/nntp2/me\ngit remote set-url --push origin git@gitlab.com:a/b.git\n" +
+        "git remote set-url origin <the HTTPS address>",
+    );
   });
 
   test("another profile in the repository is a warning, with the commands that remove it", async () => {

@@ -106,10 +106,12 @@ the local app's API are two ways to call them, and a script is a third.
 2. Check what can be checked from the input alone in `input`, and what needs
    the disk in `run`. A command exits with `2` for the first, because its
    arguments are wrong, and with `1` for the second.
-3. Start `run` with `readyUser`, or with `identityOf` when the verb works
+3. Refuse a field that the verb does not know, with `onlyFields`, when someone
+   who sends it would think that it did something.
+4. Start `run` with `readyUser`, or with `identityOf` when the verb works
    without a profile. They refuse with the command for the next step of
    setting up, which is in `SETUP`.
-4. Wrap a call in `refusing` to turn an error of the code in `src/` into a
+5. Wrap a call in `refusing` to turn an error of the code in `src/` into a
    `Refused`. Name the kinds of error, unless every one that the call throws
    tells the user what to do.
 

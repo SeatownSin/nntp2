@@ -50,7 +50,12 @@ describe("the list", () => {
       location: brian.connection.location,
       checks: [
         { name: "Git is installed", result: "ok", detail: "git version 2" },
-        { name: "Git can read it over SSH", result: "problem", detail: "Permission denied", fix: "Add a key." },
+        {
+          name: "The address can be read without a sign-in",
+          result: "problem",
+          detail: "It asks for one",
+          fix: "Ask its owner.",
+        },
       ],
     });
     await user.click(rows[0]!.getByRole("button", { name: "Troubleshoot" }));
@@ -58,13 +63,13 @@ describe("the list", () => {
     const dialog = within(screen.getByRole("dialog", { name: "Troubleshooting" }));
     expect((await dialog.findAllByTestId("check")).map((c) => c.textContent)).toEqual([
       "Git is installed: yesgit version 2",
-      "Git can read it over SSH: noPermission deniedAdd a key.",
+      "The address can be read without a sign-in: noIt asks for oneAsk its owner.",
     ]);
     expect(dialog.getByText(/^Something stops a fetch/)).toBeDefined();
 
     vi.mocked(api.troubleshoot).mockResolvedValue({
       location: brian.connection.location,
-      checks: [{ name: "Git can read it over SSH", result: "note", detail: "Permission denied" }],
+      checks: [{ name: "The address can be read without a sign-in", result: "note", detail: "It asks for one" }],
     });
     await user.click(dialog.getByRole("button", { name: "Test again" }));
     expect(await dialog.findByText(/^Nothing stops a fetch now/)).toBeDefined();
@@ -172,7 +177,7 @@ describe("adding one", () => {
     const answer = Promise.withResolvers<FoundConnections>();
     vi.mocked(api.find).mockReturnValue(answer.promise);
     await user.type(box(WHO), `${HOME}/tree/main{Enter}`);
-    expect(api.find).toHaveBeenCalledExactlyOnceWith({ who: `${HOME}/tree/main`, git: "https" });
+    expect(api.find).toHaveBeenCalledExactlyOnceWith(`${HOME}/tree/main`);
     expect(values()).toEqual([found.location, "philLapsley", ""]);
     answer.resolve({ found: [{ ...found, handle: "phil" }] });
     await waitFor(() => expect(values()).toEqual([found.location, "phil", PHIL]));
@@ -243,17 +248,7 @@ describe("adding one", () => {
     await user.type(name, "Phil");
     expect(box(CONNECTION).value).toBe(`connection: type=pull location=${found.location} alias=Phil`);
     await submit();
-    expect(api.connect).toHaveBeenLastCalledWith({ location: found.location, alias: "Phil", git: "https" });
-  });
-
-  test("the git mode can be changed here, and says what it means", async () => {
-    const { user } = await open();
-    expect(screen.getByText(/^Git reads GitHub over HTTPS/)).toBeDefined();
-    await user.click(screen.getByRole("radio", { name: "CLI" }));
-    expect(screen.getByText(/^Git signs in to GitHub with its command-line tool/)).toBeDefined();
-    vi.mocked(api.find).mockResolvedValue({ account: "philLapsley", found: [] });
-    await user.type(box(WHO), "philLapsley{Enter}");
-    expect(api.find).toHaveBeenCalledWith({ who: "philLapsley", git: "cli" });
+    expect(api.connect).toHaveBeenLastCalledWith({ location: found.location, alias: "Phil" });
   });
 
   test("a pasted line fills the boxes, and a box changes the line", async () => {
@@ -293,7 +288,6 @@ describe("adding one", () => {
       location: LOCATION,
       alias: "phil",
       key: PHIL,
-      git: "https",
     });
     expect((await screen.findByTestId("added-key")).textContent).toBe(PHIL);
     expect(screen.getByRole("dialog", { name: "Added phil" })).toBeDefined();
@@ -317,7 +311,7 @@ describe("adding one", () => {
     vi.mocked(api.connect).mockRejectedValue(new Error("no profile there"));
     await user.type(box(/^Location/), LOCATION);
     await submit();
-    expect(api.connect, "only what was given").toHaveBeenCalledWith({ location: LOCATION, git: "https" });
+    expect(api.connect, "only what was given").toHaveBeenCalledWith({ location: LOCATION });
     expect((await screen.findByRole("alert")).textContent).toBe("no profile there");
     expect(box(/^Location/).value).toBe(LOCATION);
     expect(button("Troubleshoot")).toBeDefined();

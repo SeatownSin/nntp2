@@ -5,7 +5,6 @@ import { ConnectionsBar } from "./Connections.tsx";
 import { Compose } from "./Compose.tsx";
 import { Feed } from "./Feed.tsx";
 import { content, moveFocus } from "./focus.ts";
-import { GitModeSwitch } from "./GitMode.tsx";
 import { Operations } from "./Operations.tsx";
 import { Preferences } from "./Preferences.tsx";
 import { Profile, Setup } from "./Profile.tsx";
@@ -52,7 +51,6 @@ export function App() {
             <strong>{status.profile!.handle ?? "(no handle)"}</strong> <PublicKey id={status.profile!.publicKey} />
           </a>
         )}
-        {ready && <GitModeSwitch />}
         <a className="preferences" href={PAGES.preferences} aria-current={page === "preferences" ? "page" : undefined}>
           Preferences
         </a>

@@ -9,6 +9,7 @@ import { createInterface } from "node:readline/promises";
 import { parseArgs } from "node:util";
 import { config, root } from "./config.ts";
 import { DISCONNECTED } from "./connections.ts";
+import { separateAddresses } from "./githubaddress.ts";
 import { keepBytesOf } from "./own/bytes.ts";
 import { edited, REMOVED } from "./own/items.ts";
 import { PRIVATE_WARNING, type Section, sectionOf, whoCanRead } from "./privacy.ts";
@@ -119,6 +120,8 @@ function parse<Arg extends string, O extends Options>(
     throw new UsageError(e instanceof Error ? e.message : String(e));
   }
   const { values, positionals } = parsed;
+  // How to print, and no part of the input.
+  delete values.json;
   if (positionals.length !== names.length) {
     throw new UsageError(
       names.length === 0 ? "it takes no arguments, only options" : `give exactly: ${names.join(", ")}`,
@@ -202,13 +205,19 @@ function sayCloned(status: Status): void {
 }
 
 function sayStatus(status: Status): void {
-  const { publicKey, profile, location, branch, meDir } = status;
+  const { publicKey, profile, location, unreadableOrigin, branch, meDir } = status;
   say(`public key: ${publicKey ?? "(none)"}`);
   say(`handle:     ${profile?.handle ?? "(none)"}`);
-  if (status.stage !== "no-repo") say(`repository: ${meDir}, published to ${location ?? "nowhere: it has no origin"}`);
+  if (status.stage !== "no-repo") {
+    say(`repository: ${meDir}, published to ${location ?? unreadableOrigin ?? "nowhere: it has no origin"}`);
+  }
   if (branch !== undefined) say(`branch:     ${branch}`);
   if (profile !== undefined) say(`updated:    ${profile.updated}`);
   if (profile !== undefined && profile.bio !== "") say(`\n${profile.bio}`);
+  if (unreadableOrigin !== undefined) {
+    say("\nPeople read you over HTTPS, and that is an SSH address. To give them one, run:");
+    say(separateAddresses(meDir, unreadableOrigin));
+  }
   sayNext(status);
 }
 
@@ -393,9 +402,6 @@ async function confirmUpdate(yes: boolean, json: boolean): Promise<{ commit: str
   return undefined;
 }
 
-/** What to try first on GitHub. */
-const GIT = { git: { type: "string" } } as const;
-
 const REF = "<public key>/<contentid>[/<version>]";
 
 const COMMANDS: readonly Command[] = [
@@ -434,7 +440,8 @@ const COMMANDS: readonly Command[] = [
   command(repositoryInit, {
     does: "clone a content repository that you made yourself into me/",
     args: ["location"],
-    usage: "<git-url>",
+    options: { push: { type: "string" } },
+    usage: "<git-url> [--push <git-url>]",
     print: sayCloned,
   }),
   command(repositoryVerify, {
@@ -489,8 +496,7 @@ const COMMANDS: readonly Command[] = [
   command(connectionFind, {
     does: "look for someone on GitHub, or read whose profile is at an address",
     args: ["who"],
-    options: GIT,
-    usage: "<GitHub username or address> [--git https|cli]",
+    usage: "<GitHub username or address>",
     print({ account, found }) {
       if (found.length === 0) say(`${account} has no repository on GitHub whose name ends in -nntp2.`);
       for (const f of found) {
@@ -504,8 +510,8 @@ const COMMANDS: readonly Command[] = [
   command(connectionCreate, {
     does: "add a pull connection and copy their repository",
     args: ["location"],
-    options: { alias: { type: "string" }, key: { type: "string" }, ...GIT },
-    usage: "<location> [--alias <a>] [--key <public key>] [--git https|cli]",
+    options: { alias: { type: "string" }, key: { type: "string" } },
+    usage: "<location> [--alias <a>] [--key <public key>]",
     print({ connections }) {
       const { connection: c, dir } = connections.at(-1)!;
       say(`Connected to ${c.alias ?? c.handle ?? c.publicKey.slice(0, 16)}.`);
@@ -534,8 +540,6 @@ const COMMANDS: readonly Command[] = [
   }),
   command(connectionPull, {
     does: "fetch every connection, resetting each copy to theirs",
-    options: GIT,
-    usage: "[--git https|cli]",
     print: sayYourConnections,
   }),
   command(connectionTroubleshoot, {

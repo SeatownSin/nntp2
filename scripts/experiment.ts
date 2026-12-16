@@ -14,7 +14,8 @@ import { spawnSync } from "node:child_process";
 import fs from "node:fs/promises";
 import path from "node:path";
 import { branchName, config, experimentsDirIn, root, simulationDirIn } from "../src/config.ts";
-import { currentBranch, deleteRemoteBranch, isRepository, remoteUrl } from "../src/git.ts";
+import { currentBranch, deleteRemoteBranch, isRepository, pushUrl, remoteUrl } from "../src/git.ts";
+import { ownAddresses } from "../src/githubaddress.ts";
 import { loadKeyFile } from "../src/own/keyfile.ts";
 import { initRepository } from "../src/own/repository.ts";
 
@@ -110,7 +111,7 @@ async function start(branch: string, names: readonly string[]): Promise<void> {
       const url = remoteUrl(user.meDir);
       if (url === undefined) throw new Error(`${user.meDir} has no origin`);
       await fs.mkdir(path.join(dir, "connections"), { recursive: true });
-      await initRepository(meDir, user.keyFile, url, branch);
+      await initRepository(meDir, user.keyFile, ownAddresses(url, pushUrl(user.meDir)), branch);
       // The settings a worktree or a command needs to act as this user here.
       const settings = {
         me: { dir: meDir },
