@@ -46,7 +46,8 @@ const git = (dir: string, ...args: string[]) => spawnSync("git", ["-C", dir, ...
 /** An empty bare repository, standing in for a new repository on GitHub. */
 function bare(): string {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "nntp2-remote-"));
-  assert.equal(spawnSync("git", ["init", "-q", "--bare", dir]).status, 0);
+  // Its branch named, as bareWith pushes to it: git's own default is "master" unless set otherwise.
+  assert.equal(spawnSync("git", ["init", "-q", "--bare", "-b", "main", dir]).status, 0);
   return dir;
 }
 

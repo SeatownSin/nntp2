@@ -795,6 +795,12 @@ TypeScript: `tsc` comes from `@typescript/native`, version 7, and the package
 named `typescript` is version 6, because `typescript-eslint` needs the
 JavaScript API that version 7 does not have.
 
+A workflow, [.github/workflows/check.yml](.github/workflows/check.yml), runs
+`npm run check` on macOS and Linux for every pull request and every push to
+`main`, on GitHub's own computers. They have nothing set up but the tools, so
+a test that passes only because of a setting on your computer fails there.
+"Run workflow" on its page on GitHub runs it on any branch.
+
 Read the [skill](.claude/skills/README.md) for a subject before changing code
 in it.
 

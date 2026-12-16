@@ -36,7 +36,9 @@ worktree.
    that starts with `cd` into the checkout, so they can review it and run it.
 2. Keep each commit message to one line that says what the change does.
 3. Run `npm run check` before giving the user the commands. A pull request
-   whose check fails wastes the reviewer's time.
+   whose check fails wastes the reviewer's time. The workflow in
+   `.github/workflows/check.yml` runs the same check on macOS and Linux for
+   every pull request, on computers with none of your settings.
 4. End the block with `git push`. The user opens the pull request on GitHub,
    so do not put `gh pr create` in the block. Give a title that says what the
    change does, and a body to paste that links the plan, lists what changed,
