@@ -42,6 +42,31 @@ get_git() {
   until have_git; do sleep 5; done
 }
 
+# Whether the folder is the top of a checkout of nntp2. Git looks in the
+# folders above as well, so an empty folder inside a checkout is not one.
+is_nntp2() {
+  [ "$(git -C "$1" rev-parse --show-prefix 2>/dev/null || echo none)" = "" ] || return 1
+  case "$(git -C "$1" config --local remote.origin.url 2>/dev/null || true)" in
+    */nntp2 | */nntp2.git) ;;
+    *) return 1 ;;
+  esac
+}
+
+# Puts back the files of a clone that was stopped before git wrote them all.
+# It writes only files that are missing, and never over one that is there.
+complete() {
+  [ -e "$1/install/install.sh" ] && return
+  echo "Some files in $1 are missing. Putting them back."
+  # checkout-index also fails when some files are there already, so what counts
+  # is whether install.sh is there after it.
+  git -C "$1" reset --quiet && git -C "$1" checkout-index --all --quiet || true
+  if [ ! -e "$1/install/install.sh" ]; then
+    echo "The copy of nntp2 in $1 is not complete. Move that folder somewhere else," >&2
+    echo "then paste the line again." >&2
+    exit 1
+  fi
+}
+
 # Everything is in a function that the last line calls, so that a download cut
 # short runs nothing.
 main() {
@@ -52,15 +77,13 @@ main() {
     echo "Getting nntp2, into $dir"
     git clone --quiet "$repo" "$dir"
   else
-    case "$(git -C "$dir" config --local remote.origin.url 2>/dev/null || true)" in
-      */nntp2 | */nntp2.git) ;;
-      *)
-        echo "$dir is there already, and is not nntp2. Nothing was changed. To use" >&2
-        echo "another folder, run this first, then paste the line again:" >&2
-        echo "  export NNTP2_DIR=\"\$HOME/another-folder\"" >&2
-        exit 1
-        ;;
-    esac
+    if ! is_nntp2 "$dir"; then
+      echo "$dir is there already, and is not nntp2. Nothing was changed. To use" >&2
+      echo "another folder, run this first, then paste the line again:" >&2
+      echo "  export NNTP2_DIR=\"\$HOME/another-folder\"" >&2
+      exit 1
+    fi
+    complete "$dir"
     echo "nntp2 is in $dir already. Getting the newest version."
     # Only ever moves main forward, so it cannot lose work or touch me/.
     if [ "$(git -C "$dir" branch --show-current)" != main ] ||

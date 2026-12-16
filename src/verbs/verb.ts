@@ -9,6 +9,7 @@ import type { Profile } from "../profile.ts";
 import { NewerFormat } from "../signed.ts";
 import { keepBytesOf } from "../own/bytes.ts";
 import { loadKeyFile } from "../own/keyfile.ts";
+import { Busy } from "../own/lock.ts";
 import { readOwnProfile } from "../own/profile.ts";
 import { ownStatus } from "../own/repository.ts";
 import type { Stage, Status } from "../views.ts";
@@ -20,6 +21,8 @@ export interface Paths {
   readonly connectionsDir: string;
   /** The branch to publish to and read from. Absent: the default branch. */
   readonly branch?: string;
+  /** The checkout of the code that runs. Only the verbs of `app` use it, and they need it. */
+  readonly root?: string;
 }
 
 /** Something the user can fix. The message says what. */
@@ -47,15 +50,16 @@ export const methodOf = (verb: Verb): "GET" | "POST" => (verb.changes || verb.ne
 
 /**
  * Makes a verb. One that changes something first has git keep the exact bytes
- * of the user's files, because one that git changed would stop it.
+ * of the user's files, because one that git changed would stop it. It is
+ * refused when another change takes too long.
  */
 export function defineVerb<Input, Result>(verb: Verb<Input, Result>): Verb<Input, Result> {
   if (!verb.changes) return verb;
   return {
     ...verb,
     async run(paths, input) {
-      await keepBytesOf(paths.meDir, paths.keyFile);
-      return verb.run(paths, input);
+      await refusing(keepBytesOf(paths.meDir, paths.keyFile), Busy);
+      return refusing(verb.run(paths, input), Busy);
     },
   };
 }

@@ -1,8 +1,21 @@
 /** Items: one version of one piece of content, signed by its author. */
 import { FILE_NAME, MAX_IMAGES } from "./image.ts";
 import { type Bytes, type Identity, toHex } from "./keys.ts";
+import { checkSealed, isSealed, openContent, PRIVATE_TYPE, type Reader, sealContent } from "./private.ts";
 import { formatRef, parseRef, type Ref } from "./ref.ts";
-import { type Header, InvalidFile, now, one, optional, readSigned, time, values, writeSigned } from "./signed.ts";
+import type { Encryption } from "./seal.ts";
+import {
+  type Content,
+  type Header,
+  InvalidFile,
+  now,
+  one,
+  optional,
+  readSigned,
+  time,
+  values,
+  writeSigned,
+} from "./signed.ts";
 
 /** The full key of one version of an item. */
 export interface ItemKey {
@@ -24,6 +37,11 @@ export interface Item {
   /** The names of the files it uses, in the author's `files/`. */
   readonly files: readonly string[];
   readonly body: Bytes;
+  /**
+   * Set on a private item that was opened: the public key of each person who
+   * can read it but the author, as the author says. It is not proof.
+   */
+  readonly to?: readonly string[];
   /** The format version of its file. The rest is as the newest version has it. */
   readonly format: number;
 }
@@ -41,6 +59,8 @@ export interface NewItem {
   readonly refs?: readonly Ref[];
   readonly files?: readonly string[];
   readonly body: Bytes;
+  /** Makes it private: only its author and these people can read it. Empty: only its author. */
+  readonly readers?: readonly Reader[];
 }
 
 /** The `type` of a reaction. See "Reactions" in docs/format.md. */
@@ -106,6 +126,7 @@ export async function writeItem(identity: Identity, item: NewItem): Promise<{ ra
   };
   // Signing a reaction that readers would reject would publish nothing they can show.
   checkReaction({ type: item.type ?? "text/markdown", title: item.title, refs: item.refs ?? [], body: item.body });
+  if (isSealed({ type: item.type ?? "" })) throw new Error("make an item private with its readers, not its type");
   // Parsing the key back catches a bad id or version before anything is signed.
   if (parseRef(formatRef(key))?.version !== key.version) {
     throw new Error(`bad content id or version: ${key.id}/${key.version}`);
@@ -114,24 +135,34 @@ export async function writeItem(identity: Identity, item: NewItem): Promise<{ ra
   if (files.length > MAX_IMAGES || files.some((name) => !FILE_NAME.test(name))) {
     throw new Error(`an item names at most ${MAX_IMAGES} files, each as <sha256>.<ext>`);
   }
-  const headers: Header[] = [
+  const outside: Header[] = [
     { key: "id", value: key.id },
     { key: "version", value: String(key.version) },
     { key: "created", value: item.created ?? now() },
-    { key: "type", value: item.type ?? "text/markdown" },
   ];
+  const headers: Header[] = [{ key: "type", value: item.type ?? "text/markdown" }];
   if (item.title !== undefined) headers.push({ key: "title", value: item.title });
   for (const ref of item.refs ?? []) headers.push({ key: "ref", value: formatRef(ref) });
   for (const name of files) headers.push({ key: "file", value: name });
-  return { raw: await writeSigned(identity, headers, item.body), key };
+  if (item.readers === undefined) {
+    return { raw: await writeSigned(identity, [...outside, ...headers], item.body), key };
+  }
+  // Files are public, and their names would show what is inside.
+  if (files.length > 0) throw new Error("a private item cannot name files");
+  const body = await sealContent(identity, formatRef(key), item.readers, { headers, body: item.body });
+  return { raw: await writeSigned(identity, [...outside, { key: "type", value: PRIVATE_TYPE }], body), key };
 }
 
 /**
  * Parses and verifies an item file. Throws `InvalidFile` if it is malformed,
  * is not signed by its author, or is not the item `expected`: the key its
  * path says it should have. Throws `NewerFormat` as `readSigned` does.
+ *
+ * With `encryption`, a private item that its holder can read is opened, and
+ * is like any other but for its `to`. Otherwise it is returned sealed: see
+ * `isSealed`.
  */
-export async function readItem(raw: Bytes, expected?: ItemKey): Promise<Item> {
+export async function readItem(raw: Bytes, expected?: ItemKey, encryption?: Encryption): Promise<Item> {
   const file = await readSigned(raw, expected?.author);
 
   const self = parseRef(`${file.author}/${one(file, "id")}/${one(file, "version")}`);
@@ -140,26 +171,34 @@ export async function readItem(raw: Bytes, expected?: ItemKey): Promise<Item> {
   if (expected !== undefined && formatRef(expected) !== formatRef(key)) {
     throw new InvalidFile(`file is ${formatRef(key)}, not ${formatRef(expected)}`);
   }
+  const common = { key, created: time(one(file, "created"), "created"), format: file.format };
+  if (!isSealed({ type: one(file, "type") })) return { ...common, ...contentOf(file) };
 
-  const refs = values(file, "ref").map((text) => {
+  checkSealed(file);
+  const opened = encryption === undefined ? undefined : await openContent(raw, file, formatRef(key), encryption);
+  if (opened === undefined) return { ...common, type: PRIVATE_TYPE, refs: [], files: [], body: file.before.body };
+  // A `file` header inside has no meaning yet: files are public.
+  return { ...common, ...contentOf(opened), files: [], to: opened.to };
+}
+
+/** What an item says, wherever it says it: in its file, or sealed in it. */
+function contentOf(content: Content): Pick<Item, "type" | "title" | "refs" | "files" | "body"> {
+  const refs = values(content, "ref").map((text) => {
     const ref = parseRef(text);
     if (ref === undefined) throw new InvalidFile(`bad ref ${JSON.stringify(text)}`);
     return ref;
   });
-  const title = optional(file, "title");
-  const type = one(file, "type");
-  checkReaction({ type, title, refs, body: file.body });
+  const title = optional(content, "title");
+  const type = one(content, "type");
+  checkReaction({ type, title, refs, body: content.body });
   return {
-    key,
-    created: time(one(file, "created"), "created"),
     type,
     ...(title === undefined ? {} : { title }),
     refs,
     // A name this reader does not know may be a kind of file added later.
-    files: values(file, "file")
+    files: values(content, "file")
       .filter((name) => FILE_NAME.test(name))
       .slice(0, MAX_IMAGES),
-    body: file.body,
-    format: file.format,
+    body: content.body,
   };
 }

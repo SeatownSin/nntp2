@@ -1,6 +1,6 @@
 ---
 name: commands
-description: Read this when you change `src/cli.ts`, `src/own/`, `src/tree.ts` or `src/git.ts`, or how the `nntp2` tool writes, publishes or removes content.
+description: Read this when you change `src/cli.ts`, `src/own/`, `src/tree.ts`, `src/update.ts` or `src/git.ts`, or how the `nntp2` tool writes, publishes or removes content.
 ---
 
 # Commands
@@ -21,14 +21,16 @@ What a command is called, what it takes and how it prints are in the
    three take every path as an argument and never import `src/config.ts`.
    Tests then point them anywhere, and simulated users need nothing more
    than different paths.
-3. `src/github.ts` is the only file that runs `gh` or calls GitHub's API: to
-   make the user's repository, to list an account's, and to test what is
-   wrong. Everything else works with any git host, so do not
-   build on GitHub anywhere else. The one exception is in `src/git.ts`, where
-   `wayEnv` rewrites an address on GitHub for one run of git. A test never
-   reaches GitHub: put a
-   stand-in for `gh` on `PATH`, as `withGitHub` in `test/verbs.test.ts` does,
-   and mock `fetch`, as `computer` in `test/gitmode.test.ts` does.
+3. `src/github.ts` is the only file that runs `gh` or calls GitHub's API. It
+   uses `gh` only to make the user's repository. It lists an account's and tests
+   whether GitHub answers through the API, with no sign-in. Everything else
+   works with any git host, so do not build on GitHub anywhere else. The
+   exceptions are `src/githubaddress.ts`, which knows GitHub's addresses, and
+   `src/git.ts`, where `anonymousEnv` reads an SSH address on GitHub over HTTPS
+   and the token is for GitHub alone. A test never reaches GitHub: put a
+   stand-in for `gh` on `PATH`, as `withGitHub` in `test/verbs.test.ts` does.
+   `computer` in `test/reading.test.ts` mocks `fetch`, and serves local
+   repositories at addresses on GitHub.
    `test/setup.ts`, which `npm test` imports before every test file, signs
    `gh` out and takes away every token, so a stand-in that is not found
    fails instead of acting as the person who runs the tests. Node on Windows
@@ -49,6 +51,9 @@ What a command is called, what it takes and how it prints are in the
    covers, whatever the user's settings say. Do not pass
    `-c core.autocrlf=false` instead: it does nothing about attributes
    files.
+   Clone beside the place where the clone will be, and rename it into place
+   when all of it is there and checked, as `initRepository` does. Never clean
+   up by deleting `me/`: the user can make a key there while a clone runs.
 7. A function that changes the user's content repository calls
    `keepOwnBytes` before it reads the tree. It repairs a `me/` that the user
    cloned by hand. Every verb that changes something calls `keepBytesOf`
@@ -69,15 +74,43 @@ What a command is called, what it takes and how it prints are in the
    the user's `core.sshCommand`, with batch mode added, because the
    `GIT_SSH_COMMAND` it sets overrides that setting, and people on Windows set
    it to use the SSH keys that Windows holds.
-10. Give git a secret only through the environment, as `quietEnv` does with
+10. Read with `readFrom` in `src/git.ts`, which has no sign-in, and use
+   `quietEnv`, which has the token and the sign-in that git has, only to change
+   the user's own repository. A push goes one way, and nothing tries a second.
+   `fetchMain` reads this code and no content. It has the sign-in that git has,
+   because a fork can be private, and never the token.
+11. Keep the two addresses of `me/` apart. `remote.origin.url` is the one that
+   people read, and `remote.origin.pushurl` is there only when this computer
+   pushes to another. Take both from `ownAddresses` in `src/githubaddress.ts`.
+   Give people only what `publicAddress` makes of the first, as `location` in
+   `Status`: the other can need a key, and an address typed by hand can hold a
+   password. Read them with `remoteUrl` and `pushUrl`, and not with
+   `git remote get-url`, which applies the user's own `insteadOf` rules.
+12. Give git a secret only through the environment, as `quietEnv` does with
    the GitHub token. Never put one in a URL, an argument or git's
    configuration files: git prints URLs in its errors, and other programs
    can read the rest.
-11. Put any shape that the local app's front end also needs in
+13. Put any shape that the local app's front end also needs in
    `src/views.ts`, as types only. The front end cannot load a file that
    imports Node modules, even for its types.
-12. Only `src/cli.ts`, `src/verbs/`, `src/own/`, `src/files.ts`, `src/connections.ts`, `src/tree.ts`,
-   `src/troubleshoot.ts`, `src/github.ts` and `src/git.ts` use Node modules. The format code, and `src/feed.ts`, which
+14. `src/update.ts` brings this copy of the code up to date. It takes the root
+   of the checkout as an argument and never imports `src/config.ts`, and it
+   never reads or writes the user's content. A test points it at a temp clone
+   from `codeFrom` or `ownCode` in `test/helpers.ts`. Never run
+   `app update` on the checkout that the tests are in: it would change the code
+   under them.
+15. An update only moves `main` forward, with `fastForward` in `src/git.ts`.
+   Never make it merge, rebase, reset, stash or switch branch, and never let it
+   write over a file that git does not track. Someone may be working in the
+   checkout, and an update that can only go forward cannot lose what they did.
+   Anything else is a reason in `blocked`, with what to do about it.
+16. Do all of an update that can fail for an ordinary reason in
+   `prepareUpdate`, which changes nothing that runs. `applyUpdate` puts the
+   packages in place before it moves the commit, and puts the old ones back if
+   that fails, so that one cut short is still on offer. On Windows `npmCi`
+   starts npm through the command prompt, since npm there is `npm.cmd`.
+17. Only `src/cli.ts`, `src/verbs/`, `src/own/`, `src/files.ts`, `src/connections.ts`, `src/tree.ts`,
+   `src/troubleshoot.ts`, `src/update.ts`, `src/github.ts` and `src/git.ts` use Node modules. The format code, and `src/feed.ts`, which
    builds the feed from items already read, must still run in a browser. See the
    [structure skill](../structure/SKILL.md).
 
@@ -85,6 +118,8 @@ What a command is called, what it takes and how it prints are in the
 
 | File in `src/own/` | What it holds |
 |--------------------|---------------|
+| `lock.ts`          | `changing`, which lets one change finish before the next begins |
+| `write.ts`         | `replaceFile`, which puts a file in place whole |
 | `keyfile.ts`       | `createKeyFile`, `loadKeyFile`, and keeping the key file out of git |
 | `bytes.ts`         | `keepOwnBytes`, `keepBytesOf` |
 | `profile.ts`       | The profile and its `connection` lines |
@@ -93,9 +128,10 @@ What a command is called, what it takes and how it prints are in the
 | `upgrade.ts`       | `upgradeOwn` |
 | `publish.ts`       | `publishState`, `publish` |
 
-1. `keyfile.ts`, `bytes.ts` and `profile.ts` each import only from those
-   above them in the table. The other four import from those three and never
-   from each other, so there is no loop.
+1. `lock.ts` and `write.ts` import nothing from `src/own/`, and every other
+   file may import them. `keyfile.ts`, `bytes.ts` and `profile.ts` each import
+   only from those above them in the table. The other four import from those
+   five and never from each other, so there is no loop.
 2. Import a function from the file it is in. Do not add an `index.ts` that
    passes everything on: the imports then no longer say what a file depends
    on.
@@ -107,6 +143,33 @@ What a command is called, what it takes and how it prints are in the
    `src/connections.ts`. Windows refuses both for a moment while another
    program, often a virus scanner, has a file in the folder open, and they
    try again.
+
+## Changing it
+
+1. Run every change to `me/` in `changing`, from before it reads what it
+   depends on until after it writes. Two changes that overlap otherwise both
+   start from the same profile, and the second to write undoes the first while
+   both say that they worked. A change inside a change goes straight through,
+   so take the lock in each function that needs it, also when its callers do.
+2. Never use the network inside `changing`, and do slow work that reads
+   nothing from `me/` before it, as `writeOwnPost` does with its images. Every
+   other change waits, and gives up after 10 seconds. `publish` lets go before
+   it pushes, and `connect` takes the lock only after its clone.
+3. Check again, inside `changing`, whatever was read before it and decides
+   what is written. It can have changed while this change waited.
+4. A read takes no lock, and a `GET` must never wait for one. So put a file in
+   place whole, with `replaceFile`: whoever reads meanwhile gets the old one or
+   the new one, and a full disk leaves the old one. Never call `fs.writeFile`
+   on a file that is there already: it empties the file first.
+5. A new item and the key file are written with the `wx` flag and not with
+   `replaceFile`, which would write over one that is there. `writeOwnItem`
+   deletes an item that it could not finish, because one that is cut off stops
+   every publish.
+6. Never open the lock file in any other way, not even to read it. When a
+   program closes a file, the operating system can drop every lock that the
+   program has on it.
+7. `Busy` says that a change waited too long. `defineVerb` makes it a
+   `Refused`, so a verb does nothing about it.
 
 ## Acting as a user
 
@@ -124,8 +187,8 @@ What a command is called, what it takes and how it prints are in the
 ## Writing items
 
 1. Never write over an item file. Write it with the `wx` flag. An edit is
-   a new version, as "Changing the format" in the
-   [structure skill](../structure/SKILL.md) says. Only `upgradeOwn` may
+   a new version, as the
+   [changing-the-format skill](../changing-the-format/SKILL.md) says. Only `upgradeOwn` may
    write over one, to sign the same content again in a newer format. It makes
    and reads back every file before it writes the first, so a fault in a
    changeset leaves the tree as it was.
@@ -157,6 +220,9 @@ What a command is called, what it takes and how it prints are in the
    inside the user's own tree and nothing outside it, and then delete images
    that no other version names. Add any other removal
    the same way, never with a path built in `src/verbs/`, `src/cli.ts` or `app/`.
+   `file remove` goes through `removeOwnFile` there, and only for an image that
+   `spareFiles` in `src/tree.ts` gives. That is none while an item cannot be
+   read: it could use any of them, and a newer nntp2 may read it.
 2. After a removal, say: "Removed from your repository. If you had
    published it, copies may remain." That is `REMOVED` in `src/own/items.ts`.
    Never say the content is gone. See "Published is permanent" in the
@@ -183,7 +249,7 @@ What a command is called, what it takes and how it prints are in the
 
 1. Start from the profile on disk and change only what the user asked to
    change, through `changeProfile` in `src/own/profile.ts`. It passes on
-   every other part, so headers written by a newer tool survive. See "Changing the format" in the [structure skill](../structure/SKILL.md).
+   every other part, so headers written by a newer tool survive. See the [changing-the-format skill](../changing-the-format/SKILL.md).
 2. Set a new `updated` time on every write. Readers keep the newest profile
    they have seen, so an old time would hide the change.
 
@@ -192,8 +258,9 @@ What a command is called, what it takes and how it prints are in the
 1. Stage only `<public key>/` and `.gitignore`, by path. Never `git add -A`
    on the whole content repository: a stray file there, such as notes or a
    copied key, would be published, and publishing is permanent.
-2. Call `checkKeyIgnored` and verify the whole tree with `readTree` before
-   any commit. One problem in the tree stops the publish, and nothing is
+2. Call `keyState` and verify the whole tree with `readTree` before
+   any commit, and `keyInUnpushed` again before the push, as "The secret" in
+   the [keys-and-encryption skill](../keys-and-encryption/SKILL.md) says. One problem in the tree stops the publish, and nothing is
    committed, so a broken or foreign file is never published.
 3. Commit as the handle with the address `<public key>@nntp2.invalid`, set
    in git's author and committer variables. The user's own git name and
@@ -211,11 +278,15 @@ What a command is called, what it takes and how it prints are in the
 1. Print an error to stderr as `nntp2 <thing> <action>: <message>`. The
    [verbs skill](../verbs/SKILL.md) says which exit code it has.
 2. Say in the message what to do next, such as which command to run first.
+   Write a command for the user's shell with `src/shell.ts`, taking the shell
+   from `SHELL` in `src/files.ts`: `quote` each path, join commands that must
+   stop at the first failure with `inOrder`, and name the scripts with
+   `installer` and `starter`. On Windows they are for PowerShell.
 3. A command that writes into the content repository and does not publish
    says that nothing is published until you run `nntp2 repository publish`.
-4. `repository publish` shows the files it will publish and the warning from
-   "Published is permanent" in the [content skill](../content/SKILL.md),
-   then asks. Without `--yes` and with no terminal it exits with `2` and
+4. `repository publish` shows the files it will publish, public and private
+   apart, each with its own warning from "Published is permanent" and "Private"
+   in the [content skill](../content/SKILL.md), then asks once. Without `--yes` and with no terminal it exits with `2` and
    publishes nothing.
 5. Never print the secret. `identity create` prints the public key and the key file's
    path, and nothing else about the key.

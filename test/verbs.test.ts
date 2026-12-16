@@ -9,6 +9,7 @@ import { test } from "node:test";
 import { handleApi } from "../app/api.ts";
 import { api } from "../app/web/api.ts";
 import { root } from "../src/config.ts";
+import { appCheck, appShow, appUpdate } from "../src/verbs/app.ts";
 import {
   connectionCreate,
   connectionFind,
@@ -18,7 +19,7 @@ import {
   connectionTroubleshoot,
 } from "../src/verbs/connection.ts";
 import { feedShow } from "../src/verbs/feed.ts";
-import { fileGet } from "../src/verbs/file.ts";
+import { fileGet, fileRemove } from "../src/verbs/file.ts";
 import { identityCreate, identitySet, identityShow } from "../src/verbs/identity.ts";
 import { VERBS } from "../src/verbs/index.ts";
 import { MAX_TEXT } from "../src/verbs/input.ts";
@@ -36,7 +37,18 @@ import {
 } from "../src/verbs/repository.ts";
 import { methodOf, NotFound, type Paths, Refused, type Verb } from "../src/verbs/verb.ts";
 import { FORMAT } from "../src/signed.ts";
-import { emptyRepo, git, NEEDS_BASH, newUser, publishedUser, remoteFiles, signedAt, tempDir } from "./helpers.ts";
+import {
+  emptyRepo,
+  git,
+  NEEDS_BASH,
+  newUser,
+  ownCode,
+  publishedUser,
+  remoteFiles,
+  running,
+  signedAt,
+  tempDir,
+} from "./helpers.ts";
 import { IMAGES, SVG } from "./images.ts";
 
 /** Checks `given` and runs the verb on it, as a command and a route do. */
@@ -209,7 +221,10 @@ test("repository changes lists what publish then publishes, and publish needs co
   assert.deepEqual(await run(repositoryPublish, paths, { confirm: true }), {
     changes: [],
     unpushed: 0,
+    unpushedPrivate: 0,
+    unpushedPublic: 0,
     problems: [],
+    removable: [],
     warnings: [],
     older: 0,
     upgrades: [],
@@ -331,9 +346,68 @@ test("an image is cleaned into a post, and file get gives its bytes", async () =
   await assert.rejects(run(fileGet, paths, { author: "a".repeat(64), name }), NotFound);
 });
 
-/** Runs the nntp2 command as the user at `paths`. */
+test("what a killed save leaves stops a publish, and can be removed: first the item, then its image", async () => {
+  const { paths, identity } = await ready("brianKantor");
+  const pk = identity.publicKey;
+  const image = { data: base64(IMAGES.png), alt: "a cat" };
+  const { key, feed } = await run(postCreate, paths, { text: "Look", images: [image] });
+  const name = feed.threads[0]!.item!.files[0]!;
+  refusesInputs(fileRemove, {}, { name: "../../identity.key" }, { name: `../${name}` }, { name, more: 1 });
+  await assert.rejects(
+    run(fileRemove, paths, { name }),
+    (e) => e instanceof Refused && /a post of yours/.test(e.message),
+  );
+  assert.deepEqual((await run(repositoryChanges, paths)).removable, []);
+
+  const item = path.join(paths.meDir, `${key}.txt`);
+  fs.truncateSync(item, 40);
+  const broken = await run(repositoryChanges, paths);
+  assert.equal(broken.problems.length, 2, "the image looks unused as well");
+  assert.match(broken.problems[1]!, /Put the posts that cannot be read right first/);
+  assert.deepEqual(broken.removable, [{ problem: broken.problems[0], kind: "item", ref: key, path: `${key}.txt` }]);
+  await assert.rejects(run(fileRemove, paths, { name }), Refused, "the broken post could be the one that uses it");
+
+  await run(itemRemove, paths, { ref: key });
+  const left = await run(repositoryChanges, paths);
+  assert.deepEqual(left.removable, [
+    { problem: left.problems[0], kind: "image", ref: name, path: `${pk}/files/${name}` },
+  ]);
+  const clean = await run(fileRemove, paths, { name });
+  assert.deepEqual([clean.problems, clean.removable], [[], []]);
+  await assert.rejects(run(fileRemove, paths, { name }), /you have no image/);
+  await run(repositoryPublish, paths, { confirm: true });
+});
+
+test("a post in a newer format is not offered for removal, and neither is an image it may use", async () => {
+  const { paths, identity } = await ready("brianKantor");
+  const { key } = await run(postCreate, paths, { text: "Look", images: [{ data: base64(IMAGES.png), alt: "" }] });
+  const [, id] = key.split("/") as [string, string];
+  const headers = [
+    ["id", id],
+    ["version", "1"],
+  ] as const;
+  fs.writeFileSync(path.join(paths.meDir, `${key}.txt`), await signedAt(identity, FORMAT + 1, headers, "Look"));
+  const state = await run(repositoryChanges, paths);
+  assert.equal(state.problems.length, 2);
+  assert.deepEqual(state.removable, []);
+});
+
+test("file remove as a command deletes an image that no post uses", async () => {
+  const { paths, identity } = await ready("brianKantor");
+  const { key, feed } = await run(postCreate, paths, { text: "", images: [{ data: base64(IMAGES.png), alt: "" }] });
+  const name = feed.threads[0]!.item!.files[0]!;
+  const used = nntp2(paths, "file", "remove", name);
+  assert.deepEqual([used.status, /a post of yours uses/.test(used.err)], [1, true]);
+  fs.rmSync(path.join(paths.meDir, path.dirname(key)), { recursive: true });
+  const done = nntp2(paths, "file", "remove", name);
+  assert.equal(done.status, 0, done.err);
+  assert.match(done.out, /copies may remain/);
+  assert.ok(!fs.existsSync(path.join(paths.meDir, identity.publicKey, "files", name)));
+});
+
+/** Runs the nntp2 command as the user at `paths`, with the code at `paths.root` if it names one. */
 function nntp2(paths: Paths, ...args: string[]) {
-  const result = spawnSync(process.execPath, [path.join(root, "src/cli.ts"), ...args], {
+  const result = spawnSync(process.execPath, [path.join(paths.root ?? root, "src/cli.ts"), ...args], {
     env: {
       PATH: process.env["PATH"] ?? "",
       NNTP2_ME_DIR: paths.meDir,
@@ -349,12 +423,13 @@ function nntp2(paths: Paths, ...args: string[]) {
 async function withApi(
   paths: Paths,
   use: (call: (method: string, route: string, body?: unknown) => Promise<Response>) => Promise<void>,
+  app = running(),
 ): Promise<void> {
   const server = http.createServer((req, res) => {
     // `nntp2` above blocks this process, and with it this server. An open connection could reach the end of its
     // time during a slow command, and the next request would then be sent on it just as it closes.
     res.setHeader("connection", "close");
-    void handleApi(req, res, paths);
+    void handleApi(req, res, paths, app);
   });
   await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
   const { port } = server.address() as AddressInfo;
@@ -404,7 +479,8 @@ test("every call that the front end makes is a verb's route, with the right meth
     return Promise.resolve(Response.json({}));
   });
   for (const call of Object.values(api) as ((input: object) => Promise<unknown>)[]) await call({});
-  const routes = VERBS.map((v) => `${methodOf(v)} /api/${v.thing}/${v.action}`);
+  // The one route that is no verb: it is about the process that answers.
+  const routes = ["GET /api/server", ...VERBS.map((v) => `${methodOf(v)} /api/${v.thing}/${v.action}`)];
   assert.equal(called.length, Object.keys(api).length);
   for (const call of called) assert.ok(routes.includes(call), call);
 });
@@ -489,8 +565,10 @@ test("a command with --json prints what its route sends", async () => {
       reads: connectionList,
     },
   ];
-  // `repository create` needs GitHub, and has a test of its own. So have the two that give no state.
-  const apart = [fileGet, repositoryCreate, connectionFind, connectionTroubleshoot];
+  // `repository create` needs GitHub, and has a test of its own. So have the two that give no state, the one that needs
+  // a post that was cut short, and the ones that are about the code and not about what the user wrote.
+  const noState = [fileGet, connectionFind, connectionTroubleshoot];
+  const apart = [...noState, fileRemove, repositoryCreate, appShow, appCheck, appUpdate];
   const done = new Set<unknown>([...steps(url).map((s) => s.verb), ...apart]);
   assert.deepEqual(
     VERBS.filter((v) => !done.has(v)).map((v) => `${v.thing} ${v.action}`),
@@ -549,15 +627,15 @@ test("a command with --json prints what its route sends", async () => {
 test("connection find and connection troubleshoot print what their routes send, and change nothing", async () => {
   const { paths } = await ready("brianKantor");
   const phil = await publishedUser("philLapsley");
-  refusesInputs(connectionFind, {}, { who: " " }, { who: phil.url, git: "ssh" });
+  refusesInputs(connectionFind, {}, { who: " " }, { who: phil.url, git: "https" });
   refusesInputs(connectionTroubleshoot, {}, { who: 1 });
   const gone = path.join(phil.url, "gone");
   await withApi(paths, async (call) => {
     for (const [action, who, status, text] of [
       ["find", phil.url, 0, phil.identity.publicKey],
       ["find", gone, 0, "cannot be added: could not read"],
-      ["troubleshoot", phil.url, 0, "ok       Git can read the address"],
-      ["troubleshoot", gone, 1, "problem  Git can read the address"],
+      ["troubleshoot", phil.url, 0, "ok       The address can be read without a sign-in"],
+      ["troubleshoot", gone, 1, "problem  The address can be read without a sign-in"],
     ] as const) {
       const sent = await call("POST", `connection/${action}`, { who });
       assert.equal(sent.status, 200);
@@ -567,6 +645,48 @@ test("connection find and connection troubleshoot print what their routes send, 
     }
   });
   assert.deepEqual(await run(connectionList, paths), { connections: [], strays: [] });
+});
+
+test("app show, app check and app update give the same by command and by route, for someone with nothing set up", async () => {
+  refusesInputs(appUpdate, {}, { commit: "main" }, { commit: "abc1234" }, { commit: 1 });
+  const code = ownCode();
+  const paths = {
+    meDir: "/nowhere/me",
+    keyFile: "/nowhere/key",
+    connectionsDir: "/nowhere/connections",
+    root: code.root,
+  };
+  const commit = code.push("Something new", { "src/new.ts": "export {};\n" });
+  const printed = (action: string, ...args: string[]) => {
+    const { status, out, err } = nntp2(paths, "app", action, ...args, "--json");
+    assert.equal(status, 0, err);
+    return out;
+  };
+  const restarts: string[] = [];
+  await withApi(
+    paths,
+    async (call) => {
+      const sent = async (method: string, action: string, body?: unknown) => {
+        const res = await call(method, `app/${action}`, body);
+        const text = await res.text();
+        assert.equal(res.status, 200, text);
+        return `${text}\n`;
+      };
+      assert.equal(await sent("GET", "show"), printed("show"));
+      const checked = JSON.parse(await sent("POST", "check")) as { target: string; checkedAt: string };
+      assert.equal(checked.target, commit);
+      const byCommand = JSON.parse(printed("check")) as { checkedAt: string };
+      assert.deepEqual(byCommand, { ...checked, checkedAt: byCommand.checkedAt });
+
+      assert.equal(await sent("POST", "update", { commit }), printed("show"), "the route answers before the switch");
+      assert.deepEqual(restarts, [commit]);
+      const updated = printed("update", "--yes");
+      assert.equal(updated, printed("show"));
+      assert.equal((JSON.parse(updated) as { commit: string }).commit, commit);
+    },
+    running({ root: code.root, restart: (to) => restarts.push(to) }),
+  );
+  assert.equal(nntp2(paths, "app", "update", "--yes", "--json").status, 1, "nothing is new");
 });
 
 test("file get writes the same bytes as its route, to standard output or to a file", async () => {

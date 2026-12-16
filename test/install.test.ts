@@ -34,35 +34,69 @@ while True:
 sys.exit(os.waitstatus_to_exitcode(os.waitpid(pid, 0)[1]))
 `;
 
+/** The files that a login bash looks for, in order. */
+const STARTUP = [".bash_profile", ".bash_login", ".profile"];
+
+type Files = Readonly<Record<string, string>>;
+
 /**
  * Runs a copy of the script where the only tools are stand-ins for the ones
  * named, so that it installs nothing. Each writes down how it was called.
  * `typed` is what someone types at a terminal, a line for each question, and
  * without it there is no terminal. `rc` is what `.zshrc` holds before. With
  * `again`, what someone types then, the script runs a second time, and what
- * is returned is about that one.
+ * is returned is about that one. `files` are in the home directory before,
+ * and `files` in the result says what they and the ones made since then hold.
  */
-function run(tools: readonly string[], env: Record<string, string> = {}, typed?: string, rc?: string, again?: string) {
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "nntp2-install-"));
+function run(
+  tools: readonly string[],
+  env: Record<string, string> = {},
+  typed?: string,
+  rc?: string,
+  again?: string,
+  { files = {}, brew = true, name = "nntp2-install-" }: { files?: Files; brew?: boolean; name?: string } = {},
+) {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), name));
   try {
     const bin = path.join(dir, "bin");
     const log = path.join(dir, "log");
     fs.cpSync(installDir, path.join(dir, "install"), { recursive: true });
+    // A Homebrew that is really on this computer must not be found.
+    const copy = path.join(dir, "install/install.sh");
+    const places = "/opt/homebrew /usr/local /home/linuxbrew/.linuxbrew";
+    const text = fs.readFileSync(copy, "utf8");
+    assert.ok(text.includes(places));
+    fs.writeFileSync(copy, text.replace(places, "/nowhere"));
     fs.mkdirSync(bin);
+    for (const [file, content] of Object.entries(files)) {
+      fs.mkdirSync(path.dirname(path.join(dir, file)), { recursive: true });
+      fs.writeFileSync(path.join(dir, file), content);
+    }
     fs.writeFileSync(log, "");
     const stub = (name: string, body: string): void =>
       fs.writeFileSync(path.join(bin, name), `#!/bin/bash\n${body}\n`, { mode: 0o755 });
     const body: Record<string, string> = {
-      git: "exit 0",
-      gh: '[ "$1" = --version ] && exit 0; [ "$2" = token ] && { [ -n "$SIGNED_IN" ]; exit; }; echo "gh $*" >> "$LOG"; [ -z "$NO_LOGIN" ]',
-      mise: 'echo "mise $*" >> "$LOG"; [ "$*" = "exec -- node --version" ] && echo v26.1.0; exit 0',
+      git: '[ "$1" = config ] && [ -n "$SIGNED_IN" ] && [ -z "$NO_HELPER" ] && echo "!gh auth git-credential"; exit 0',
+      gh: `[ "$1" = --version ] && exit 0
+           [ "$2" = token ] && { [ -n "$SIGNED_IN" ]; exit; }
+           [ "$1" = config ] && { echo "\${PROTOCOL:-https}"; exit; }
+           echo "gh $*" >> "$LOG"
+           [ "$2" = setup-git ] && { [ -z "$NO_SETUP" ]; exit; }
+           [ -z "$NO_LOGIN" ]`,
+      mise: `echo "mise $*" >> "$LOG"
+             [ "$*" = "exec -- node --version" ] && echo v26.1.0
+             case "$*" in
+               "$FAIL"*) case "$*" in *--silent*) ;; *) echo "connect ECONNREFUSED" >&2 ;; esac; exit 1 ;;
+             esac
+             exit 0`,
     };
     // Installing with the stand-in for Homebrew makes the tools it was not told to skip.
-    stub(
-      "brew",
-      `echo "brew $* skip=$HOMEBREW_BUNDLE_BREW_SKIP" >> "$LOG"
+    if (brew)
+      stub(
+        "brew",
+        `echo "brew $* skip=$HOMEBREW_BUNDLE_BREW_SKIP" >> "$LOG"
        for t in git gh mise; do case " $HOMEBREW_BUNDLE_BREW_SKIP " in *" $t "*) ;; *) cp "$SPARE/$t" "$BIN/$t" ;; esac; done`,
-    );
+      );
     const spare = path.join(dir, "spare");
     fs.mkdirSync(spare);
     for (const [name, text] of Object.entries(body)) {
@@ -74,6 +108,7 @@ function run(tools: readonly string[], env: Record<string, string> = {}, typed?:
       }
     }
     stub("node", "exit 127");
+    if (env["MAC"] !== undefined) stub("uname", "echo Darwin");
     const zshrc = path.join(dir, ".zshrc");
     if (rc !== undefined) fs.writeFileSync(zshrc, rc);
     const script = path.join(dir, "install/install.sh");
@@ -84,7 +119,16 @@ function run(tools: readonly string[], env: Record<string, string> = {}, typed?:
         encoding: "utf8",
         input,
         timeout: 60_000,
-        env: { PATH: `${bin}:/usr/bin:/bin`, HOME: dir, SHELL: "/bin/zsh", LOG: log, BIN: bin, SPARE: spare, ...env },
+        env: {
+          PATH: `${bin}:/usr/bin:/bin`,
+          HOME: dir,
+          SHELL: "/bin/zsh",
+          LOG: log,
+          BIN: bin,
+          SPARE: spare,
+          FAIL: "none",
+          ...env,
+        },
       });
     const first = start(typed ?? "");
     const { status, stdout, stderr } = again === undefined ? first : start(again);
@@ -94,6 +138,11 @@ function run(tools: readonly string[], env: Record<string, string> = {}, typed?:
       stderr,
       calls: fs.readFileSync(log, "utf8"),
       rc: fs.existsSync(zshrc) ? fs.readFileSync(zshrc, "utf8") : "",
+      files: Object.fromEntries(
+        [...Object.keys(files), ...STARTUP]
+          .filter((f) => fs.existsSync(path.join(dir, f)))
+          .map((f) => [f, fs.readFileSync(path.join(dir, f), "utf8")]),
+      ) as Files,
     };
   } finally {
     fs.rmSync(dir, { recursive: true, force: true });
@@ -105,7 +154,7 @@ test("install asks Homebrew for the missing tools alone, then lists what is left
   assert.equal(status, 0, stderr);
   assert.match(calls, /^brew bundle install --file .*\/install\/Brewfile skip=git$/m);
   assert.match(calls, /^mise install$/m);
-  assert.match(calls, /^mise exec -- npm ci --silent$/m);
+  assert.match(calls, /^mise exec -- npm ci --loglevel=error$/m);
   assert.match(stdout, /missing {2}gh\n/);
   assert.match(stdout, /Left for you to do:\n {2}Add this line to .*\/\.zshrc.*mise activate zsh/);
   assert.match(stdout, /Sign in to GitHub: {2}gh auth login .*&& gh auth setup-git/);
@@ -156,6 +205,85 @@ test("run again in the same terminal, it adds no line twice", { skip: NEEDS_BASH
   assert.equal(status, 0, stdout);
   assert.equal(rc.match(new RegExp(ACTIVATE, "gm"))?.length, 1);
   assert.match(stdout, /open a new terminal window/);
+});
+
+const ALL = ["git", "gh", "mise"];
+
+for (const [step, said] of [
+  ["exec -- npm ci", "The packages that nntp2 needs were not installed."],
+  ["install", "Node was not installed."],
+] as const) {
+  test(`when "mise ${step}" fails, it shows the reason and says what to do`, { skip: NEEDS_BASH }, () => {
+    const { status, stdout, stderr } = run(ALL, { FAIL: step });
+    assert.equal(status, 1);
+    assert.match(stderr, /ECONNREFUSED/);
+    assert.ok(stderr.includes(said), stderr);
+    assert.match(stderr, /run this again: {2}\S*install\.sh/);
+    assert.doesNotMatch(stdout, /Ready|Installed/);
+  });
+}
+
+test("with bash on a Mac, the line goes into the first file that bash reads", { skip: NEEDS_BASH }, () => {
+  const added = (files: Files): string[] => {
+    const after = run(ALL, { SHELL: "/bin/bash", SIGNED_IN: "yes", MAC: "yes" }, "y\nn\n", undefined, undefined, {
+      files,
+    }).files;
+    for (const [name, text] of Object.entries(files)) assert.ok(after[name]?.startsWith(text), "what was there stays");
+    return Object.keys(after).filter((name) => /mise activate bash/.test(after[name] ?? ""));
+  };
+  assert.deepEqual(added({ ".profile": "export A=1\n" }), [".profile"]);
+  assert.deepEqual(added({ ".profile": "export A=1\n", ".bash_login": "export B=1\n" }), [".bash_login"]);
+  assert.deepEqual(added({ ".profile": "export A=1\n", ".bash_profile": "export C=1\n" }), [".bash_profile"]);
+  assert.deepEqual(added({}), [".bash_profile"]);
+});
+
+test("a startup file that cannot be written is left to do, and the rest goes on", { skip: NEEDS_BASH }, () => {
+  const { status, stdout, calls } = run(ALL, { ZDOTDIR: "/nowhere" }, "y\ny\nn\n");
+  assert.equal(status, 0, stdout);
+  assert.match(stdout, /\/nowhere\/\.zshrc cannot be written to/);
+  assert.match(calls, /^gh auth login/m);
+  assert.match(stdout, /Left for you to do:\n {2}Add this line to \/nowhere\/\.zshrc/);
+});
+
+test("the line goes where ZDOTDIR says", { skip: NEEDS_BASH ?? !fs.existsSync("/bin/zsh") }, () => {
+  const files = { ".zshenv": "echo hello\nZDOTDIR=$HOME/z\n", "z/.zshrc": "alias x=y\n" };
+  const result = run(ALL, { SIGNED_IN: "yes" }, "y\nn\n", undefined, undefined, { files });
+  assert.equal(result.status, 0, result.stdout);
+  assert.match(result.files["z/.zshrc"] ?? "", ACTIVATE);
+  assert.equal(result.rc, "");
+});
+
+test("the line works when the path of mise has a space", { skip: NEEDS_BASH }, () => {
+  const { status, stdout, rc } = run(ALL, { SIGNED_IN: "yes" }, "y\nn\n", undefined, undefined, { name: "nntp2 in-" });
+  assert.equal(status, 0, stdout);
+  const command = /^eval "\$\((.*) activate zsh\)"$/m.exec(rc)?.[1];
+  assert.ok(command);
+  const words = spawnSync("/bin/bash", ["-c", `printf '%s\\n' ${command}`], { encoding: "utf8" }).stdout;
+  assert.match(words, /^\/.*nntp2 in-.*\/mise\n$/, "it is one word to the shell");
+});
+
+test("it does not ask for Homebrew when every tool is here", { skip: NEEDS_BASH }, () => {
+  const { status, stdout, stderr } = run(ALL, { MISE_SHELL: "zsh", SIGNED_IN: "yes" }, undefined, "", undefined, {
+    brew: false,
+  });
+  assert.equal(status, 0, stderr);
+  assert.doesNotMatch(stdout + stderr, /Homebrew/);
+  const without = run(["git", "gh"], {}, undefined, "", undefined, { brew: false });
+  assert.equal(without.status, 1, "and it does when one is missing");
+  assert.match(without.stderr, /Install Homebrew from/);
+});
+
+test("setting up git is left to do when it fails, and offered again the next time", { skip: NEEDS_BASH }, () => {
+  const failed = run(ALL, { MISE_SHELL: "zsh", NO_SETUP: "yes" }, "y\nn\n");
+  assert.equal(failed.status, 0, failed.stdout);
+  assert.match(failed.stdout, /Left for you to do:\n {2}Sign git in to GitHub: {2}gh auth setup-git/);
+
+  const env = { MISE_SHELL: "zsh", SIGNED_IN: "yes", NO_HELPER: "yes" };
+  const next = run(ALL, env, "y\nn\n");
+  assert.match(next.calls, /^gh auth setup-git/m);
+  assert.match(next.stdout, /^Ready\.$/m);
+  assert.doesNotMatch(run(ALL, env, "n\nn\n").calls, /setup-git/, "only after a yes");
+  assert.match(run(ALL, { ...env, PROTOCOL: "ssh" }).stdout, /^Ready\.$/m, "someone who uses SSH is not asked");
 });
 
 const ON_WINDOWS = process.platform !== "win32" && "install.ps1 is for Windows";

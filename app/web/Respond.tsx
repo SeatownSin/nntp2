@@ -1,5 +1,6 @@
 import { useId } from "react";
-import type { ReactionView } from "../types.ts";
+import type { PrivateView, ReactionView } from "../types.ts";
+import { SameReaders } from "./Readers.tsx";
 import type { FeedActions } from "./useFeedActions.ts";
 import { useRespond } from "./useRespond.ts";
 
@@ -16,10 +17,13 @@ function reactionLabel({ emoji, count, names }: ReactionView): string {
 export function Respond({
   reactions,
   refKey,
+  isPrivate,
   actions,
 }: {
   reactions: readonly ReactionView[];
   refKey: string;
+  /** Who can read what this responds to, when not everyone can. */
+  isPrivate: PrivateView | undefined;
   actions: FeedActions;
 }) {
   const { replying, text, setText, opener, box, picker, add, ...respond } = useRespond(refKey, actions);
@@ -80,6 +84,7 @@ export function Respond({
             placeholder="Write a reply"
             required
           />
+          <SameReaders of={isPrivate} what="reply" />
           <div className="row">
             <button type="submit" disabled={!respond.canSend}>
               Reply

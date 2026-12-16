@@ -49,7 +49,8 @@ There are three places for state. Choose by where the state comes from.
    cache with `setQueryData`, then invalidate every other query. A change to
    the profile changes the feed and the publish bar too, and a `GET` reads
    only from disk, so reading again is cheap and a missed invalidation is
-   not.
+   not. Leave out the state of nntp2's own code, which no such change touches
+   and which takes git many questions to read.
 5. Take "working" and the error from the query or the mutation. Do not keep
    flags of your own for them. Give each change its words in
    `app/web/queries.ts`. `Operations`, at the foot of the left column, shows
@@ -64,7 +65,7 @@ There are three places for state. Choose by where the state comes from.
    should.
 8. Keep a choice for this browser with `useStored`, which shows a change in
    every component and every tab. Give each choice a hook of its own, such as
-   `useGitMode`.
+   `useTheme`.
 9. Keep the open page in the address, after the `#`, with `usePage` and
    `PAGES` in `app/web/usePage.ts`. A page is then a plain link, and the
    back button and reload work. Hide the feed's page and do not take it out
@@ -100,7 +101,8 @@ There are three places for state. Choose by where the state comes from.
    number passed in, never tested by hand for "s". Word order and plurals
    differ between languages.
 6. Format dates and numbers with `Intl` or `toLocaleString`, as `when` in
-   `app/web/common.tsx` does.
+   `app/web/common.tsx` does. The page is the only place that applies a time
+   zone: see the [timestamps skill](../timestamps/SKILL.md).
 7. Never translate or restyle what someone else wrote: a post, a handle, an
    alias. It is theirs, and it is signed.
 

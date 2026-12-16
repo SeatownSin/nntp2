@@ -12,10 +12,17 @@ import { moveDirectory, removeDirectory, windowsCanName } from "./files.ts";
 import { readWho } from "./githubaddress.ts";
 import { contentRepositories } from "./github.ts";
 import { type Bytes, type Identity, PUBLIC_KEY } from "./keys.ts";
-import { type Connection, dirName, HANDLE, type Profile, readProfile } from "./profile.ts";
+import { type Connection, connectionsCalled, dirName, HANDLE, type Profile, readProfile } from "./profile.ts";
 import { NewerFormat } from "./signed.ts";
 import { keepOwnBytes } from "./own/bytes.ts";
-import { addOwnConnection, profilePath, readOwnProfile, removeOwnConnection } from "./own/profile.ts";
+import {
+  addOwnConnection,
+  CannotAdd,
+  profilePath,
+  readOwnProfile,
+  removeOwnConnection,
+  whyNot,
+} from "./own/profile.ts";
 import { readTree } from "./tree.ts";
 import type {
   ConnectionView,
@@ -23,7 +30,6 @@ import type {
   Disconnected,
   Found,
   FoundConnections,
-  GitMode,
   Problem,
   VerifiedConnection,
 } from "./views.ts";
@@ -62,13 +68,12 @@ export async function listConnections(dir: string, connections: readonly Connect
  * Copies each connection that has no copy yet and fetches every other one,
  * then lists them. A connection that cannot be reached keeps its last copy
  * and gets a warning. Deletes every stray. With `branch`, reads that branch
- * of each repository that has it. `mode` says what to try first on GitHub.
+ * of each repository that has it.
  */
 export async function refreshConnections(
   dir: string,
   connections: readonly Connection[],
   branch?: string,
-  mode: GitMode = "https",
 ): Promise<Connections> {
   await fs.mkdir(dir, { recursive: true });
   // Without case, because on some disks `Phil` and `phil` are one folder.
@@ -87,10 +92,10 @@ export async function refreshConnections(
       const copy = path.join(dir, name);
       const before = await lastFetch(copy);
       try {
-        if (isRepository(copy)) await update(copy, branch, mode);
+        if (isRepository(copy)) await update(copy, branch);
         else {
           await removeDirectory(copy);
-          await clone(c.location, copy, branch, mode);
+          await clone(c.location, copy, branch);
         }
       } catch (e) {
         problems.set(c.publicKey, `could not fetch: ${e instanceof Error ? e.message : String(e)}`);
@@ -131,8 +136,6 @@ export interface ConnectRequest {
   readonly alias?: string;
   /** The public key they gave you. When given, their profile must match it. */
   readonly key?: string;
-  /** What to try first on GitHub. */
-  readonly git?: GitMode;
 }
 
 /** What to say about a user whose files are in a newer format than this code reads. */
@@ -159,19 +162,12 @@ function onlyProfile({ profiles, newer }: Profiles): Profile {
   return profile;
 }
 
-/** Why the user whose profile is `own` cannot add `publicKey`, or undefined when they can. */
-function whyNot(own: Profile, publicKey: string): string | undefined {
-  if (publicKey === own.publicKey) return "this is your own repository";
-  const existing = own.connections.find((c) => c.publicKey === publicKey);
-  return existing && `you already have a connection to ${publicKey}, called ${dirName(existing)}`;
-}
-
 /** Reads the one profile at `location`, and checks it, without keeping a copy of the repository. */
-export async function profileAt(location: string, branch?: string, mode: GitMode = "https"): Promise<Profile> {
+export async function profileAt(location: string, branch?: string): Promise<Profile> {
   let files;
   try {
     const wanted = (name: string) => (PUBLIC_KEY.test(name) ? `${name}/profile.txt` : undefined);
-    files = await peek(location, wanted, branch, mode);
+    files = await peek(location, wanted, branch);
   } catch (e) {
     throw new ConnectError(`could not read ${location}: ${e instanceof Error ? e.message : String(e)}`);
   }
@@ -186,26 +182,21 @@ const MOST_FOUND = 12;
  * repository is in an account on GitHub. Reads each profile, and says why one
  * cannot be added. Keeps and changes nothing.
  */
-export async function findConnections(
-  own: Profile,
-  who: string,
-  branch?: string,
-  mode: GitMode = "https",
-): Promise<FoundConnections> {
+export async function findConnections(own: Profile, who: string, branch?: string): Promise<FoundConnections> {
   const read = readWho(who);
   if (read === undefined) {
     throw new ConnectError("give a GitHub username, or the address of their repository");
   }
   let locations: readonly string[];
   if ("account" in read) {
-    const listed = await contentRepositories(read.account, mode);
+    const listed = await contentRepositories(read.account);
     if (listed === undefined) throw new ConnectError(`GitHub has no account called ${read.account}`);
     locations = listed.slice(0, MOST_FOUND);
   } else locations = [read.location];
   const found = await Promise.all(
     locations.map(async (location): Promise<Found> => {
       try {
-        const { publicKey, handle } = await profileAt(location, branch, mode);
+        const { publicKey, handle } = await profileAt(location, branch);
         const problem = whyNot(own, publicKey);
         return {
           location,
@@ -235,7 +226,7 @@ export async function connect(
   request: ConnectRequest,
   branch?: string,
 ): Promise<ConnectionView> {
-  const { location, alias, key, git } = request;
+  const { location, alias, key } = request;
   if (location === "" || /\s/.test(location)) throw new ConnectError("a location is a git URL with no spaces");
   if (alias !== undefined && !HANDLE.test(alias)) {
     throw new ConnectError("an alias is 1 to 64 letters, digits, '.', '_' or '-', and does not start with a dot");
@@ -250,7 +241,7 @@ export async function connect(
   const incoming = await fs.mkdtemp(path.join(dir, ".incoming-"));
   try {
     try {
-      await clone(location, incoming, branch, git ?? "https");
+      await clone(location, incoming, branch);
     } catch (e) {
       throw new ConnectError(`could not copy ${location}: ${e instanceof Error ? e.message : String(e)}`);
     }
@@ -259,9 +250,6 @@ export async function connect(
     if (key !== undefined && key !== publicKey) {
       throw new ConnectError(`the profile there is for ${publicKey}, not the public key you gave, ${key}`);
     }
-    const refusal = whyNot(own, publicKey);
-    if (refusal !== undefined) throw new ConnectError(refusal);
-
     const connection: Connection = {
       publicKey,
       type: "pull",
@@ -277,14 +265,14 @@ export async function connect(
         `Windows cannot make a folder called ${name}, so it cannot be the name of a connection. ${connection.alias === undefined ? "Give this one an alias, which is a display name of your own." : "Give it another alias."}`,
       );
     }
-    const taken = own.connections.some((c) => dirName(c).toLowerCase() === name.toLowerCase());
-    if (taken) {
-      throw new ConnectError(
-        `another connection is already called ${name}. Give this one an alias, which is a display name of your own.`,
-      );
-    }
 
-    const updated = await addOwnConnection(meDir, identity, connection);
+    let updated: Profile;
+    try {
+      // Checks the profile as it is now. It can have changed during the clone, which holds no lock.
+      updated = await addOwnConnection(meDir, identity, connection);
+    } catch (e) {
+      throw e instanceof CannotAdd ? new ConnectError(e.message, { cause: e }) : e;
+    }
     try {
       await removeDirectory(path.join(dir, name));
       await moveDirectory(incoming, path.join(dir, name));
@@ -322,9 +310,7 @@ export async function disconnect(meDir: string, identity: Identity, dir: string,
   const own = await readOwnProfile(meDir, identity.publicKey);
   if (own === undefined)
     throw new DisconnectError(`you have no profile yet. Run "nntp2 identity set --handle <h>" first.`);
-  const byKey = own.connections.filter((c) => c.publicKey === name);
-  const matches =
-    byKey.length > 0 ? byKey : own.connections.filter((c) => dirName(c).toLowerCase() === name.toLowerCase());
+  const matches = connectionsCalled(own.connections, name);
   if (matches.length === 0) throw new DisconnectError(`you have no connection called ${name}`);
   if (matches.length > 1) {
     throw new DisconnectError(
@@ -372,7 +358,7 @@ export async function verifyConnections(
 async function readTreeSafely(repo: string, publicKey: string): Promise<{ items: number; problems: Problem[] }> {
   try {
     const tree = await readTree(repo, publicKey, { checkFiles: true });
-    return { items: tree.items.length, problems: tree.problems };
+    return { items: tree.items.length + tree.sealed.length, problems: tree.problems };
   } catch (e) {
     return { items: 0, problems: [{ path: publicKey, reason: e instanceof Error ? e.message : String(e) }] };
   }

@@ -6,9 +6,20 @@ import fs from "node:fs/promises";
 import path from "node:path";
 import { isMissing } from "../files.ts";
 import type { Identity } from "../keys.ts";
-import { type Connection, HANDLE, type NewProfile, type Profile, readProfile, writeProfile } from "../profile.ts";
+import {
+  type Connection,
+  dirName,
+  HANDLE,
+  type NewProfile,
+  type Profile,
+  readProfile,
+  writeProfile,
+} from "../profile.ts";
+import { encryptionOf } from "../seal.ts";
 import { NewerFormat, now } from "../signed.ts";
 import { keepOwnBytes } from "./bytes.ts";
+import { changing } from "./lock.ts";
+import { replaceFile } from "./write.ts";
 
 /** Where a user's profile is, inside their content repository. */
 export function profilePath(repo: string, publicKey: string): string {
@@ -37,13 +48,19 @@ export async function readOwnProfile(meDir: string, publicKey: string): Promise<
   }
 }
 
-/** Signs a profile and writes it into the content repository. Returns its path. */
+/**
+ * Signs a profile and writes it into the content repository, always with the
+ * user's encryption key, so that others can write to them. Returns its path.
+ */
 export async function writeOwnProfile(meDir: string, identity: Identity, profile: NewProfile): Promise<string> {
-  await keepOwnBytes(meDir, identity.publicKey);
-  const file = profilePath(meDir, identity.publicKey);
-  await fs.mkdir(path.dirname(file), { recursive: true });
-  await fs.writeFile(file, await writeProfile(identity, profile));
-  return file;
+  return changing(meDir, async () => {
+    await keepOwnBytes(meDir, identity.publicKey);
+    const file = profilePath(meDir, identity.publicKey);
+    await fs.mkdir(path.dirname(file), { recursive: true });
+    const { encryptKey } = await encryptionOf(identity);
+    await replaceFile(meDir, file, await writeProfile(identity, { ...profile, encryptKey }));
+    return file;
+  });
 }
 
 /**
@@ -57,9 +74,11 @@ async function changeProfile(
   identity: Identity,
   change: (current: Profile | undefined) => NewProfile,
 ): Promise<string> {
-  await keepOwnBytes(meDir, identity.publicKey);
-  const current = await readOwnProfile(meDir, identity.publicKey);
-  return writeOwnProfile(meDir, identity, { ...current, updated: now(), ...change(current) });
+  return changing(meDir, async () => {
+    await keepOwnBytes(meDir, identity.publicKey);
+    const current = await readOwnProfile(meDir, identity.publicKey);
+    return writeOwnProfile(meDir, identity, { ...current, updated: now(), ...change(current) });
+  });
 }
 
 /** The connections in a profile. Throws if there is no profile. */
@@ -88,20 +107,39 @@ export async function updateOwnProfile(meDir: string, identity: Identity, change
   }));
 }
 
+/** A connection that cannot be added to the profile as it is now. The message says why, and what to do. */
+export class CannotAdd extends Error {}
+
+/** Why the user whose profile is `own` cannot add `publicKey`, or undefined when they can. */
+export function whyNot(own: Profile, publicKey: string): string | undefined {
+  if (publicKey === own.publicKey) return "this is your own repository";
+  const existing = own.connections.find((c) => c.publicKey === publicKey);
+  return existing && `you already have a connection to ${publicKey}, called ${dirName(existing)}`;
+}
+
 /**
  * Adds a `connection` line to the user's profile, keeping everything else in
  * it, and signs it with a new `updated` time. Throws if there is no profile,
- * or if the profile already has a connection to that public key.
+ * and throws `CannotAdd` if the profile already has a connection to that public
+ * key or one whose copy has the same name.
  */
 export async function addOwnConnection(meDir: string, identity: Identity, connection: Connection): Promise<Profile> {
-  await changeProfile(meDir, identity, (current) => {
-    const connections = connectionsIn(current);
-    if (connections.some((c) => c.publicKey === connection.publicKey)) {
-      throw new Error(`you already have a connection to ${connection.publicKey}`);
-    }
-    return { connections: [...connections, connection] };
+  return changing(meDir, async () => {
+    await changeProfile(meDir, identity, (current) => {
+      const connections = connectionsIn(current);
+      const refusal = whyNot(current!, connection.publicKey);
+      if (refusal !== undefined) throw new CannotAdd(refusal);
+      const name = dirName(connection);
+      // Without case, because on some disks `Phil` and `phil` are one folder.
+      if (connections.some((c) => dirName(c).toLowerCase() === name.toLowerCase())) {
+        throw new CannotAdd(
+          `another connection is already called ${name}. Give this one an alias, which is a display name of your own.`,
+        );
+      }
+      return { connections: [...connections, connection] };
+    });
+    return (await readOwnProfile(meDir, identity.publicKey))!;
   });
-  return (await readOwnProfile(meDir, identity.publicKey))!;
 }
 
 /**
@@ -110,11 +148,13 @@ export async function addOwnConnection(meDir: string, identity: Identity, connec
  * Throws if there is no profile or no such line. Returns the new profile.
  */
 export async function removeOwnConnection(meDir: string, identity: Identity, publicKey: string): Promise<Profile> {
-  await changeProfile(meDir, identity, (current) => {
-    const connections = connectionsIn(current);
-    const rest = connections.filter((c) => c.publicKey !== publicKey);
-    if (rest.length === connections.length) throw new Error(`you have no connection to ${publicKey}`);
-    return { connections: rest };
+  return changing(meDir, async () => {
+    await changeProfile(meDir, identity, (current) => {
+      const connections = connectionsIn(current);
+      const rest = connections.filter((c) => c.publicKey !== publicKey);
+      if (rest.length === connections.length) throw new Error(`you have no connection to ${publicKey}`);
+      return { connections: rest };
+    });
+    return (await readOwnProfile(meDir, identity.publicKey))!;
   });
-  return (await readOwnProfile(meDir, identity.publicKey))!;
 }

@@ -121,6 +121,23 @@ PowerShell 5.1, the one that comes with Windows, takes out the `"` in text it
 gives a program, and turns letters outside plain English into `?` when it
 pipes text to one.
 
+### Updating
+
+"Fetch" also looks for a new version of nntp2. When there is one, the app
+says so at the bottom left, and "Update" lists what changed and where it comes
+from. "Update now" gets it, installs what it needs and starts the app again,
+in the same window.
+Your posts, your key and your connections are not touched. "Check for updates"
+looks without a fetch.
+
+The app updates only a copy that is on `main` with nothing changed in it, and
+only ever forward. Otherwise it says why it will not, and has "How to update"
+in place of "Update". A version that needs other tools, such as a newer Node,
+is one that you get in a terminal, and the app shows the commands.
+
+In a terminal, `nntp2 app check` looks for a new version and
+`nntp2 app update` gets it. Stop the app and start it again after that.
+
 ### The names you will meet
 
 | Name | What it is | Can it change? |
@@ -139,9 +156,11 @@ you: its address is in their profiles, and renaming it changes that.
 
 The app makes the repository with `gh`, which the script installs. You can
 make it yourself instead, on GitHub or any other git host: public, with
-nothing in it. Then paste its git URL under "Use a repository you made
-yourself". The tools reach it through git, so anything that signs git in
-works: `gh auth login`, an SSH key, or [a token](#a-github-token).
+nothing in it. Then paste its `https://` address under "Use a repository you
+made yourself". That is where people read you, with no sign-in. Only publishing
+needs one, and it goes through git, so anything that signs git in works:
+`gh auth login`, an SSH key, or [a token](#a-github-token). With an SSH key,
+give the SSH address too, as the address to push to.
 
 ### Following someone
 
@@ -184,7 +203,8 @@ files. The host stores and serves files and is trusted for nothing else.
    that a central server gives, such as GitHub's, and nothing tries one way
    of signing in after another.
 2. **Privacy comes from encryption, never from a sign-in.** A private post
-   is encrypted, and published in the same public repository.
+   is encrypted, and published in the same public repository. See "Private
+   posts" below.
 3. **Only you publish to your repository.** This is the one place that
    needs a sign-in: plain `git push`, signed in however git on your computer
    is. Everything is signed, so someone else who could push could not write
@@ -195,6 +215,31 @@ files. The host stores and serves files and is trusted for nothing else.
    nobody else needs it. They are often the same. With an SSH key they are
    not: you push to `git@github.com:<account>/<name>.git`, and people read
    `https://github.com/<account>/<name>.git`.
+
+### Private posts
+
+A private post is for the connections you choose, or for nobody but you. It is
+encrypted on your machine, and only they and you can open it. Replies,
+reactions and edits to it are private too, for the same people.
+
+What "private" does not do:
+
+1. **It does not hide that there is a post.** Anyone can see that you
+   published something private, when, roughly how large it is and how many can
+   read it. They cannot see what it says, whose it answers, or who can read it.
+2. **It does not expire.** The encrypted file is public for good. If the key
+   file of anyone who can read it ever leaks, whoever has it can open every
+   private post that person could.
+3. **It does not stop a reader.** They can copy what they read, and someone
+   you leave out later keeps what they could read before.
+4. **It does not prove who else can read it.** What the app says about who a
+   post is for is its author's word.
+
+It cannot have images yet. Each reader adds about 1 KB to every post, reply and
+reaction, so it suits a few people and not a large group. Someone whose profile
+was signed before there were private posts cannot be chosen until they sign it
+again, which the app offers them. "Private items" in the
+[format](docs/format.md) has the encryption.
 
 ## How it is arranged
 
@@ -247,6 +292,14 @@ nntp2/                      this repository: code only
    repository because it is part of your identity, but it must never be
    committed: the repository is public. Its `.gitignore` lists the key file,
    and `repository publish` refuses if git is not ignoring it or is tracking it.
+5. Changes to `me/` wait for each other, whether they come from the app, from
+   a command or from a script that calls one, so two at the same moment are
+   both kept. One that has waited for 10 seconds gives up, says so, and
+   changes nothing. Your profile is always replaced whole, so a change that is
+   cut short leaves the one you had.
+6. This works between programs on one computer. A folder on a network drive,
+   or one that is synced between computers, may not keep two computers apart.
+   If `me/` is in one, make changes from one computer at a time.
 
 ### Trust
 
@@ -255,22 +308,24 @@ There are three separate questions, and they have different answers.
 1. **Did this key write this?** The signature answers it. No trust is needed.
 2. **Is this the key I meant to connect to?** Only you can answer it. You
    get someone's location or public key from them directly, once. Your
-   connection records the public key, and the tool warns you if that
-   location ever shows a different one.
+   connection records the public key, and the reader reads only what that
+   key signed. If the location later holds another key's profile,
+   `nntp2 connection troubleshoot` says so.
 3. **Do I want to see what this key writes?** Your connections answer it.
-   You can read any public repository, but by default the reader shows
-   content from your connections and from their connections, and hides
-   strangers.
+   The reader shows your own content and your connections' content, and
+   nothing else. It does not fetch the connections of your connections, so
+   a reply from someone you do not follow never shows, even when it answers
+   someone you do. When someone you follow answers or refers to content
+   you do not have, the reader shows a placeholder for it.
 
 A connection is public: anyone who reads your profile sees whom you pull
-from. Two users who each have a connection to the other are connected both
-ways, which the reader checks by reading both profiles.
+from.
 
-Names come from connections, never from what a stranger claims. The reader
-shows a connection by your alias for them, else by the handle your
-connection recorded. It shows a connection of a connection as "brianKantor
-calls this key phil". A stranger who takes someone's handle appears in nobody's
-connections, so the reader has no name to show for them.
+Names come from your own connections, never from what anyone else claims.
+The reader shows a connection by your alias for them, else by the handle
+your connection recorded. Anyone else, such as the author of a placeholder,
+has no name, and is shown by the start of their public key. A stranger who
+takes someone's handle gains nothing by it.
 
 ### The reader
 
@@ -305,12 +360,14 @@ src/connectionline.ts a connection line as text to copy, paste and edit
 src/contrast.ts  how well one colour stands out on another, for the themes and their tests
 src/image.ts     images: their names and limits, and removing what a camera wrote in them
 src/ref.ts       references
-src/githubaddress.ts the addresses of repositories on GitHub, and what someone types to find one
+src/githubaddress.ts the addresses of repositories on GitHub, your own two, and what someone types to find one
 src/config.ts    configuration, and the secrets in .env (command-line tool only)
 src/github.ts    what only GitHub can do: making your content repository, listing an account's (Node only)
 src/git.ts       git: is the key file ignored, commit, push, clone, fetch (Node only)
 src/files.ts     whether a file is there, and moving and deleting folders as Windows allows (Node only)
 src/own/         your own content, one file for each part of it (Node only)
+src/own/lock.ts  letting one change to your content finish before the next begins
+src/own/write.ts putting a file in place whole, or not at all
 src/own/keyfile.ts the key file, and keeping it out of git
 src/own/bytes.ts keeping the exact bytes of your signed files, whatever git is set up to do
 src/own/profile.ts your profile and its connections
@@ -322,6 +379,7 @@ src/tree.ts      reads and verifies one user's tree, or yours and your connectio
 src/feed.ts      builds the feed from verified items: threads, placeholders, reactions, names
 src/connections.ts copies of your connections: find, connect, disconnect, list, clone, fetch, verify (Node only)
 src/troubleshoot.ts tests what fetching one connection needs, and says what to do (Node only)
+src/update.ts    bringing this copy of the code up to date, and why it cannot be (Node only)
 src/views.ts     shapes of what the tool reports, shared with app/web
 src/verbs/       everything a user can do: one file for each thing, each verb defined once (Node only)
 src/cli.ts       the nntp2 command: how each verb reads its arguments and prints its result
@@ -366,31 +424,38 @@ nntp2 identity show                            show who you are, and the next st
 nntp2 identity set [--handle <h>] [--bio <text>]
                                                change your handle or your bio, and sign your profile
 nntp2 repository create <name>                 make your content repository on GitHub, and clone it into me/
-nntp2 repository init <git-url>                clone a content repository that you made yourself into me/
+nntp2 repository init <git-url> [--push <git-url>]
+                                               clone a content repository that you made yourself into me/
 nntp2 repository verify                        check every file in your tree and every copy
 nntp2 repository changes                       list what is not published yet
 nntp2 repository upgrade                       sign your older files again in the newest format
 nntp2 repository publish [--yes]               verify, commit and push me/
 nntp2 connection list                          list your connections and their copies
-nntp2 connection find <GitHub username or address> [--git https|cli]
+nntp2 connection find <GitHub username or address>
                                                see whose profile is there, and add nothing
-nntp2 connection create <location> [--alias <a>] [--key <public key>] [--git https|cli]
+nntp2 connection create <location> [--alias <a>] [--key <public key>]
                                                add a pull connection and copy their repository
 nntp2 connection remove <name or public key>   remove a connection and its copy
-nntp2 connection pull [--git https|cli]        fetch every connection, resetting each copy to theirs
+nntp2 connection pull                          fetch every connection, resetting each copy to theirs
 nntp2 connection troubleshoot <name, public key or address>
                                                test what fetching needs, and say what to do
 nntp2 feed show                                show what you and your connections wrote
 nntp2 post create [--title <t>] [-m <text>] [--image <file> --alt <description>]...
                                                prints <public key>/<contentid>/1
+nntp2 post create (--to <connection>... | --private) [--title <t>] [-m <text>]
+                                               the same, for only those people, or only you
 nntp2 reply create <ref> [-m <text>]           respond to an item
 nntp2 reaction create <ref> <emoji>            add a reaction
 nntp2 reaction remove <ref> <emoji>            take back a reaction of yours
-nntp2 item edit <content> [--title <t>] [-m <text>]
+nntp2 item edit <content> [--title <t>] [-m <text>] [--leave-out]
                                                sign the next version of your own content
 nntp2 item remove <content>[/<version>]        delete your own content, or one version of it
 nntp2 file get <public key> <name> [--out <path>]
                                                write an image from a post to stdout, or to a file
+nntp2 file remove <name>                       delete an image of yours that no post uses
+nntp2 app show                                 show which version of nntp2 this is, and what is new
+nntp2 app check                                ask where nntp2 came from for a new version
+nntp2 app update [--yes]                       get the new version that app show lists
 ```
 
 Every command takes `--json`. It then prints the verb's result as JSON, the
@@ -411,8 +476,20 @@ and 1 when it fails. `file get` prints the bytes of the image either way.
    key file to its `.gitignore` if git does not already ignore it. `repository init` refuses
    a repository whose commits hold anything but `.gitignore` and one
    `<public key>/` tree, so pasting the URL of some other repository fails
-   and leaves nothing behind. It also refuses when `me/` is already a
+   and leaves nothing behind. It clones into a directory beside `me/` whose
+   name starts with `.incoming-`, and moves it to `me/` when it is complete,
+   so a clone that fails never touches what is in `me/`. It also refuses when `me/` is already a
    repository or holds anything. It does not commit the `.gitignore` change.
+
+   `<git-url>` is where people read you, and it is cloned with no sign-in, so
+   a repository that nobody could read is found now. `--push` is the address to
+   publish to, when it is another one. An SSH address on GitHub can be given
+   alone: people get the `https://` one, and you push to the one you gave, as
+   `repository create` also does when `gh` uses SSH. An SSH address on any other
+   host does not say where people read you, so it is refused alone. So is an
+   address with a password in it. The two are git's own `remote.origin.url` and
+   `remote.origin.pushurl` in `me/`. For a `me/` that you cloned by hand from an
+   SSH address, `identity show` says what to run if people cannot be given one.
 2. `identity create` makes the key file. It never overwrites one. Before it
    writes the key, it adds the key file to the content repository's
    `.gitignore` if git does not already ignore it, then checks that git
@@ -425,13 +502,17 @@ and 1 when it fails. `file get` prints the bytes of the image either way.
    handle and the bio you did not give, and any headers it does not know. It
    does not commit or push: run `repository publish` for that.
 4. `repository publish` checks that git ignores the key file and does not
-   track it, then verifies every file in `<public key>/` and refuses if any
+   track it, and that no commit it would push holds your key, even one that a
+   later commit removed it from. If one does, it publishes nothing and gives
+   the command that puts it right. If your key was published before, it warns
+   you that others can sign as you. It then verifies every file in `<public key>/` and refuses if any
    has a problem. It commits `<public key>/` and `.gitignore`, and nothing
    else in `me/`, then pushes to `origin`. The commit is by your handle, with
    the address `<public key>@nntp2.invalid`, so your own git name and email
    are never published. It shows each file, what it is and whether it is new,
-   changed or removed, and a warning that publishing is
-   permanent, and asks before it does anything; `--yes` skips the question,
+   changed or removed, in two lists, "Public" and "Private". Each has a
+   warning of its own: that publishing is permanent, and what a private post
+   does not protect. It asks once, before it does anything; `--yes` skips the question,
    and `--json` needs it. A push that fails leaves the commit, and the next
    `repository publish` pushes it. It never pulls, merges or forces. It does
    not write `index.json` yet. It refuses an image that is not what its name
@@ -469,10 +550,21 @@ and 1 when it fails. `file get` prints the bytes of the image either way.
    empty. What the camera wrote in the image, such as the place and the
    time, is removed, and the pixels are not compressed again. An image over
    5 MB after that is refused, because everyone who reads you copies it.
+
+   `--to` makes the post private, for one connection by the name or public key
+   that `connection list` shows. Give it once for each person. `--private`
+   alone is for only you. It prints what a private post does not protect before
+   it signs, and afterwards names anyone who does not have you as a connection,
+   because they see nothing until they add you. It refuses someone whose
+   profile has no encryption key, and images. `repository changes` and
+   `repository publish` call it "a private post", with no title.
 7. `reply create` works as `post create` does, with one `ref` header for
    `<ref>` and no title. `<ref>` is `<public key>/<contentid>`, or with
    `/<version>` for one version. The item it names does not have to be on
-   this machine.
+   this machine. A reply or a reaction to a private post is private, for the
+   same people, and cannot be made public. It names anyone it has to leave out
+   because you do not have their encryption key, which you get only from the
+   profile of a connection of yours.
 8. `reaction create` signs a reaction, an item whose body is one emoji, as
    "Reactions" in the [format](docs/format.md) defines it. If you already
    have that emoji on that content, in any version, it writes nothing.
@@ -484,7 +576,10 @@ and 1 when it fails. `file get` prints the bytes of the image either way.
    versions, the `type` and every `ref`, each image that the new text still
    shows, and the title unless you give `--title`; `--title ""` removes it.
    The text comes from `-m` or standard input. A reaction cannot be edited. It says that anyone who fetched an
-   earlier version may keep it.
+   earlier version may keep it. An edit of a private post is for the same
+   people. When you no longer have the encryption key of one, it names them and
+   refuses, unless you give `--leave-out`. To change who can read a post,
+   remove it and write another.
 10. `item remove` deletes every version of your own content, or only the one
     version given, from your tree, and says that copies may remain. Images
     that nothing else of yours uses go too. Git keeps every image ever
@@ -500,13 +595,11 @@ and 1 when it fails. `file get` prints the bytes of the image either way.
     cannot reach is a warning, and `connection pull` still succeeds.
     `connection list` gives the same list without fetching.
 
-    `--git` is the **git mode**: what to try first for an address on GitHub.
-    `https`, the default, goes over HTTPS with the sign-in that git has, if
-    any. `cli` has git sign in with GitHub's command-line tool, `gh`. When the
-    first fails, the other is tried, and SSH, so an SSH address can be read
-    without an SSH key. The address in your profile stays as it is.
-    `connection create` and `connection find` take it too. An address on
-    another host is used only as it is written, and so is your own repository.
+    It reads with no sign-in, not even one that git on your computer has, and
+    so do `connection create`, `connection find` and `connection troubleshoot`.
+    An SSH address on GitHub is read over HTTPS, and the address in your profile
+    stays as it is. An address on another host is read as it is written. A
+    repository that asks for a sign-in fails at once.
 13. `repository verify` checks every file in your tree and in each
     connection's copy, without fetching, and lists each one that fails and
     why. It exits 1 if any file fails or anything would stop a publish.
@@ -517,21 +610,35 @@ and 1 when it fails. `file get` prints the bytes of the image either way.
     characters that control a terminal are taken out, and long lines are broken
     to fit the terminal, each part with its bar. Into a pipe they are broken at
     80 columns, so use `--json` for the exact text. Replies are indented to
-    half the width and no further.
+    half the width and no further. A private item has a line that says who can
+    read it. One that is not for you is left out.
 15. `connection find` shows whom you could add. For an address, it reads the
     profile there. For a GitHub username, it lists the account's repositories
     whose names end in `-nntp2`, and reads the profile in up to 12 of them. It
     checks each profile's signature, says why one cannot be added, and keeps
-    and changes nothing. GitHub sees which account you ask about. A repository
-    with another name is found only by its address.
+    and changes nothing. GitHub sees which account you ask about, and answers
+    only so many questions an hour from one network. When it stops, the command
+    says when to try again, and an address still works. A repository with another
+    name is found only by its address.
 16. `connection troubleshoot` tests, one at a time, what fetching from a
-    connection or an address needs: git, the network, `gh`, the token if you
-    have one, each way of reading the address, the profile there and the copy
-    here. It says what to do about each that fails. One that fails while
-    another way works is marked as a note. It exits 1 if something stops a
-    fetch, and changes nothing.
+    connection or an address needs: git, whether GitHub can be reached for an
+    address there, whether the address can be read without a sign-in, the
+    profile there and the copy here. It says what to do about each that fails.
+    One that does not stop a fetch is marked as a note. It exits 1 if something
+    stops a fetch, and changes nothing.
 17. `file get` gives one image from your tree or a connection's, after
-    checking that it is what its name says.
+    checking that it is what its name says. `file remove` deletes one of
+    yours that no post uses. It refuses while a post that cannot be read could
+    be the one that uses it: remove that post first.
+18. `app show` says which commit of nntp2 is checked out and which are new at
+    its `origin`, as far as the last check knows. It uses no network.
+    `app check` fetches `main` from `origin`, and changes no file.
+    `app update` lists the new commits, asks, and moves `main` forward to the
+    newest of those it listed, and to nothing newer. With `--yes` it does not
+    ask, and with no terminal and no `--yes` it exits with 2. If
+    `package-lock.json` changed, it first installs the packages in `.update/`,
+    so a failed download changes nothing. The three work before you are set up,
+    and never read or write `me/` or `connections/`.
 
 ### The local app
 
@@ -545,7 +652,8 @@ npm start                   serves http://localhost:4000
 ```
 
 `npm start` runs one Node process. It serves the JSON API under `/api/`,
-with each verb at `/api/<thing>/<action>`, and
+with each verb at `/api/<thing>/<action>` and what is true of the process
+itself at `/api/server`, and
 the React front end, built by Vite, with live reload while you edit.
 
 When it opens, the app works out who you are. Until you are set up it opens
@@ -555,8 +663,8 @@ the Preferences page can be opened before then:
 1. **No content repository.** `me/` is missing or is not a git repository.
    The app asks for a handle, and "Make my repository" runs the same code as
    `nntp2 repository create <handle>-nntp2`. "Use a repository you made
-   yourself" takes a git URL instead, and "Clone" runs the same code as
-   `nntp2 repository init`. It also
+   yourself" takes a git URL instead, and the address to push to if it is
+   another one. "Clone" then runs the same code as `nntp2 repository init`. It also
    shows the `git clone` command, with "Check again", for a user who would
    rather clone by hand.
 2. **No key.** `me/` exists but `identity.key` does not. The app offers two
@@ -570,6 +678,9 @@ the Preferences page can be opened before then:
    "Edit". "Copy my connection info" copies the `connection` line for you,
    exactly as it will stand in the profile of someone who adds you. They
    paste it into "Add connection". It works once your profile is published.
+   Its address is always one they can read with no sign-in, whichever you push
+   to. If `me/` has only an SSH address that says nothing about that one, the
+   page shows the commands that add it.
    From then on the app opens on the feed. If your content repository also
    has a profile for another public key, no one can connect to it, so the
    page warns you and shows the commands that remove it. When the format has
@@ -580,13 +691,14 @@ the Preferences page can be opened before then:
 The page has three parts:
 
 1. **The top** has your name, which is a link to your profile page, and at the
-   right the switch for the git mode, HTTPS or CLI, and "Preferences". The git
-   mode is kept in the browser and goes with everything there that reads from
-   GitHub.
+   right "Preferences".
 2. **The left column** has your connections, with "Add" below them. At its
    foot is the branch you publish to, when it is not the default one, and a
    box that says what the app is doing now and how the last three things
-   you did came out, such as "Fetched. Could not reach brian."
+   you did came out, such as "Fetched. Could not reach brian." Under that is
+   a box with the date of the version of nntp2 that runs and "Check for
+   updates", or, when there is a new version, "Update". "Fetch" looks for one
+   too. Until you are set up, that box is under the step you are on.
 3. **The main column** starts with a bar that stays in view as you scroll:
    "Fetch and publish", "Fetch" and "Publish". "Publish" shows each file
    that is not published, what it is and whether it is new, changed or
@@ -599,7 +711,9 @@ The page has three parts:
    publishing" under "Preferences" turns the question back on. At the right of the buttons is when you last fetched, and
    under it how much is not published, such as "2 changes not published".
    Pressing that shows the list without publishing, and what stops a
-   publish if something does. Below the bar is the box for a new post, then
+   publish if something does. A post, reply or reaction of yours that cannot be
+   read, and an image that no post uses, have "Remove" beside them there. A
+   program that is killed while it saves a post can leave either. Below the bar is the box for a new post, then
    the feed.
 
 **Preferences** holds how the app behaves in this browser. A choice there
@@ -611,7 +725,8 @@ takes effect at once and is never published:
    are all easy to read: text has the contrast that
    [WCAG 2.2](https://www.w3.org/TR/WCAG22/) asks for at level AA.
    `app/web/themes/NOTICE.md` says whose they are.
-2. **Publishing.** "Ask before publishing". It shows once you are set up.
+2. **Publishing.** Whether "Publish" asks first, with one choice for what is
+   public and one for what is private. It shows once you are set up.
 
 Pressing a connection shows only the threads they are part of: those where
 they posted, replied or reacted. Pressing more than one shows the threads
@@ -625,7 +740,8 @@ The feed:
    change not published. "Add image" adds up to four images, each with a box for a
    description. An image stays in the page until you post, so one you drop
    is never in `me/`. For an image over 5 MB, the app offers to make it
-   smaller.
+   smaller. "Private" lists your connections with a box for each, and says what
+   a private post does not protect. With nobody ticked, only you can read it.
 2. The feed shows the posts in your tree and in each connection's copy as
    threads, the one with the latest activity first. Activity is a post, a
    reply, a reaction or an edit anywhere in the thread, at the time its
@@ -633,7 +749,8 @@ The feed:
    shows its latest version, with "edited" when that is not the first.
    Replies sit under what they reply to, oldest first, indented up to four
    levels. Below 50 levels, a reply comes after what it answers and not inside
-   it. A reply to a version other than the one shown says so.
+   it. A reply to a version other than the one shown says so. A private item
+   says who its author says can read it. One that is not for you does not show.
 3. When a reply or a reaction refers to content that is not here, a
    placeholder stands where it would be, says whose it is, and keeps the
    responses under it.
@@ -694,14 +811,22 @@ Rules for the app:
 1. The server listens on `127.0.0.1` only, and refuses requests whose `Host`
    or `Origin` is not that address or `localhost`. A web page you visit in
    another tab must not be able to drive it.
-2. The secret is never sent to the browser and never accepted from it.
+2. The secret is never sent to the browser and never accepted from it. The
+   server opens private posts, and keeps what it opened in memory only.
 3. The server acts as one user, chosen the same way as for the command-line
-   tool. To run the app as a simulated user, set `NNTP2_ME_DIR` and
-   `NNTP2_CONNECTIONS_DIR`, and set `PORT` so several users can run side by
-   side.
+   tool. To run the app as a simulated user, set `NNTP2_ME_DIR`,
+   `NNTP2_CONNECTIONS_DIR` and `NNTP2_KEY_FILE`, as "Simulating several users"
+   says, and set `PORT` so several users can run side by side.
 4. The front end imports the format code (`src/keys.ts`, `src/profile.ts`
    and the rest) only for display and checks. Anything that touches files or
    git goes through the server.
+
+"Update now" installs what the new version needs while the app still runs.
+The app then answers the page, finishes what it is doing, puts the new code in
+place and starts again in the same terminal and on the same port. The page
+waits for it and loads itself again. If the code changed in some other way,
+such as a `git pull` in a terminal, every page says to stop the app and run
+`npm start`.
 
 What to build next is in [plans/](plans/): stubs in `plans/todo/`,
 implementable plans in `plans/ready/`, finished work in `plans/done/`.
@@ -770,10 +895,11 @@ scripts/worktree.sh connect
 scripts/worktree.sh profile-bio ../nntp2-sim/brianKantor
 ```
 
-1. The first worktree acts as you; the second acts as the simulated user
-   brianKantor.
+1. The first worktree acts as the main checkout does, with the settings in its
+   `config/local.json`; the second acts as the simulated user brianKantor.
 2. Each worktree goes in `../nntp2-worktrees/<branch>`, on a new branch from
-   `origin/main`.
+   `origin/main`. If a step fails, such as getting the packages, both are
+   taken away again.
 3. A worktree has no `me/` or `connections/` of its own. Its
    `config/local.json` points at the user's, so the key file stays where it
    is and is never copied or linked.
@@ -802,8 +928,14 @@ nntp2-sim/                  beside your checkout of nntp2
 cd nntp2
 NNTP2_ME_DIR=../nntp2-sim/brianKantor/me \
 NNTP2_CONNECTIONS_DIR=../nntp2-sim/brianKantor/connections \
+NNTP2_KEY_FILE=identity.key \
   node src/cli.ts identity show
 ```
+
+`NNTP2_KEY_FILE` starts at `NNTP2_ME_DIR`. Without it, an `identity.keyFile` in
+your `config/local.json` would sign as you in their repository. Do not do this
+in a checkout whose `config/local.json` names a `branch`: an empty
+`NNTP2_BRANCH` does not clear it. `npm run sim` sees to both.
 
 `npm run sim` runs the local app for you and for every simulated user at
 once, each on its own port, with each line of output marked with whose
@@ -854,7 +986,8 @@ npm run smoke                            the same, but only its first scenarios
    the branch beside your public key.
 3. Running `sim` again with the same branch carries on where it was.
    `reset` deletes the branch from each GitHub repository and the checkouts,
-   with anything in them that is not published. Stop the app first.
+   with anything in them that is not published. Stop the app first. A branch
+   that a repository had before the experiment stays there.
 4. Everyone must have published once without a branch. The first branch pushed
    to an empty GitHub repository becomes its default branch, so an experiment
    refuses to start there.
@@ -905,13 +1038,20 @@ on Windows.
 counting. The walkthrough has a port of its own, so that it can run beside
 the app. `PORT` sets whichever of the two you are starting.
 
+`connections.dir` must be a directory that holds nothing else, because a
+fetch deletes whatever in it is not a connection's copy. Every command
+refuses to run when it is, or contains, `me.dir`, the key file or this
+repository. It also refuses a directory inside `me.dir`, and any inside this
+repository except the default, `connections`. An empty value means the root
+of this repository, so it is refused too.
+
 To change a setting on your machine, create `config/local.json` with just the
 values that differ. Git ignores it.
 
 #### A GitHub token
 
-On a machine where git is not signed in to GitHub, put a personal access
-token in `.env`, at the root of this repository:
+On a machine where git is not signed in to GitHub, publishing needs a personal
+access token in `.env`, at the root of this repository. Reading never needs one:
 
 ```
 cp .env.example .env
@@ -921,12 +1061,12 @@ cp .env.example .env
    do. Git ignores `.env`. Keep the token out of `config/`.
 2. Restart the app after changing `.env`. `NNTP2_GITHUB_TOKEN` in the
    environment wins over the file.
-3. With a token, the tools reach github.com over HTTPS and use the token
-   instead of your SSH key or `gh`. Reading a connection goes on to those if
-   the token fails, and starts with `gh` when the git mode is `cli`.
-   `git@github.com:` addresses still work, and nothing in your repository or your profile changes. Other hosts are
-   never given the token.
-4. Only the tools use it, for git and for testing whether GitHub takes it. A `git` command you run yourself
+3. With a token, `repository publish` pushes to github.com over HTTPS and uses
+   the token instead of your SSH key or `gh`, also when the address to push to
+   is a `git@github.com:` one. If the token fails, nothing else is tried. The
+   token is used for nothing but changing your own repository, and other hosts
+   are never given it.
+4. Only the tools use it. A `git` command you run yourself
    does not, and `repository create` needs `gh auth login`.
 5. Every user run from this checkout uses the same token, so for simulated
    users it must cover each of their repositories. A worktree needs a
@@ -942,8 +1082,7 @@ through `src/config.ts`. The rest of the code takes paths as arguments, so it ca
 Questions about the file format are at the end of [docs/format.md](docs/format.md).
 These are about the tools.
 
-1. **Two connections with the same name.** You can give an alias to tell
-   your own connections apart. Two connections of connections can still
-   share a name, and the reader has to show them apart.
+1. **Two connections with the same name.** Two of your connections can
+   record the same handle. You can give an alias to tell them apart.
 2. **Keys in the browser.** Writing from a web page means holding a private
    key in the browser and a token that can push to GitHub.

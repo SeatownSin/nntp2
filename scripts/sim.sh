@@ -156,7 +156,11 @@ for name in "${wanted[@]}"; do
     printf '%-12s http://localhost:%s\n' me "$base"
   else
     port=$(port_of "$name")
-    run "$name" "$port" NNTP2_ME_DIR="$sim/$name/me" NNTP2_CONNECTIONS_DIR="$sim/$name/connections"
+    # Their own key and no branch, whatever config/local.json says for you. The
+    # path of the key starts at their me/. An empty NNTP2_BRANCH would count as
+    # not set, so NODE_CONFIG clears the branch.
+    run "$name" "$port" NNTP2_ME_DIR="$sim/$name/me" NNTP2_CONNECTIONS_DIR="$sim/$name/connections" \
+      NNTP2_KEY_FILE=identity.key NNTP2_BRANCH= NODE_CONFIG='{"branch":""}'
     printf '%-12s http://localhost:%s\n' "$name" "$port"
   fi
 done

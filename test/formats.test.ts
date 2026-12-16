@@ -7,12 +7,17 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";
 import { test } from "node:test";
+import { loadIdentity } from "../src/keys.ts";
 import { isReaction, reactionEmoji } from "../src/item.ts";
 import { formatRef } from "../src/ref.ts";
+import { encryptionOf } from "../src/seal.ts";
 import { FORMAT } from "../src/signed.ts";
 import { readTree } from "../src/tree.ts";
 
 const dir = path.join(import.meta.dirname, "formats");
+/** The keys of tests 1 and 2 in RFC 8032, which are no secret: the author of every file, and who the private post is for. */
+const AUTHOR = await loadIdentity("9d61b19deffd5a60ba844af492ec2cc44449c5697b326919703bac031cae7f60");
+const READER = await loadIdentity("4ccd089b28ff96da9db6c346ec114e0f5b8a319f35aba624da8cf6ed4fb8a6fb");
 const versions = fs.readdirSync(dir).map(Number);
 
 test("every version of the format has its files", () => {
@@ -26,7 +31,7 @@ test("every version of the format has its files", () => {
 for (const version of versions) {
   test(`files in version ${version} of the format read in the newest`, async () => {
     const [author] = fs.readdirSync(path.join(dir, String(version))) as [string];
-    const { profile, items, files, problems } = await readTree(path.join(dir, String(version)), author, {
+    const { profile, items, sealed, files, problems } = await readTree(path.join(dir, String(version)), author, {
       checkFiles: true,
     });
     assert.deepEqual(problems, []);
@@ -57,5 +62,28 @@ for (const version of versions) {
     assert.deepEqual([reply!.refs.map(formatRef), text(reply)], [[of("1", 2)], "Four sides.\n"]);
     assert.ok(isReaction(reaction!));
     assert.equal(reactionEmoji(reaction!), "👍");
+    assert.deepEqual(
+      sealed.map((i) => formatRef(i.key)),
+      [of("4", 1)],
+    );
+  });
+
+  // What is published to someone must open for as long as they have their key.
+  test(`the private post in version ${version} of the format opens for its author and its reader`, async () => {
+    for (const who of [AUTHOR, READER]) {
+      const encryption = await encryptionOf(who);
+      const tree = await readTree(path.join(dir, String(version)), AUTHOR.publicKey, { encryption });
+      assert.deepEqual([tree.problems, tree.sealed], [[], []]);
+      const secret = tree.items.at(-1)!;
+      assert.deepEqual(
+        [secret.title, new TextDecoder().decode(secret.body), secret.to, secret.refs.map(formatRef)],
+        [
+          "Between us",
+          "Only two of us can read this.\n",
+          [READER.publicKey],
+          [`${AUTHOR.publicKey}/${"1".repeat(32)}`],
+        ],
+      );
+    }
   });
 }

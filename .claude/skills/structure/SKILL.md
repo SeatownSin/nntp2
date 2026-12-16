@@ -1,9 +1,27 @@
 ---
 name: structure
-description: Read this when you decide where a file, a setting or a piece of state belongs, or when you change the file format.
+description: Read this when you decide where a file, a setting or a piece of state belongs, or when a change could break how someone already uses nntp2.
 ---
 
 # Structure
+
+## Alpha
+
+nntp2 is in alpha.
+
+1. Do not give up simplicity, ease of development or anything else for
+   backward compatibility. Change or remove a command, a setting, a route, a
+   default or a directory when that makes the code better. Do not add a
+   fallback, an old name that still works or a warning period: each is code
+   to keep and test for very few users.
+2. When a change stops an existing setup from working, make the error say
+   what to do.
+3. The format of the content is the exception. A change to what is accepted
+   can have a migration, which is a changeset, as the
+   [changing-the-format skill](../changing-the-format/SKILL.md) says. Making
+   them now tests the migration process before many people depend on it.
+4. This is about compatibility, and never a reason to lose someone's key or
+   content.
 
 ## Two kinds of repository
 
@@ -34,6 +52,13 @@ description: Read this when you decide where a file, a setting or a piece of sta
    path. It is ignored by git. It is not a place for identity either.
 6. `me/` and `connections/` sit inside the code repository's directory only
    as a convenient place for checkouts. The code repository ignores them.
+7. `.update/` holds the packages of a new version until they are put in place.
+   It is a cache: it can be deleted at any time, and each update empties it
+   first.
+8. The lock that changes to `me/` wait for is the file `nntp2-lock` in git's
+   own directory for `me/`. It is empty, is never published, and says nothing
+   about the content. See "Changing it" in the
+   [commands skill](../commands/SKILL.md).
 
 ## Settings and secrets
 
@@ -81,53 +106,3 @@ different tool altogether, and their content repository keeps working.
 5. Do not write tool-specific files into a content repository. If a tool
    needs to remember something about a person, it is either part of the
    format, and goes in `docs/format.md`, or it is a cache.
-
-## Changing the format
-
-1. Ignore headers you do not know. A newer tool may have written them.
-2. Preserve what you do not understand. When a tool rewrites the profile, it
-   keeps unknown headers. It never rewrites an item: an edit is a new
-   version. The one exception is an upgrade to a newer format, below.
-3. Add to the format by adding an optional header or a new `type`. Files
-   written before the change must still be valid after it.
-4. A change that makes old readers misread new files needs a new value in
-   the `nntp2` header, and a changeset. A reader that has not updated treats
-   the new files as missing and says to update, so make such a change only
-   when rule 3 cannot do it. "Changing the format" in the
-   [format](../../../docs/format.md) lists what no version may change.
-5. Change `docs/format.md` in the same commit as any change to what the
-   code reads or writes.
-
-### Changesets
-
-A changeset takes one file from one format version to the next. `readSigned`
-in `src/signed.ts` runs the ones an older file needs, in memory, so the rest
-of the code knows only the newest format. `upgradeOwn` in `src/own/upgrade.ts`
-writes the result, when the user asks.
-
-1. Each is a file in `src/changesets/` named for the version it leads to:
-   `2.ts` goes from 1 to 2. Never add a shortcut across several versions. It
-   would be a second way to the same place, and the two would differ.
-2. Never delete a changeset, and never change one that is on `main`. Two
-   people would otherwise have different files that both say version 2. Put a
-   mistake right in the next one.
-3. Make it a pure function of the file: no clock, no random numbers, no
-   other file, no network and no Node module. Import only types, and only
-   from `src/signed.ts`. An `Item` or a `Profile` follows the newest format,
-   and an old changeset must not change when they do.
-4. Keep every header it does not know, and lose nothing the user wrote.
-   Never change `id`, `version`, `nntp2` or `author`: `readSigned` throws.
-5. It cannot read an encrypted body. A change to what is inside one needs a
-   design of its own.
-
-To add one:
-
-1. Write `src/changesets/<version>.ts` and add it to the end of `CHANGESETS`.
-   `FORMAT` is the length of that list plus 1, so it follows.
-2. Give `what` one sentence that a user understands. The page that offers
-   the upgrade shows it.
-3. Change the reading and writing code and the format document.
-4. When the version is final, run `node scripts/format-fixtures.ts` and
-   commit `test/formats/<version>/`. Never change or delete what is in
-   `test/formats/`: `test/formats.test.ts` fails when a released changeset
-   no longer gives what it did.

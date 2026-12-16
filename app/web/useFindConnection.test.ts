@@ -40,7 +40,7 @@ test("the only one that an account has is chosen", async () => {
   expect(onLocation, "a username says no location").not.toHaveBeenCalled();
   await waitFor(() => expect(onFound).toHaveBeenCalledExactlyOnceWith(phil));
   expect(onLocation).toHaveBeenCalledExactlyOnceWith(LOCATION);
-  expect(api.find).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ who: "philLapsley" }));
+  expect(api.find).toHaveBeenCalledExactlyOnceWith("philLapsley");
 });
 
 test("with several, none is chosen until the user chooses", async () => {

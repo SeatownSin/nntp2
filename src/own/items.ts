@@ -5,7 +5,7 @@
 import fs from "node:fs/promises";
 import path from "node:path";
 import { exists, removeDirectory } from "../files.ts";
-import { cleanImage, filesIn, ImageError, imageMarkdown, MAX_IMAGES } from "../image.ts";
+import { cleanImage, FILE_NAME, filesIn, ImageError, imageMarkdown, MAX_IMAGES } from "../image.ts";
 import {
   isEmoji,
   isReaction,
@@ -17,10 +17,14 @@ import {
   writeItem,
 } from "../item.ts";
 import type { Identity } from "../keys.ts";
+import type { Reader } from "../private.ts";
 import { ID, type Ref } from "../ref.ts";
-import { readTree } from "../tree.ts";
+import { encryptionOf } from "../seal.ts";
+import { readTree, spareFiles } from "../tree.ts";
 import { keepOwnBytes } from "./bytes.ts";
+import { changing } from "./lock.ts";
 import { readOwnProfile } from "./profile.ts";
+import { replaceFile } from "./write.ts";
 
 /**
  * Signs a new item and writes it into the user's tree, at its key with
@@ -28,16 +32,42 @@ import { readOwnProfile } from "./profile.ts";
  * the user has no profile, so that readers have a name to show.
  */
 export async function writeOwnItem(meDir: string, identity: Identity, item: NewItem): Promise<ItemKey> {
-  await keepOwnBytes(meDir, identity.publicKey);
-  if ((await readOwnProfile(meDir, identity.publicKey)) === undefined) {
-    throw new Error(`you have no profile yet. Run "nntp2 identity set --handle <h>" first.`);
+  return changing(meDir, async () => {
+    await keepOwnBytes(meDir, identity.publicKey);
+    if ((await readOwnProfile(meDir, identity.publicKey)) === undefined) {
+      throw new Error(`you have no profile yet. Run "nntp2 identity set --handle <h>" first.`);
+    }
+    const { raw, key } = await writeItem(identity, item);
+    const file = path.join(meDir, key.author, key.id, `${key.version}.txt`);
+    await writeNew(file, raw);
+    return key;
+  });
+}
+
+/**
+ * Writes a file that is not there yet, and makes its directory. If anything
+ * fails, deletes what it made: an item that is cut short would stop every publish.
+ */
+async function writeNew(file: string, bytes: Uint8Array): Promise<void> {
+  const dir = path.dirname(file);
+  await fs.mkdir(dir, { recursive: true });
+  let made = false;
+  try {
+    // "wx" fails if the file is there: an item is never rewritten.
+    const handle = await fs.open(file, "wx");
+    made = true;
+    try {
+      await handle.writeFile(bytes);
+      await handle.sync();
+    } finally {
+      await handle.close();
+    }
+  } catch (e) {
+    if (made) await fs.rm(file, { force: true });
+    // Fails, as it should, when another version is in it.
+    await fs.rmdir(dir).catch(() => undefined);
+    throw e;
   }
-  const { raw, key } = await writeItem(identity, item);
-  const file = path.join(meDir, key.author, key.id, `${key.version}.txt`);
-  await fs.mkdir(path.dirname(file), { recursive: true });
-  // "wx" fails if the file is there: an item is never rewritten.
-  await fs.writeFile(file, raw, { flag: "wx" });
-  return key;
 }
 
 /** An image to put in a post, as the user's file has it. */
@@ -57,9 +87,17 @@ export interface NewImage {
 export async function writeOwnPost(
   meDir: string,
   identity: Identity,
-  post: { readonly title?: string; readonly text: string; readonly images?: readonly NewImage[] },
+  post: {
+    readonly title?: string;
+    readonly text: string;
+    readonly images?: readonly NewImage[];
+    /** Makes it private, as in `NewItem`. */
+    readonly readers?: readonly Reader[];
+  },
 ): Promise<ItemKey> {
   const images = post.images ?? [];
+  // A file in the tree is public.
+  if (images.length > 0 && post.readers !== undefined) throw new ImageError("a private post cannot have images yet");
   if (images.length > MAX_IMAGES) throw new ImageError(`a post can have at most ${MAX_IMAGES} images`);
   const cleaned = new Map<string, Uint8Array>();
   const shown: string[] = [];
@@ -76,26 +114,29 @@ export async function writeOwnPost(
   const body =
     shown.length === 0 ? post.text : [post.text.trimEnd(), ...shown].filter((t) => t !== "").join("\n\n") + "\n";
 
-  await keepOwnBytes(meDir, identity.publicKey);
-  const dir = path.join(meDir, identity.publicKey, "files");
-  const written: string[] = [];
-  try {
-    if (cleaned.size > 0) await fs.mkdir(dir, { recursive: true });
-    for (const [name, bytes] of cleaned) {
-      const file = path.join(dir, name);
-      // The name is the hash of the bytes, so a file already there is this image.
-      if (!(await exists(file))) written.push(file);
-      await fs.writeFile(file, bytes);
+  return changing(meDir, async () => {
+    await keepOwnBytes(meDir, identity.publicKey);
+    const dir = path.join(meDir, identity.publicKey, "files");
+    const written: string[] = [];
+    try {
+      if (cleaned.size > 0) await fs.mkdir(dir, { recursive: true });
+      for (const [name, bytes] of cleaned) {
+        const file = path.join(dir, name);
+        // The name is the hash of the bytes, so a file already there is this image.
+        if (!(await exists(file))) written.push(file);
+        await replaceFile(meDir, file, bytes);
+      }
+      return await writeOwnItem(meDir, identity, {
+        ...(post.title === undefined ? {} : { title: post.title }),
+        files: [...cleaned.keys()],
+        ...(post.readers === undefined ? {} : { readers: post.readers }),
+        body: new TextEncoder().encode(body),
+      });
+    } catch (e) {
+      for (const file of written) await fs.rm(file, { force: true });
+      throw e;
     }
-    return await writeOwnItem(meDir, identity, {
-      ...(post.title === undefined ? {} : { title: post.title }),
-      files: [...cleaned.keys()],
-      body: new TextEncoder().encode(body),
-    });
-  } catch (e) {
-    for (const file of written) await fs.rm(file, { force: true });
-    throw e;
-  }
+  });
 }
 
 /**
@@ -121,12 +162,14 @@ async function removingFiles(meDir: string, publicKey: string, remove: () => Pro
  * Returns whether there was anything to delete.
  */
 export async function removeOwnItem(meDir: string, publicKey: string, id: string): Promise<boolean> {
-  if (!ID.test(id)) throw new Error(`bad content id ${JSON.stringify(id)}`);
-  await keepOwnBytes(meDir, publicKey);
-  const dir = path.join(meDir, publicKey, id);
-  if (!(await exists(dir))) return false;
-  await removingFiles(meDir, publicKey, () => removeDirectory(dir));
-  return true;
+  return changing(meDir, async () => {
+    if (!ID.test(id)) throw new Error(`bad content id ${JSON.stringify(id)}`);
+    await keepOwnBytes(meDir, publicKey);
+    const dir = path.join(meDir, publicKey, id);
+    if (!(await exists(dir))) return false;
+    await removingFiles(meDir, publicKey, () => removeDirectory(dir));
+    return true;
+  });
 }
 
 /**
@@ -141,46 +184,82 @@ export async function removeOwnVersion(
   id: string,
   version: number,
 ): Promise<boolean> {
-  if (!ID.test(id)) throw new Error(`bad content id ${JSON.stringify(id)}`);
-  if (!Number.isSafeInteger(version) || version < 1) throw new Error(`bad version ${version}`);
-  await keepOwnBytes(meDir, publicKey);
-  const dir = path.join(meDir, publicKey, id);
-  const file = path.join(dir, `${version}.txt`);
-  if (!(await exists(file))) return false;
-  await removingFiles(meDir, publicKey, () => fs.rm(file));
-  if ((await fs.readdir(dir)).length === 0) await fs.rmdir(dir);
-  return true;
+  return changing(meDir, async () => {
+    if (!ID.test(id)) throw new Error(`bad content id ${JSON.stringify(id)}`);
+    if (!Number.isSafeInteger(version) || version < 1) throw new Error(`bad version ${version}`);
+    await keepOwnBytes(meDir, publicKey);
+    const dir = path.join(meDir, publicKey, id);
+    const file = path.join(dir, `${version}.txt`);
+    if (!(await exists(file))) return false;
+    await removingFiles(meDir, publicKey, () => fs.rm(file));
+    if ((await fs.readdir(dir)).length === 0) await fs.rmdir(dir);
+    return true;
+  });
+}
+
+/**
+ * Deletes one image from the user's own tree, when no item there uses it. A
+ * post that was cut short while it was saved can leave one. Returns whether it
+ * was there. Throws when an item uses it, or could.
+ */
+export async function removeOwnFile(meDir: string, publicKey: string, name: string): Promise<boolean> {
+  if (!FILE_NAME.test(name)) throw new Error(`bad image name ${JSON.stringify(name)}`);
+  return changing(meDir, async () => {
+    await keepOwnBytes(meDir, publicKey);
+    const file = path.join(meDir, publicKey, "files", name);
+    if (!(await exists(file))) return false;
+    if (!spareFiles(await readTree(meDir, publicKey)).includes(name)) {
+      throw new Error(
+        "a post of yours uses that image, or one that cannot be read could use it. Remove the post first, with " +
+          `"nntp2 item remove".`,
+      );
+    }
+    await fs.rm(file);
+    return true;
+  });
 }
 
 export interface ItemChange {
   /** The new title. Omit to keep the title; `null` removes it. */
   readonly title?: string | null;
   readonly body: Uint8Array<ArrayBuffer>;
+  /** Who can read the new version, besides the user. Give it for private content, and only for that. */
+  readonly readers?: readonly Reader[];
 }
 
 /**
  * Signs the next version of one piece of the user's own content, keeping its
- * `type` and every `ref`, and keeping earlier versions. Throws if the user
+ * `type` and every `ref`, and keeping earlier versions. What is private stays
+ * private, and what is public stays public. Throws if the user
  * has no content with that id, or if it is a reaction. An image stays in the
  * new version if the new text still shows it.
  */
 export async function editOwnItem(meDir: string, identity: Identity, id: string, change: ItemChange): Promise<ItemKey> {
-  if (!ID.test(id)) throw new Error(`bad content id ${JSON.stringify(id)}`);
-  await keepOwnBytes(meDir, identity.publicKey);
-  const versions = (await readTree(meDir, identity.publicKey)).items.filter((item) => item.key.id === id);
-  if (versions.length === 0) throw new Error(`you have no content ${id}`);
-  const latest = versions.reduce((a, b) => (b.key.version > a.key.version ? b : a));
-  if (isReaction(latest)) throw new Error("a reaction cannot be edited. Remove it and react again.");
-  const known = new Set(versions.flatMap((item) => item.files));
-  const title = change.title === undefined ? latest.title : (change.title ?? undefined);
-  return writeOwnItem(meDir, identity, {
-    id,
-    version: latest.key.version + 1,
-    type: latest.type,
-    refs: latest.refs,
-    files: filesIn(new TextDecoder().decode(change.body)).filter((name) => known.has(name)),
-    ...(title === undefined ? {} : { title }),
-    body: change.body,
+  return changing(meDir, async () => {
+    if (!ID.test(id)) throw new Error(`bad content id ${JSON.stringify(id)}`);
+    await keepOwnBytes(meDir, identity.publicKey);
+    const tree = await readTree(meDir, identity.publicKey, { encryption: await encryptionOf(identity) });
+    if (tree.sealed.some((item) => item.key.id === id))
+      throw new Error("your key does not open that, so it cannot be edited");
+    const versions = tree.items.filter((item) => item.key.id === id);
+    if (versions.length === 0) throw new Error(`you have no content ${id}`);
+    const latest = versions.reduce((a, b) => (b.key.version > a.key.version ? b : a));
+    if (isReaction(latest)) throw new Error("a reaction cannot be edited. Remove it and react again.");
+    if ((latest.to === undefined) !== (change.readers === undefined)) {
+      throw new Error("an edit cannot make private content public, or public content private");
+    }
+    const known = new Set(versions.flatMap((item) => item.files));
+    const title = change.title === undefined ? latest.title : (change.title ?? undefined);
+    return writeOwnItem(meDir, identity, {
+      id,
+      version: latest.key.version + 1,
+      type: latest.type,
+      refs: latest.refs,
+      files: filesIn(new TextDecoder().decode(change.body)).filter((name) => known.has(name)),
+      ...(title === undefined ? {} : { title }),
+      ...(change.readers === undefined ? {} : { readers: change.readers }),
+      body: change.body,
+    });
   });
 }
 
@@ -190,8 +269,8 @@ export function edited(version: number): string {
 }
 
 /** The user's reactions with `emoji` to the content `ref` names, whichever version. */
-async function ownReactions(meDir: string, publicKey: string, ref: Ref, emoji: string): Promise<Item[]> {
-  const { items } = await readTree(meDir, publicKey);
+async function ownReactions(meDir: string, identity: Identity, ref: Ref, emoji: string): Promise<Item[]> {
+  const { items } = await readTree(meDir, identity.publicKey, { encryption: await encryptionOf(identity) });
   return items.filter(
     (item) =>
       isReaction(item) &&
@@ -204,13 +283,26 @@ async function ownReactions(meDir: string, publicKey: string, ref: Ref, emoji: s
 /**
  * Adds the user's reaction `emoji` to the content `ref` names. If they already
  * have that emoji on that content, in any version, writes nothing and returns
- * undefined. See "Reactions" in docs/format.md.
+ * undefined. With `readers`, it is private, as in `NewItem`. See "Reactions" in docs/format.md.
  */
-export async function react(meDir: string, identity: Identity, ref: Ref, emoji: string): Promise<ItemKey | undefined> {
-  if (!isEmoji(emoji)) throw new Error(`${JSON.stringify(emoji)} is not one emoji`);
-  await keepOwnBytes(meDir, identity.publicKey);
-  if ((await ownReactions(meDir, identity.publicKey, ref, emoji)).length > 0) return undefined;
-  return writeOwnItem(meDir, identity, { type: REACTION_TYPE, refs: [ref], body: new TextEncoder().encode(emoji) });
+export async function react(
+  meDir: string,
+  identity: Identity,
+  ref: Ref,
+  emoji: string,
+  readers?: readonly Reader[],
+): Promise<ItemKey | undefined> {
+  return changing(meDir, async () => {
+    if (!isEmoji(emoji)) throw new Error(`${JSON.stringify(emoji)} is not one emoji`);
+    await keepOwnBytes(meDir, identity.publicKey);
+    if ((await ownReactions(meDir, identity, ref, emoji)).length > 0) return undefined;
+    return writeOwnItem(meDir, identity, {
+      type: REACTION_TYPE,
+      refs: [ref],
+      body: new TextEncoder().encode(emoji),
+      ...(readers === undefined ? {} : { readers }),
+    });
+  });
 }
 
 /**
@@ -218,12 +310,14 @@ export async function react(meDir: string, identity: Identity, ref: Ref, emoji: 
  * names, from their own tree. Returns how many it removed. Copies may remain.
  */
 export async function unreact(meDir: string, identity: Identity, ref: Ref, emoji: string): Promise<number> {
-  if (!isEmoji(emoji)) throw new Error(`${JSON.stringify(emoji)} is not one emoji`);
-  await keepOwnBytes(meDir, identity.publicKey);
-  const found = await ownReactions(meDir, identity.publicKey, ref, emoji);
-  const ids = new Set(found.map((item) => item.key.id));
-  for (const id of ids) await removeOwnItem(meDir, identity.publicKey, id);
-  return ids.size;
+  return changing(meDir, async () => {
+    if (!isEmoji(emoji)) throw new Error(`${JSON.stringify(emoji)} is not one emoji`);
+    await keepOwnBytes(meDir, identity.publicKey);
+    const found = await ownReactions(meDir, identity, ref, emoji);
+    const ids = new Set(found.map((item) => item.key.id));
+    for (const id of ids) await removeOwnItem(meDir, identity.publicKey, id);
+    return ids.size;
+  });
 }
 
 /** What to say after a reaction is taken back. See "Published is permanent" in the content skill. */

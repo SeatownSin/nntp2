@@ -1,16 +1,17 @@
 import { useEffect, useLayoutEffect, useRef } from "react";
+import { starter } from "../../src/shell.ts";
 import type { Status } from "../types.ts";
-import { ErrorText, PublicKey } from "./common.tsx";
+import { ErrorText, Notice, PublicKey } from "./common.tsx";
 import { ConnectionsBar } from "./Connections.tsx";
 import { Compose } from "./Compose.tsx";
 import { Feed } from "./Feed.tsx";
 import { content, moveFocus } from "./focus.ts";
-import { GitModeSwitch } from "./GitMode.tsx";
 import { Operations } from "./Operations.tsx";
 import { Preferences } from "./Preferences.tsx";
 import { Profile, Setup } from "./Profile.tsx";
 import { SyncBar } from "./Publish.tsx";
-import { useStatus } from "./queries.ts";
+import { useServer, useStatus } from "./queries.ts";
+import { Update } from "./Update.tsx";
 import { useConnectionFilter } from "./useConnectionFilter.ts";
 import { PAGES, usePage } from "./usePage.ts";
 import { useTheme } from "./useTheme.ts";
@@ -51,11 +52,11 @@ export function App() {
             <strong>{status.profile!.handle ?? "(no handle)"}</strong> <PublicKey id={status.profile!.publicKey} />
           </a>
         )}
-        {ready && <GitModeSwitch />}
         <a className="preferences" href={PAGES.preferences} aria-current={page === "preferences" ? "page" : undefined}>
           Preferences
         </a>
       </header>
+      <Stale />
       {ready ? (
         <Ready status={status} error={error} />
       ) : (
@@ -69,9 +70,29 @@ export function App() {
             error === null && <p className="muted">Working out who you are…</p>
           )}
           <Branch name={status?.branch} />
+          {/* Also under an error: an update may be what puts it right. */}
+          {(status !== undefined || error !== null) && <Update />}
         </main>
       )}
     </>
+  );
+}
+
+/** Says to start the app again when its code changed under it: the page and the server may no longer agree. */
+function Stale() {
+  const { data: server } = useServer();
+  const shell = useStatus().data?.shell ?? "sh";
+  return (
+    <div className="stale">
+      <Notice className="warning">
+        {server?.stale && (
+          <>
+            The code of nntp2 has changed since this app started. Stop the app in its terminal, and run{" "}
+            <code>{starter(shell)}</code> there.
+          </>
+        )}
+      </Notice>
+    </div>
   );
 }
 
@@ -103,6 +124,7 @@ function Ready({ status, error }: { status: Status; error: Error | null }) {
         <div className="foot">
           <Branch name={status.branch} />
           <Operations />
+          <Update />
         </div>
       </div>
       <div className="column">

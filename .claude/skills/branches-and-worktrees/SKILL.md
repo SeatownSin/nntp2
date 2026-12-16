@@ -58,9 +58,11 @@ work that runs at the same time as other work.
 1. Make a worktree with `scripts/worktree.sh <branch> [<user dir>]`. It
    creates the branch from `origin/main` in
    `../nntp2-worktrees/<branch>`, writes the worktree's `config/local.json`,
-   trusts its `mise.toml` and runs `npm ci`.
-2. A user directory holds `me/` and `connections/`. The default is the main
-   checkout, so the worktree acts as you. Pass a simulated user's directory,
+   trusts its `mise.toml` and runs `npm ci`. If one of these fails, it takes
+   the worktree and the branch away again, so it can be run again.
+2. A user directory holds `me/` and `connections/`. The default is the
+   user the main checkout acts as: the worktree gets a copy of its
+   `config/local.json`, with the paths written in full. Pass a simulated user's directory,
    such as `../nntp2-sim/brianKantor`, to act as them.
 3. A worktree has no `me/` or `connections/` of its own. Its
    `config/local.json` points at the user directory, and the key file follows

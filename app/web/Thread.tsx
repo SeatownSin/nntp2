@@ -1,3 +1,4 @@
+import { whoCanRead } from "../../src/privacy.ts";
 import type { ItemView, MissingView, ThreadView } from "../types.ts";
 import { PublicKey, when } from "./common.tsx";
 import { everyVersion, versionOf } from "./itemKey.ts";
@@ -32,7 +33,7 @@ export function Thread(props: { thread: ThreadView; depth: number; actions: Feed
       ) : (
         <Missing missing={thread.missing!} />
       )}
-      <Respond reactions={thread.reactions} refKey={ref} actions={actions} />
+      <Respond reactions={thread.reactions} refKey={ref} isPrivate={thread.item?.private} actions={actions} />
       {thread.replies.length > 0 && (
         <ul className={depth < MAX_INDENT ? "replies" : "replies flat"}>
           {thread.replies.map((r) => (
@@ -53,6 +54,7 @@ export function Thread(props: { thread: ThreadView; depth: number; actions: Feed
 /** One item. Other people's text is shown as text or as Markdown, never as HTML. */
 function Item(props: { item: ItemView; toVersion: number | undefined; parentVersion: number | undefined }) {
   const { item, toVersion, parentVersion } = props;
+  const readers = whoCanRead(item);
   const toEarlier = toVersion !== undefined && parentVersion !== undefined && toVersion < parentVersion;
   return (
     <>
@@ -64,6 +66,11 @@ function Item(props: { item: ItemView; toVersion: number | undefined; parentVers
           {toVersion !== undefined && (toEarlier ? " · to an earlier version" : ` · to version ${toVersion}`)}
         </span>
       </div>
+      {readers !== undefined && (
+        <p className="private small">
+          <strong>Private.</strong> {readers}
+        </p>
+      )}
       {item.title !== undefined && <h3>{item.title}</h3>}
       {item.text !== undefined ? (
         item.type.split(";")[0]!.trim().toLowerCase() === "text/markdown" ? (

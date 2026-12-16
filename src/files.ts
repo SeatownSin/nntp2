@@ -3,6 +3,10 @@
  * be read, and moving and deleting folders in a way that works on Windows.
  */
 import fs from "node:fs/promises";
+import type { Shell } from "./views.ts";
+
+/** The shell that the commands nntp2 shows are for on this computer. */
+export const SHELL: Shell = process.platform === "win32" ? "powershell" : "sh";
 
 export async function exists(file: string): Promise<boolean> {
   try {

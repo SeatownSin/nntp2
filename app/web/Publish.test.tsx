@@ -4,11 +4,13 @@ import type { PublishState } from "../types.ts";
 import { api } from "./api.ts";
 import { when } from "./common.tsx";
 import { summary, SyncBar } from "./Publish.tsx";
-import { BRIAN, connection, connections, MONDAY, PHIL, serve, show, TUESDAY, unpublished } from "./testing.tsx";
+import { BRIAN, connection, connections, ME, MONDAY, PHIL, serve, show, TUESDAY, unpublished } from "./testing.tsx";
 
 vi.mock("./api.ts");
 
-const change = (n: number) => ({ path: `items/${n}`, kind: "new", what: `post ${n}` }) as const;
+const change = (n: number, isPrivate = false) =>
+  ({ path: `items/${n}`, kind: "new", what: `post ${n}`, private: isPrivate }) as const;
+const SECRET = change(9, true);
 const PENDING = unpublished({ changes: [change(1)] });
 
 test.each([
@@ -39,7 +41,7 @@ const calls = () => ({
 
 describe("the bar", () => {
   test("says what is saved and not published, and lists each file", async () => {
-    await draw(unpublished({ changes: [change(1)], unpushed: 2, warnings: ["A large file."] }));
+    await draw(unpublished({ changes: [change(1)], unpushed: 2, unpushedPublic: 2, warnings: ["A large file."] }));
     expect(screen.getByTestId("publish-summary").textContent).toContain("1 change not published");
     const list = within(screen.getByTestId("unpublished"));
     expect(list.getByText("items/1")).toBeDefined();
@@ -78,6 +80,49 @@ describe("the bar", () => {
     show(<SyncBar />);
     expect((await screen.findByRole("alert")).textContent).toBe("not a repository");
     expect(enabled()).toEqual(["Fetch"]);
+  });
+});
+
+describe("a file that stops a publish", () => {
+  const item = { problem: "a/1.txt: no signature line", kind: "item", ref: "a/1", path: "a/1.txt" } as const;
+  const image = { problem: "files/b.png: not used", kind: "image", ref: "b.png", path: "files/b.png" } as const;
+  const other = "A secret is in the folder.";
+  const stopped = unpublished({ problems: [item.problem, other, image.problem], removable: [item, image] });
+  const list = () => within(screen.getByTestId("unpublished"));
+  const removeButtons = () => list().getAllByRole("button", { name: "Remove" });
+
+  test("has a button when it can be removed, which says what it is for", async () => {
+    await (await draw(stopped)).click(screen.getByTestId("publish-summary"));
+    expect(
+      removeButtons().map((b) => document.getElementById(b.getAttribute("aria-describedby")!)!.textContent),
+    ).toEqual([item.problem, image.problem]);
+  });
+
+  test.each([
+    ["Remove this file?", 0, item, () => vi.mocked(api.remove)],
+    ["Remove this image?", 1, image, () => vi.mocked(api.removeFile)],
+  ] as const)("%s is asked first, and only yes removes it", async (title, at, what, call) => {
+    vi.mocked(api.remove).mockResolvedValue({ threads: [] });
+    vi.mocked(api.removeFile).mockResolvedValue(unpublished());
+    const user = await draw(stopped);
+    await user.click(screen.getByTestId("publish-summary"));
+    await user.click(removeButtons()[at]!);
+    const dialog = () => within(screen.getByRole("dialog", { name: title }));
+    expect(dialog().getByText(what.path)).toBeDefined();
+    expect(dialog().getByText(/copies may remain/)).toBeDefined();
+    expect(dialog().getAllByRole("button")[0]!.textContent, "the first button gets the focus").toBe("Cancel");
+    expect(screen.getByTestId("unpublished").contains(screen.getByRole("dialog")), "the list is hidden").toBe(false);
+    await user.click(dialog().getByRole("button", { name: "Cancel" }));
+    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(document.activeElement).toBe(screen.getByTestId("publish-summary"));
+    expect(call()).not.toHaveBeenCalled();
+
+    vi.mocked(api.publishState).mockResolvedValue(unpublished());
+    await user.click(removeButtons()[at]!);
+    await user.click(dialog().getByRole("button", { name: "Remove" }));
+    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(call()).toHaveBeenCalledExactlyOnceWith(what.ref);
+    expect(await screen.findByText("Everything is published", { exact: false })).toBeDefined();
   });
 });
 
@@ -129,5 +174,74 @@ describe("publishing", () => {
     expect(calls()).toEqual({ publish: 1, fetch: 1 });
     expect(await screen.findByText("Everything is published", { exact: false })).toBeDefined();
     expect(button("Fetching…").disabled).toBe(true);
+  });
+});
+
+describe("the two questions", () => {
+  const BOTH = unpublished({ changes: [change(1), change(2), SECRET] });
+  const PUBLIC = `publish-without-asking ${ME} `;
+  const PRIVATE = `publish-private-without-asking ${ME} `;
+  const PERMANENT = /^Publishing is permanent\./;
+  const ENCRYPTED = /^Only the people you chose can open this\./;
+  const dialog = () => within(screen.getByRole("dialog", { name: "Publish" }));
+  const section = (name: string) => within(dialog().getByRole("region", { name }));
+
+  test("each section has its own list, warning and way to turn it off", async () => {
+    const user = await draw(BOTH);
+    vi.mocked(api.publish).mockResolvedValue(BOTH);
+    await user.click(button("Publish"));
+    expect(dialog().getAllByRole("region")).toHaveLength(2);
+    const [open, secret] = [section("Public"), section("Private")];
+    expect(open.getByText("items/1")).toBeDefined();
+    expect(open.queryByText("items/9")).toBeNull();
+    expect(open.getByText(PERMANENT)).toBeDefined();
+    expect(secret.getByText("items/9")).toBeDefined();
+    expect(secret.getByText(ENCRYPTED)).toBeDefined();
+    expect(secret.queryByText(PERMANENT)).toBeNull();
+
+    await user.click(open.getByRole("checkbox", { name: "Don't show this again" }));
+    expect(secret.getByRole<HTMLInputElement>("checkbox").checked).toBe(false);
+    await user.click(button("Publish now"));
+    expect(calls().publish).toBe(1);
+    await waitFor(() => expect(button("Publish").disabled).toBe(false));
+
+    // Someone who is tired of the question about public posts has not yet read the other.
+    await user.click(button("Publish"));
+    expect(dialog().getAllByRole("region")).toHaveLength(1);
+    expect(dialog().getByText(ENCRYPTED)).toBeDefined();
+    expect(dialog().getByText("Also publishes 2 public changes.")).toBeDefined();
+    expect(calls().publish, "nothing went out").toBe(1);
+    await user.click(section("Private").getByRole("checkbox"));
+    await user.click(button("Publish now"));
+    await waitFor(() => expect(button("Publish").disabled).toBe(false));
+    await user.click(button("Publish"));
+    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(calls().publish).toBe(3);
+  });
+
+  test("a section with nothing in it does not show, and does not ask", async () => {
+    localStorage.setItem(PUBLIC, "yes");
+    const user = await draw(PENDING);
+    await user.click(button("Publish"));
+    expect(screen.queryByRole("dialog"), "only the private question is on").toBeNull();
+    expect(calls().publish).toBe(1);
+  });
+
+  test("a box that was ticked changes nothing when the answer is no", async () => {
+    const user = await draw(unpublished({ changes: [SECRET] }));
+    await user.click(button("Publish"));
+    expect(dialog().queryByRole("region", { name: "Public" })).toBeNull();
+    await user.click(dialog().getByRole("checkbox"));
+    await user.click(dialog().getByRole("button", { name: "Cancel" }));
+    expect(localStorage.getItem(PRIVATE)).toBeNull();
+    expect(calls().publish).toBe(0);
+  });
+
+  test("a private commit that was not pushed asks, with the public one in a line", async () => {
+    localStorage.setItem(PUBLIC, "yes");
+    const user = await draw(unpublished({ unpushed: 2, unpushedPublic: 1, unpushedPrivate: 2 }));
+    await user.click(button("Publish"));
+    expect(section("Private").getByText("2 commits not pushed yet.")).toBeDefined();
+    expect(dialog().getByText("Also publishes 1 public change.")).toBeDefined();
   });
 });

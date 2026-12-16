@@ -1,7 +1,5 @@
 # Connections page
 
-After: read-anonymously
-
 ## Goal
 
 A page in the app where you set up the people you read, and test that you can

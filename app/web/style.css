@@ -85,50 +85,9 @@ header {
   color: var(--accent);
   text-decoration: none;
 }
-/* At the right of the header: the git mode, or "Preferences" when there is none. */
-header .git-mode,
-header :not(.git-mode) + .preferences {
+/* At the right of the header. */
+header .preferences {
   margin-left: auto;
-}
-.git-mode fieldset {
-  display: flex;
-  align-items: center;
-  gap: 2px;
-  margin: 0;
-  padding: 2px;
-  border: 1px solid var(--field);
-  border-radius: 8px;
-  width: fit-content;
-}
-/* Floated, or it would sit on the border and not beside the choices. */
-.git-mode legend {
-  float: left;
-  padding: 0 6px;
-  color: var(--muted);
-}
-.git-mode label {
-  margin: 0;
-  padding: 2px 10px;
-  border-radius: 6px;
-  cursor: pointer;
-}
-.git-mode label:has(:checked) {
-  background: var(--accent);
-  color: var(--on-accent);
-}
-.git-mode label:has(:focus-visible) {
-  outline: 2px solid var(--accent);
-  outline-offset: 2px;
-}
-/* Unseen and still there for the keyboard and for a screen reader. */
-.git-mode input {
-  position: absolute;
-  width: 1px;
-  margin: 0;
-  opacity: 0;
-}
-.git-mode p {
-  margin: 4px 0 0;
 }
 .setup {
   max-width: 720px;
@@ -209,18 +168,37 @@ header :not(.git-mode) + .preferences {
 .operations .detail {
   color: var(--err);
 }
-.answer {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
+/* Which version runs, under the box above. */
+.update {
+  margin-top: 8px;
+  padding: 8px 10px;
+  border: 1px solid var(--raised);
+  border-radius: 8px;
+  background: var(--card);
+}
+.update > div > p {
+  margin: 0 0 6px;
+}
+/* Every change that an update brings. There can be many. */
+.updates {
+  margin: 8px 0;
+  padding-left: 20px;
+  max-height: 40vh;
+  overflow-y: auto;
+}
+.stale p {
+  margin: 12px 20px 0;
+}
+/* What is public and what is private, apart, where something is published. */
+.publish-section {
   margin-top: 16px;
 }
-/* At the left to see, and after the buttons for the keyboard. */
-.answer .check {
-  order: -1;
+.publish-section h2 {
+  font-size: 1.0625rem;
   margin: 0;
+}
+.publish-section .check {
+  margin-top: 4px;
 }
 .check {
   display: flex;
@@ -401,6 +379,24 @@ form .row {
 }
 .look .check {
   margin-top: 6px;
+}
+.readers fieldset {
+  margin: 8px 0 0;
+  padding: 0;
+  border: 0;
+}
+.readers legend {
+  padding: 0;
+}
+.readers .check {
+  margin-top: 4px;
+}
+/* Under the name it is about, and not under its box. */
+.readers .check + .muted {
+  margin: 0 0 0 24px;
+}
+.readers > p {
+  margin: 8px 0 0;
 }
 .more {
   margin-top: 12px;
@@ -608,6 +604,9 @@ button.summary.stopped {
 #unpublished p {
   margin: 4px 0;
 }
+#unpublished li {
+  overflow-wrap: anywhere;
+}
 /*
  * Anchor positioning, which not every browser has: each hangs from its button.
  * Elsewhere the list is below the header, and the emoji are in the middle of
@@ -696,6 +695,9 @@ button.summary.stopped {
   padding: 6px 0;
 }
 .posts h3 {
+  margin: 4px 0 0;
+}
+.posts .private {
   margin: 4px 0 0;
 }
 .posts .text {

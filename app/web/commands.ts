@@ -4,24 +4,10 @@
  * gives, and each path in it is quoted for that shell: a folder such as
  * `C:\Users\Brian Kantor`, or `/Users/Brian Kantor`, has a space in it.
  */
+import { quote } from "../../src/shell.ts";
 import type { Shell } from "../types.ts";
 
-/**
- * Where to paste the commands. They are PowerShell's on Windows, and the
- * command prompt there reads them otherwise.
- */
-export function terminal(shell: Shell): string {
-  return shell === "powershell" ? "PowerShell" : "a terminal";
-}
-
-/** `word` as the shell reads it back: as it is when nothing in it means anything to the shell, else in quotes. */
-export function quote(shell: Shell, word: string): string {
-  if (shell === "powershell") {
-    // PowerShell ends a quoted word at a curly quote too, and reads any of them twice as one.
-    return /^[\w\\/.:-]+$/.test(word) ? word : `'${word.replaceAll(/['\u2018\u2019\u201A\u201B]/g, "$&$&")}'`;
-  }
-  return /^[\w/.:@%+=,-]+$/.test(word) ? word : `'${word.replaceAll("'", `'\\''`)}'`;
-}
+export { quote, terminal } from "../../src/shell.ts";
 
 /** Where the last name in a path starts. Windows takes "\" and "/" alike. */
 function lastSeparator(shell: Shell, p: string): number {

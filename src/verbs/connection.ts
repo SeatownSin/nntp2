@@ -13,8 +13,8 @@ import { gitAddress } from "../githubaddress.ts";
 import { GitHubError } from "../github.ts";
 import { dirName } from "../profile.ts";
 import { troubleshoot } from "../troubleshoot.ts";
-import type { Connections, Disconnected, FoundConnections, GitMode, Troubleshooting } from "../views.ts";
-import { gitField, nothing, trimmedField } from "./input.ts";
+import type { Connections, Disconnected, FoundConnections, Troubleshooting } from "../views.ts";
+import { nothing, onlyFields, trimmedField } from "./input.ts";
 import { defineVerb, type Paths, readyUser, Refused, refusing } from "./verb.ts";
 
 async function list(paths: Paths): Promise<Connections> {
@@ -29,28 +29,30 @@ export const connectionList = defineVerb<void, Connections>({
   run: list,
 });
 
-export const connectionFind = defineVerb<{ who: string; git: GitMode }, FoundConnections>({
+export const connectionFind = defineVerb<{ who: string }, FoundConnections>({
   thing: "connection",
   action: "find",
   changes: false,
   network: true,
   input(given) {
+    onlyFields(given, "who");
     const who = trimmedField(given, "who");
     if (who === undefined) throw new Refused("give a GitHub username, or the address of their repository");
-    return { who, git: gitField(given) };
+    return { who };
   },
-  async run(paths, { who, git }) {
+  async run(paths, { who }) {
     const { profile } = await readyUser(paths);
-    return refusing(findConnections(profile, who, paths.branch, git), ConnectError, GitHubError);
+    return refusing(findConnections(profile, who, paths.branch), ConnectError, GitHubError);
   },
 });
 
-/** The new connection is the last in the list, as its line is in the profile. */
+/** The new connection is the last in the list. */
 export const connectionCreate = defineVerb<ConnectRequest, Connections>({
   thing: "connection",
   action: "create",
   changes: true,
   input(given) {
+    onlyFields(given, "location", "alias", "key");
     const location = trimmedField(given, "location");
     const alias = trimmedField(given, "alias");
     const key = trimmedField(given, "key");
@@ -59,13 +61,18 @@ export const connectionCreate = defineVerb<ConnectRequest, Connections>({
       location: gitAddress(location),
       ...(alias === undefined ? {} : { alias }),
       ...(key === undefined ? {} : { key }),
-      git: gitField(given),
     };
   },
   async run(paths, request) {
     const { identity } = await readyUser(paths);
-    await refusing(connect(paths.meDir, identity, paths.connectionsDir, request, paths.branch), ConnectError);
-    return list(paths);
+    const added = await refusing(
+      connect(paths.meDir, identity, paths.connectionsDir, request, paths.branch),
+      ConnectError,
+    );
+    const { connections, strays } = await list(paths);
+    // Put last here: another one can have been added since, and the user checks the key of this one.
+    const others = connections.filter((c) => c.connection.publicKey !== added.connection.publicKey);
+    return { connections: [...others, added], strays };
   },
 });
 
@@ -91,14 +98,14 @@ export const connectionRemove = defineVerb<{ name: string }, Disconnected>({
   },
 });
 
-export const connectionPull = defineVerb<{ git: GitMode }, Connections>({
+export const connectionPull = defineVerb<void, Connections>({
   thing: "connection",
   action: "pull",
   changes: true,
-  input: (given) => ({ git: gitField(given) }),
-  async run(paths, { git }) {
+  input: (given) => onlyFields(given),
+  async run(paths) {
     const { profile } = await readyUser(paths);
-    return refreshConnections(paths.connectionsDir, profile.connections, paths.branch, git);
+    return refreshConnections(paths.connectionsDir, profile.connections, paths.branch);
   },
 });
 

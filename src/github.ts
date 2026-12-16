@@ -1,17 +1,15 @@
 /**
  * What only GitHub can do: making the user's content repository, and listing
- * the repositories of an account. It goes through GitHub's own command-line
- * tool, `gh`, which holds the user's sign-in, and for what is public also
- * straight to GitHub's API. This is the only file that does either, apart
- * from git itself running `gh`. Any other host works too: the user makes the
- * repository there and gives its URL.
+ * the repositories of an account. The first goes through GitHub's own
+ * command-line tool, `gh`, which holds the user's sign-in. The second asks
+ * GitHub's API with no sign-in, as everything that reads does. This is the only
+ * file that does either, apart from git itself running `gh` for a push. Any
+ * other host works too: the user makes the repository there and gives its URL.
  */
 import { execFile } from "node:child_process";
+import { SHELL } from "./files.ts";
 import { githubRepository, httpsAddress } from "./githubaddress.ts";
-import type { GitMode } from "./views.ts";
-
-/** The script that installs what nntp2 needs, as this system runs it. */
-export const INSTALLER = process.platform === "win32" ? "install\\install.cmd" : "install/install.sh";
+import { installer } from "./shell.ts";
 
 /** GitHub could not be asked, or said no. The message says what to do. */
 export class GitHubError extends Error {}
@@ -32,7 +30,7 @@ function gh(args: readonly string[], missing?: RegExp): Promise<string | undefin
       else if (error.code === "ENOENT") {
         reject(
           new GitHubError(
-            `GitHub's command-line tool, gh, is not installed. Run ${INSTALLER}, or find or make the repository on github.com and give its URL.`,
+            `GitHub's command-line tool, gh, is not installed. Run ${installer(SHELL)}, or find or make the repository on github.com and give its URL.`,
           ),
         );
       } else if (error.code === 4) {
@@ -47,9 +45,9 @@ function gh(args: readonly string[], missing?: RegExp): Promise<string | undefin
   });
 }
 
-/** `<account>/<name>` in the account that `gh` is signed in to. */
+/** `<account>/<name>` in the account that `gh` is signed in to. Throws when there is none. */
 export async function inYourAccount(name: string): Promise<string> {
-  return `${await signedInAs()}/${name}`;
+  return `${(await gh(["api", "user", "--jq", ".login"])) ?? ""}/${name}`;
 }
 
 /** The repository `<account>/<name>`, or undefined if GitHub has none. */
@@ -71,10 +69,10 @@ export async function createRepository(fullName: string): Promise<void> {
 
 const API = "https://api.github.com/";
 
-/** Asks GitHub's API without `gh`. Throws when GitHub cannot be reached. */
-function web(path: string, headers: Record<string, string> = {}): Promise<Response> {
+/** Asks GitHub's API with no sign-in. Throws when GitHub cannot be reached. */
+function web(path: string): Promise<Response> {
   return fetch(API + path, {
-    headers: { accept: "application/vnd.github+json", "user-agent": "nntp2", ...headers },
+    headers: { accept: "application/vnd.github+json", "user-agent": "nntp2" },
     signal: AbortSignal.timeout(15_000),
   });
 }
@@ -89,31 +87,24 @@ async function webJson(path: string): Promise<unknown> {
   }
   if (answer.status === 404) return undefined;
   if (answer.status === 403 || answer.status === 429) {
-    throw new GitHubError("GitHub answers only so many questions an hour from someone not signed in.");
+    throw new GitHubError(
+      `GitHub answers only so many questions an hour from someone not signed in. ${tryAgain(answer)} Until then, give the address of their repository.`,
+    );
   }
   if (!answer.ok) throw new GitHubError(`GitHub answered with the error ${answer.status}.`);
   return answer.json();
 }
 
-async function ghJson(path: string): Promise<unknown> {
-  const answer = await gh(["api", path], /HTTP 404/);
-  return answer === undefined ? undefined : (JSON.parse(answer) as unknown);
-}
-
-/** What GitHub's API has at `path`, asked the way `mode` says first and then the other. */
-async function ask(path: string, mode: GitMode): Promise<unknown> {
-  const [first, second] = mode === "https" ? [webJson, ghJson] : [ghJson, webJson];
-  try {
-    return await first(path);
-  } catch (e) {
-    if (!(e instanceof GitHubError)) throw e;
-    try {
-      return await second(path);
-    } catch (other) {
-      if (!(other instanceof GitHubError)) throw other;
-      throw new GitHubError(`${e.message} Asked another way: ${other.message}`);
-    }
-  }
+/**
+ * When GitHub's hourly limit ends, as a sentence that says what to do. It says
+ * how long and not a clock time, because the user's time zone is not known here.
+ */
+function tryAgain(answer: Response): string {
+  // In seconds since 1970, as GitHub gives it.
+  const reset = Number(answer.headers.get("x-ratelimit-reset") ?? NaN) * 1000;
+  if (Number.isNaN(reset)) return "Try again in an hour.";
+  const minutes = Math.max(1, Math.ceil((reset - Date.now()) / 60_000));
+  return minutes === 1 ? "Try again in 1 minute." : `Try again in ${minutes} minutes.`;
 }
 
 const PAGE = 100;
@@ -125,10 +116,10 @@ const PAGES = 10;
  * content repositories are by convention, the latest pushed to first.
  * Undefined when GitHub has no such account.
  */
-export async function contentRepositories(account: string, mode: GitMode): Promise<string[] | undefined> {
+export async function contentRepositories(account: string): Promise<string[] | undefined> {
   const found: string[] = [];
   for (let page = 1; page <= PAGES; page++) {
-    const listed = await ask(`users/${account}/repos?sort=pushed&per_page=${PAGE}&page=${page}`, mode);
+    const listed = await webJson(`users/${account}/repos?sort=pushed&per_page=${PAGE}&page=${page}`);
     if (listed === undefined) return undefined;
     if (!Array.isArray(listed)) throw new GitHubError("GitHub did not answer with a list of repositories.");
     for (const { full_name: name } of listed as { full_name?: unknown }[]) {
@@ -148,20 +139,5 @@ export async function unreachable(): Promise<string | undefined> {
   } catch (e) {
     const cause = e instanceof Error && e.cause instanceof Error ? e.cause.message : undefined;
     return cause ?? (e instanceof Error ? e.message : String(e));
-  }
-}
-
-/** The account that `gh` is signed in to. Throws a `GitHubError` that says what to do when there is none. */
-export async function signedInAs(): Promise<string> {
-  return (await gh(["api", "user", "--jq", ".login"])) ?? "";
-}
-
-/** Whether GitHub takes `token`. Undefined when it could not be asked. */
-export async function takesToken(token: string): Promise<boolean | undefined> {
-  try {
-    const { status } = await web("user", { authorization: `Bearer ${token}` });
-    return status === 401 ? false : status === 200 ? true : undefined;
-  } catch {
-    return undefined;
   }
 }

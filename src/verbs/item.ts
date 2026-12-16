@@ -1,38 +1,57 @@
 /** The user's own posts and replies, once they are written. */
 import type { Identity } from "../keys.ts";
+import type { Profile } from "../profile.ts";
 import { formatRef } from "../ref.ts";
 import { editOwnItem, removeOwnItem, removeOwnVersion } from "../own/items.ts";
 import type { Feed, Signed } from "../views.ts";
 import { feedOf } from "./feed.ts";
-import { type OwnRef, ownRefField, textField, titleField } from "./input.ts";
+import { flagField, type OwnRef, ownRefField, textField, titleField } from "./input.ts";
+import { notesOf, readersOf, sameReaders } from "./readers.ts";
 import { defineVerb, type Paths, readyUser, Refused, refusing } from "./verb.ts";
 
-/** The user's identity. Refuses a `ref` to someone else's content. */
-async function ownerOf(paths: Paths, ref: OwnRef): Promise<Identity> {
-  const { identity } = await readyUser(paths);
-  if (ref.author !== undefined && ref.author !== identity.publicKey) {
+/** The user. Refuses a `ref` to someone else's content. */
+async function ownerOf(paths: Paths, ref: OwnRef): Promise<{ identity: Identity; profile: Profile }> {
+  const user = await readyUser(paths);
+  if (ref.author !== undefined && ref.author !== user.identity.publicKey) {
     throw new Refused(`that is ${ref.author}'s content. You can change only your own.`);
   }
-  return identity;
+  return user;
 }
 
-/** Without a title it stays as it was, and an empty one removes it. */
-export const itemEdit = defineVerb<{ ref: OwnRef; title?: string; text: string }, Signed>({
+/**
+ * Without a title it stays as it was, and an empty one removes it. What is
+ * private keeps its readers. If one of them cannot be reached now, this
+ * refuses and names them, unless `leaveOut` says to sign it without them.
+ */
+export const itemEdit = defineVerb<{ ref: OwnRef; title?: string; text: string; leaveOut: boolean }, Signed>({
   thing: "item",
   action: "edit",
   changes: true,
   input(given) {
     const title = titleField(given);
-    return { ref: ownRefField(given), ...(title === undefined ? {} : { title }), text: textField(given) };
+    return {
+      ref: ownRefField(given),
+      ...(title === undefined ? {} : { title }),
+      text: textField(given),
+      leaveOut: flagField(given, "leaveOut"),
+    };
   },
-  async run(paths, { ref, title, text }) {
-    const identity = await ownerOf(paths, ref);
+  async run(paths, { ref, title, text, leaveOut }) {
+    const user = await ownerOf(paths, ref);
+    const who = await sameReaders(paths, user, { author: user.identity.publicKey, id: ref.id });
+    if (who.leftOut.length > 0 && !leaveOut) {
+      throw new Refused(
+        `you do not have the encryption key of everyone who could read this, so they could not read the new version: ` +
+          `${who.leftOut.join(", ")}. Fetch your connections, or leave them out (--leave-out).`,
+      );
+    }
     const change = {
       ...(title === undefined ? {} : { title: title === "" ? null : title }),
       body: new TextEncoder().encode(text),
+      ...readersOf(who),
     };
-    const key = await refusing(editOwnItem(paths.meDir, identity, ref.id, change));
-    return { key: formatRef(key), feed: await feedOf(paths) };
+    const key = await refusing(editOwnItem(paths.meDir, user.identity, ref.id, change));
+    return { key: formatRef(key), feed: await feedOf(paths), ...notesOf(who) };
   },
 });
 
@@ -43,7 +62,7 @@ export const itemRemove = defineVerb<{ ref: OwnRef }, Feed>({
   changes: true,
   input: (given) => ({ ref: ownRefField(given) }),
   async run(paths, { ref }) {
-    const { publicKey } = await ownerOf(paths, ref);
+    const { publicKey } = (await ownerOf(paths, ref)).identity;
     const { id, version } = ref;
     const found =
       version === undefined

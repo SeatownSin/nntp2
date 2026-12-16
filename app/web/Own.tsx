@@ -1,5 +1,6 @@
 import type { ItemView } from "../types.ts";
 import { Dialog } from "./common.tsx";
+import { SameReaders } from "./Readers.tsx";
 import type { FeedActions } from "./useFeedActions.ts";
 import { useOwn } from "./useOwn.ts";
 
@@ -39,6 +40,7 @@ export function Own(props: { item: ItemView; isPost: boolean; actions: FeedActio
           rows={3}
           required
         />
+        <SameReaders of={item.private} what="edit" />
         <div className="row">
           <button type="submit" disabled={!own.canSave}>
             Save

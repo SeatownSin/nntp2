@@ -5,9 +5,21 @@
 import { spawnSync } from "node:child_process";
 import fs from "node:fs/promises";
 import path from "node:path";
-import { exists, isMissing, removeDirectory } from "../files.ts";
-import { isIgnored, isRepository, isTracked } from "../git.ts";
+import { exists, isMissing, removeDirectory, SHELL } from "../files.ts";
+import {
+  blobNames,
+  type Committed,
+  isIgnored,
+  isRepository,
+  isTracked,
+  publishedBase,
+  publishedFiles,
+  unpushedFiles,
+} from "../git.ts";
 import { type Identity, loadIdentity, newIdentity } from "../keys.ts";
+import { inOrder, quote } from "../shell.ts";
+import { changing } from "./lock.ts";
+import { replaceFile } from "./write.ts";
 
 /** Whether `file` is `dir` or somewhere under it. */
 export function inside(dir: string, file: string): boolean {
@@ -20,20 +32,81 @@ function forGit(dir: string, file: string): string {
   return path.relative(dir, file).split(path.sep).join("/");
 }
 
+const notIgnored = (meDir: string, keyFile: string) =>
+  `git does not ignore ${keyFile}. Add it to ${path.join(meDir, ".gitignore")}.`;
+
+const tracked = (meDir: string, rel: string) =>
+  "Git tracks your key file. This command makes it stop, and keeps the file: " +
+  inOrder(SHELL, [`cd ${quote(SHELL, meDir)}`, `git rm --cached ${quote(SHELL, rel)}`]);
+
 /**
  * Throws unless git ignores the key file and does not track it. A key file
- * outside the content repository is safe from it. Call this before any
- * commit or push of the content repository.
+ * outside the content repository is safe from it. This says nothing about
+ * commits that are there already: before a push, use `keyState`.
  */
 export function checkKeyIgnored(meDir: string, keyFile: string): void {
   if (!inside(meDir, keyFile)) return;
   const rel = forGit(meDir, keyFile);
   if (!isIgnored(meDir, rel)) {
-    throw new Error(`git does not ignore ${keyFile}. Add it to ${path.join(meDir, ".gitignore")}.`);
+    throw new Error(notIgnored(meDir, keyFile));
   }
   if (isTracked(meDir, rel)) {
-    throw new Error(`git tracks ${keyFile}. Remove it from the repository with "git rm --cached".`);
+    throw new Error(tracked(meDir, rel));
   }
+}
+
+/** Tells whether a file in a commit is the key, under any name and with any line ending. */
+async function keyFinder(keyFile: string): Promise<(file: Committed) => boolean> {
+  const raw = await fs.readFile(keyFile, "latin1");
+  const secret = raw.trim();
+  const contents = new Set([raw, secret, `${secret}\n`, `${secret}\r\n`]);
+  const names = new Set([...contents].flatMap((c) => blobNames(Buffer.from(c, "latin1"))));
+  return (file) => !file.removed && names.has(file.blob);
+}
+
+/**
+ * What is wrong when a commit of `tip` that is not published holds the key,
+ * even if a later one removed it: a push sends them all. An older key counts
+ * too, when it was at the key file's path. Does not find a secret inside a
+ * longer file. Throws when git fails.
+ */
+export async function keyInUnpushed(meDir: string, keyFile: string, tip = "HEAD"): Promise<string | undefined> {
+  const isKey = await keyFinder(keyFile);
+  const at = inside(meDir, keyFile) ? forGit(meDir, keyFile) : undefined;
+  const held = unpushedFiles(meDir, tip).some((files) => files.some((f) => isKey(f) || (!f.removed && f.path === at)));
+  if (!held) return undefined;
+  const base = publishedBase(meDir);
+  // `read-tree` and not `rm --cached`, which refuses when a file has changed since the commit.
+  const undo = base === undefined ? ["git update-ref -d HEAD", "git read-tree --empty"] : [`git reset ${base}`];
+  return (
+    "A commit that is not published yet holds your private key. This command undoes the commits that are not " +
+    `published, and your files stay as they are: ${inOrder(SHELL, [`cd ${quote(SHELL, meDir)}`, ...undo])}`
+  );
+}
+
+/**
+ * Whether the key is safe from a publish: what must stop one, and what the
+ * user must know. A key that is published already does not stop one, because
+ * that would protect nothing. Throws when git fails.
+ */
+export async function keyState(meDir: string, keyFile: string): Promise<{ problems: string[]; warnings: string[] }> {
+  const problems: string[] = [];
+  const rel = inside(meDir, keyFile) ? forGit(meDir, keyFile) : undefined;
+  if (rel !== undefined && !isIgnored(meDir, rel)) problems.push(notIgnored(meDir, keyFile));
+  // Only this key, and not an older one at its path: the user may have replaced that one for this reason.
+  const published = publishedFiles(meDir)
+    .flat()
+    .some(await keyFinder(keyFile));
+  const held = await keyInUnpushed(meDir, keyFile);
+  if (held !== undefined) problems.push(held);
+  else if (rel !== undefined && !published && isTracked(meDir, rel)) problems.push(tracked(meDir, rel));
+  const warnings = published
+    ? [
+        "Your private key has been published. Anyone can have a copy and sign as you, and removing it from the " +
+          "repository does not change that. Make a new identity, and tell the people who follow you.",
+      ]
+    : [];
+  return { problems, warnings };
 }
 
 /**
@@ -43,13 +116,15 @@ export function checkKeyIgnored(meDir: string, keyFile: string): void {
  */
 export async function ignoreKeyFile(meDir: string, keyFile: string): Promise<void> {
   if (!inside(meDir, keyFile)) return;
-  const rel = forGit(meDir, keyFile);
-  if (isIgnored(meDir, rel)) return;
-  const pattern = "/" + rel;
-  const ignore = path.join(meDir, ".gitignore");
-  const before = (await exists(ignore)) ? await fs.readFile(ignore, "utf8") : "";
-  const gap = before === "" || before.endsWith("\n") ? "" : "\n";
-  await fs.writeFile(ignore, `${before}${gap}# Your private key. Never commit it.\n${pattern}\n`);
+  await changing(meDir, async () => {
+    const rel = forGit(meDir, keyFile);
+    if (isIgnored(meDir, rel)) return;
+    const pattern = "/" + rel;
+    const ignore = path.join(meDir, ".gitignore");
+    const before = (await exists(ignore)) ? await fs.readFile(ignore, "utf8") : "";
+    const gap = before === "" || before.endsWith("\n") ? "" : "\n";
+    await replaceFile(meDir, ignore, `${before}${gap}# Your private key. Never commit it.\n${pattern}\n`);
+  });
 }
 
 /**
@@ -59,25 +134,27 @@ export async function ignoreKeyFile(meDir: string, keyFile: string): Promise<voi
  */
 export async function createKeyFile(meDir: string, keyFile: string): Promise<Identity> {
   const already = new Error(`${keyFile} already exists. Not overwriting it.`);
-  if (await exists(keyFile)) throw already;
-  if (inside(meDir, keyFile)) {
-    if (!isRepository(meDir)) {
-      throw new Error(`${meDir} is not a git repository. Clone your content repository there first.`);
+  return changing(meDir, async () => {
+    if (await exists(keyFile)) throw already;
+    if (inside(meDir, keyFile)) {
+      if (!isRepository(meDir)) {
+        throw new Error(`${meDir} is not a git repository. Clone your content repository there first.`);
+      }
+      await ignoreKeyFile(meDir, keyFile);
+      checkKeyIgnored(meDir, keyFile);
     }
-    await ignoreKeyFile(meDir, keyFile);
-    checkKeyIgnored(meDir, keyFile);
-  }
-  const identity = await newIdentity();
-  await fs.mkdir(path.dirname(keyFile), { recursive: true });
-  if (process.platform !== "win32") {
-    // "wx" fails if the file appeared since the check above.
-    await fs.writeFile(keyFile, identity.secret + "\n", { flag: "wx", mode: 0o600 });
+    const identity = await newIdentity();
+    await fs.mkdir(path.dirname(keyFile), { recursive: true });
+    if (process.platform !== "win32") {
+      // "wx" fails if the file appeared since the check above.
+      await fs.writeFile(keyFile, identity.secret + "\n", { flag: "wx", mode: 0o600 });
+      return identity;
+    }
+    await emptyPrivateFileOnWindows(keyFile, already);
+    // "r+" writes into the file that was made, and fails if it is gone.
+    await fs.writeFile(keyFile, identity.secret + "\n", { flag: "r+" });
     return identity;
-  }
-  await emptyPrivateFileOnWindows(keyFile, already);
-  // "r+" writes into the file that was made, and fails if it is gone.
-  await fs.writeFile(keyFile, identity.secret + "\n", { flag: "r+" });
-  return identity;
+  });
 }
 
 /**

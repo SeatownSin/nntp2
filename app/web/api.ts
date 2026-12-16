@@ -1,12 +1,13 @@
 /** Calls the local app's server. Every call returns parsed JSON or throws. */
 import type {
   ApiError,
+  AppState,
   Connections,
   Feed,
   FoundConnections,
-  GitMode,
   PublishState,
   Reacted,
+  ServerState,
   Signed,
   Status,
   Troubleshooting,
@@ -33,30 +34,49 @@ export const api = {
   status: () => call<Status>("GET", "identity/show"),
   /** Makes the repository in the user's GitHub account, unless it is there already, and clones it. */
   createRepository: (name: string) => call<Status>("POST", "repository/create", { name }),
-  init: (location: string) => call<Status>("POST", "repository/init", { location }),
+  /** `push` is the address to push to, when it is not the one people read. */
+  init: (request: { location: string; push?: string }) => call<Status>("POST", "repository/init", request),
   keygen: () => call<Status>("POST", "identity/create"),
   profile: (change: { handle?: string; bio?: string }) => call<Status>("POST", "identity/set", change),
   connections: () => call<Connections>("GET", "connection/list"),
   /** `who` is a username on GitHub or an address. */
-  find: (request: { who: string; git: GitMode }) => call<FoundConnections>("POST", "connection/find", request),
-  connect: (request: { location: string; alias?: string; key?: string; git: GitMode }) =>
+  find: (who: string) => call<FoundConnections>("POST", "connection/find", { who }),
+  connect: (request: { location: string; alias?: string; key?: string }) =>
     call<Connections>("POST", "connection/create", request),
-  refresh: (request: { git: GitMode }) => call<Connections>("POST", "connection/pull", request),
+  refresh: () => call<Connections>("POST", "connection/pull"),
   /** `who` is a connection's public key or an address. */
   troubleshoot: (who: string) => call<Troubleshooting>("POST", "connection/troubleshoot", { who }),
   /** `name` is what the connection is called, or its public key. */
   disconnect: (name: string) => call<Connections>("POST", "connection/remove", { name }),
   feed: () => call<Feed>("GET", "feed/show"),
-  post: (request: { title?: string; text: string; images: readonly PostImage[] }) =>
-    call<Signed>("POST", "post/create", request),
+  /** With `private`, only you and the public keys in `to` can read it. */
+  post: (request: {
+    title?: string;
+    text: string;
+    images: readonly PostImage[];
+    private?: boolean;
+    to?: readonly string[];
+  }) => call<Signed>("POST", "post/create", request),
   reply: (request: { ref: string; text: string }) => call<Signed>("POST", "reply/create", request),
   react: (request: { ref: string; emoji: string }) => call<Reacted>("POST", "reaction/create", request),
   unreact: (request: { ref: string; emoji: string }) => call<Feed>("POST", "reaction/remove", request),
-  edit: (request: { ref: string; title?: string; text: string }) => call<Signed>("POST", "item/edit", request),
+  /** `leaveOut` signs a private one again although some of its readers cannot be reached. */
+  edit: (request: { ref: string; title?: string; text: string; leaveOut?: boolean }) =>
+    call<Signed>("POST", "item/edit", request),
   /** Removes every version when `ref` names none, and otherwise only the one it names. */
   remove: (ref: string) => call<Feed>("POST", "item/remove", { ref }),
+  /** Removes an image of yours that no post uses. */
+  removeFile: (name: string) => call<PublishState>("POST", "file/remove", { name }),
   publishState: () => call<PublishState>("GET", "repository/changes"),
   /** Signs your files in an older format again, in the newest. Publishes nothing. */
   upgrade: () => call<PublishState>("POST", "repository/upgrade"),
   publish: () => call<PublishState>("POST", "repository/publish", { confirm: true }),
+  /** Which version of nntp2 this is, and what is new as far as it knows. */
+  app: () => call<AppState>("GET", "app/show"),
+  /** Asks where nntp2 came from whether there is anything new. */
+  checkApp: () => call<AppState>("POST", "app/check"),
+  /** Gets the new version. The server restarts once it has answered, with the state from before that. */
+  updateApp: (commit: string) => call<AppState>("POST", "app/update", { commit }),
+  /** The one route that is no verb: about the server that answers. */
+  server: () => call<ServerState>("GET", "server"),
 };

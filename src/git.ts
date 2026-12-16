@@ -3,11 +3,12 @@
  * committing and pushing your own, and cloning and fetching connections. Node only: a browser has no git.
  */
 import { execFile, spawnSync } from "node:child_process";
+import { createHash } from "node:crypto";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { githubRepository, httpsAddress, sshAddress } from "./githubaddress.ts";
-import type { Change, GitMode } from "./views.ts";
+import { githubRepository, httpsAddress } from "./githubaddress.ts";
+import type { Change } from "./views.ts";
 
 /**
  * Makes git fail where it would ask for a password. What is typed would go to
@@ -58,8 +59,9 @@ export function isTracked(dir: string, file: string): boolean {
 }
 
 /**
- * Git must never stop to ask for a password or a host key: there may be no
- * terminal, and a connection's repository that needs one is simply unreachable.
+ * The environment for pushing to your own repository, signed in however git on
+ * this computer is, or with the token. Git must never stop to ask for a
+ * password or a host key: there may be no terminal.
  */
 export function quietEnv(env: NodeJS.ProcessEnv = process.env): NodeJS.ProcessEnv {
   return {
@@ -130,70 +132,54 @@ function moreConfig(env: NodeJS.ProcessEnv, settings: readonly (readonly [string
   return out;
 }
 
-/** A way to reach a repository on GitHub. SSH is never a mode: it is tried when the others fail. */
-export type Way = GitMode | "ssh";
+/** `env` without the token, which is for publishing and nothing else. */
+function withoutToken(env: NodeJS.ProcessEnv): NodeJS.ProcessEnv {
+  const rest = { ...env };
+  delete rest["NNTP2_GITHUB_TOKEN"];
+  return rest;
+}
 
-/** What to try for each mode, in order. */
-export const WAYS: Readonly<Record<GitMode, readonly Way[]>> = {
-  https: ["https", "cli", "ssh"],
-  cli: ["cli", "ssh", "https"],
-};
-
-/** The environment in which git reaches the repository on GitHub at `location` one way, however it is written. */
-export function wayEnv(way: Way, location: string, env: NodeJS.ProcessEnv = process.env): NodeJS.ProcessEnv {
+/**
+ * The environment for reading `location`: with no sign-in of any kind, not even
+ * one that git on this computer has. Content repositories are public. See
+ * "Reading and publishing" in the README.
+ */
+export function anonymousEnv(location: string, env: NodeJS.ProcessEnv = process.env): NodeJS.ProcessEnv {
+  const quiet = quietEnv(withoutToken(env));
   const repository = githubRepository(location);
-  const quiet = quietEnv(env);
-  if (repository === undefined) return quiet;
-  const address = way === "ssh" ? sshAddress(repository) : httpsAddress(repository);
+  const address = repository === undefined ? location : httpsAddress(repository);
   return {
     ...quiet,
+    // `readFrom` looks for what git says in English.
+    LC_ALL: "C",
+    // For an SSH address on a host other than GitHub, which is read as it is written.
+    GIT_SSH_COMMAND: `${quiet["GIT_SSH_COMMAND"]} -o PreferredAuthentications=none`,
     ...moreConfig(quiet, [
-      // Git takes the longest match, so the whole address wins over any rule the user has for github.com.
+      // Empty drops every helper set up on this computer, also those for one host, such as gh.
+      ["credential.helper", ""],
+      // Git takes the longest match, so the whole address wins over any rule that would turn it into an SSH one.
       [`url.${address}.insteadOf`, location],
-      ...(way === "cli"
-        ? ([
-            // Empty drops every other helper, and the token with them.
-            ["credential.https://github.com.helper", ""],
-            ["credential.https://github.com.helper", "!gh auth git-credential"],
-          ] as const)
-        : []),
     ]),
   };
 }
 
-/** What git says when GitHub has no such repository, or will not say that it has. */
-const NOT_SHOWN = /repository .*not found|could not read Username/i;
+/** What git says when a host wants to know who is asking. GitHub also does for a repository that is not there. */
+const ASKS = /could not read (Username|Password)|Authentication failed|Permission denied \(/i;
 
-/**
- * Does `attempt` in an environment that reaches `location`. With a mode, a
- * repository on GitHub is tried each way until one works. Any other address
- * has one way: as it is written.
- */
-async function reach<T>(
-  location: string,
-  mode: GitMode | undefined,
-  attempt: (env: NodeJS.ProcessEnv) => Promise<T>,
-): Promise<T> {
-  if (mode === undefined || githubRepository(location) === undefined) return attempt(quietEnv());
-  const failures: string[] = [];
-  for (const way of WAYS[mode]) {
-    try {
-      return await attempt(wayEnv(way, location));
-    } catch (e) {
-      failures.push(e instanceof Error ? e.message : String(e));
-    }
+/** Runs git to read from `location`, with no sign-in. */
+async function readFrom(location: string, args: readonly string[], cwd?: string): Promise<string> {
+  try {
+    return await gitAsync(args, cwd, anonymousEnv(location));
+  } catch (e) {
+    if (!(e instanceof Error) || !ASKS.test(e.message)) throw e;
+    throw new Error("This repository asks for a sign-in. Content repositories must be public.", { cause: e });
   }
-  if (failures.some((f) => NOT_SHOWN.test(f))) {
-    throw new Error("GitHub shows no repository there. The address may be wrong, or the repository private.");
-  }
-  throw new Error(`${failures[0]} (tried over HTTPS, with GitHub's command-line tool, and over SSH)`);
 }
 
-/** Tries to read `location` one way, or as it is written. Returns what git said when it could not. */
-export async function readProblem(location: string, way?: Way): Promise<string | undefined> {
+/** Tries to read `location`. Returns why it could not. */
+export async function readProblem(location: string): Promise<string | undefined> {
   try {
-    const env = way === undefined ? quietEnv() : wayEnv(way, location);
-    await gitAsync(["ls-remote", "--quiet", "--", location, "HEAD"], undefined, env);
+    await readFrom(location, ["ls-remote", "--quiet", "--", location, "HEAD"]);
     return undefined;
   } catch (e) {
     return e instanceof Error ? e.message : String(e);
@@ -251,19 +237,18 @@ export async function keepBytes(dir: string): Promise<boolean> {
 }
 
 /** Where git keeps `name`, a path in its own directory, for the clone at `dir`. */
-async function gitPath(dir: string, name: string): Promise<string> {
+export async function gitPath(dir: string, name: string): Promise<string> {
   return path.resolve(dir, (await gitAsync(["rev-parse", "--git-path", name], dir)).replace(/\r?\n$/, ""));
 }
 
 /**
  * Clones `url` into `dir`, which must not exist yet or be empty. With
  * `branch`, shows what that branch holds if the repository has it, and the
- * default branch if not. `mode` says what to try first on GitHub. Without it,
- * `url` is used only as it is written.
+ * default branch if not. Reads it with no sign-in, also when it is your own.
  */
-export async function clone(url: string, dir: string, branch?: string, mode?: GitMode): Promise<void> {
+export async function clone(url: string, dir: string, branch?: string): Promise<void> {
   // No file may be written before `keepBytes`, or git could change its bytes.
-  await reach(url, mode, (env) => gitAsync(["clone", "--quiet", "--no-checkout", "--", url, dir], undefined, env));
+  await readFrom(url, ["clone", "--quiet", "--no-checkout", "--", url, dir]);
   await keepBytes(dir);
   if (branch !== undefined && hasRemoteBranch(dir, branch)) {
     await gitAsync(["reset", "--hard", "--quiet", `refs/remotes/origin/${branch}`], dir);
@@ -278,39 +263,36 @@ const PEEK_FILES = 10;
 /**
  * Reads a few files of the repository at `url` without keeping a copy of it.
  * `wanted` gives the path to read for a name at the top of the tree, if any.
- * Returns the bytes of each that is there, by the name. `branch` and `mode`
- * are as for `clone`.
+ * Returns the bytes of each that is there, by the name. `branch` is as for
+ * `clone`.
  */
 export async function peek(
   url: string,
   wanted: (name: string) => string | undefined,
   branch?: string,
-  mode?: GitMode,
 ): Promise<Map<string, Uint8Array<ArrayBuffer>>> {
-  return reach(url, mode, async (env) => {
-    const dir = fs.mkdtempSync(path.join(os.tmpdir(), "nntp2-peek-"));
-    try {
-      // The trees alone. Git asks for each file as it is read.
-      const only = ["--no-checkout", "--depth=1", "--no-single-branch", "--filter=blob:none"];
-      await gitAsync(["clone", "--quiet", ...only, "--", url, dir], undefined, env);
-      const found = new Map<string, Uint8Array<ArrayBuffer>>();
-      if (!hasCommits(dir)) return found;
-      const ref = branch !== undefined && hasRemoteBranch(dir, branch) ? `refs/remotes/origin/${branch}` : "HEAD";
-      const names = (await gitAsync(["ls-tree", "--name-only", "-z", ref], dir, env)).split("\0");
-      const files = names.flatMap((name) => {
-        const file = wanted(name);
-        return file === undefined ? [] : [{ name, file }];
-      });
-      for (const { name, file } of files.slice(0, PEEK_FILES)) {
-        if ((await gitAsync(["ls-tree", "--name-only", ref, "--", file], dir, env)) === "") continue;
-        // As text: a signed file is UTF-8, and one that is not fails its check either way.
-        found.set(name, new TextEncoder().encode(await gitAsync(["cat-file", "blob", `${ref}:${file}`], dir, env)));
-      }
-      return found;
-    } finally {
-      fs.rmSync(dir, { recursive: true, force: true, maxRetries: 5 });
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "nntp2-peek-"));
+  try {
+    // The trees alone. Git asks for each file as it is read.
+    const only = ["--no-checkout", "--depth=1", "--no-single-branch", "--filter=blob:none"];
+    await readFrom(url, ["clone", "--quiet", ...only, "--", url, dir]);
+    const found = new Map<string, Uint8Array<ArrayBuffer>>();
+    if (!hasCommits(dir)) return found;
+    const ref = branch !== undefined && hasRemoteBranch(dir, branch) ? `refs/remotes/origin/${branch}` : "HEAD";
+    const names = (await readFrom(url, ["ls-tree", "--name-only", "-z", ref], dir)).split("\0");
+    const files = names.flatMap((name) => {
+      const file = wanted(name);
+      return file === undefined ? [] : [{ name, file }];
+    });
+    for (const { name, file } of files.slice(0, PEEK_FILES)) {
+      if ((await readFrom(url, ["ls-tree", "--name-only", ref, "--", file], dir)) === "") continue;
+      // As text: a signed file is UTF-8, and one that is not fails its check either way.
+      found.set(name, new TextEncoder().encode(await readFrom(url, ["cat-file", "blob", `${ref}:${file}`], dir)));
     }
-  });
+    return found;
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true, maxRetries: 5 });
+  }
 }
 
 /** Whether `origin` had `branch` when it was last fetched. No network. */
@@ -347,12 +329,10 @@ export async function checkoutBranch(dir: string, branch: string): Promise<void>
  * changed in an older copy gets the right ones. Untracked files are
  * left alone: the tool never writes them, so a person put them there. A
  * repository with nothing pushed yet has no upstream branch, and is left as
- * it is. `mode` is as for `clone`.
+ * it is.
  */
-export async function update(dir: string, branch?: string, mode?: GitMode): Promise<void> {
-  // Not `remoteUrl`, which has the user's own rules for addresses applied to it already.
-  const location = git(dir, ["config", "--get", "remote.origin.url"]).stdout.trim();
-  await reach(location, mode, (env) => gitAsync(["fetch", "--quiet", "--force", "--prune"], dir, env));
+export async function update(dir: string, branch?: string): Promise<void> {
+  await readFrom(remoteUrl(dir) ?? "", ["fetch", "--quiet", "--force", "--prune"], dir);
   const target = branch !== undefined && hasRemoteBranch(dir, branch) ? `refs/remotes/origin/${branch}` : "@{upstream}";
   if (git(dir, ["rev-parse", "--verify", "--quiet", target]).status !== 0) return;
   await keepBytes(dir);
@@ -361,12 +341,18 @@ export async function update(dir: string, branch?: string, mode?: GitMode): Prom
 
 /** The bytes of `file`, a path relative to the repository, as committed at `HEAD`. */
 export function committedBytes(dir: string, file: string): Uint8Array<ArrayBuffer> {
-  const result = spawnSync("git", [...EVERY_RUN, "-C", dir, "cat-file", "blob", `HEAD:${file}`], {
+  const bytes = fileAt(dir, "HEAD", file);
+  if (bytes === undefined) throw new Error(`could not read what is committed at ${file}`);
+  return bytes;
+}
+
+/** The bytes of `file`, a path relative to the repository, in `commit`, or undefined when it has no such file. */
+export function fileAt(dir: string, commit: string, file: string): Uint8Array<ArrayBuffer> | undefined {
+  const result = spawnSync("git", [...EVERY_RUN, "-C", dir, "cat-file", "blob", `${commit}:${file}`], {
     maxBuffer: 64 * 1024 * 1024,
   });
   if (result.error !== undefined) throw new Error(`could not run git: ${result.error.message}`);
-  if (result.status !== 0) throw new Error(`could not read what is committed at ${file}`);
-  return new Uint8Array(result.stdout);
+  return result.status === 0 ? new Uint8Array(result.stdout) : undefined;
 }
 
 /** Puts `file`, a path relative to the repository, back to what is committed at `HEAD`. */
@@ -386,10 +372,25 @@ export function committedTopLevel(dir: string): string[] {
   return stdout.split("\0").filter((n) => n !== "");
 }
 
-/** The URL of the clone's `origin` remote, or undefined if it has none. */
+/**
+ * The URL of the clone's `origin` remote, or undefined if it has none. It is
+ * the one in the clone's own settings: `git remote get-url` would apply the
+ * user's own rules for addresses, which can turn it into another.
+ */
 export function remoteUrl(dir: string): string | undefined {
-  const { status, stdout } = git(dir, ["remote", "get-url", "origin"]);
+  const { status, stdout } = git(dir, ["config", "--local", "--get", "remote.origin.url"]);
   return status === 0 ? stdout.trim() : undefined;
+}
+
+/** Where the clone at `dir` pushes, when that is not the URL of `origin`. */
+export function pushUrl(dir: string): string | undefined {
+  const { status, stdout } = git(dir, ["config", "--local", "--get", "remote.origin.pushurl"]);
+  return status === 0 ? stdout.trim() : undefined;
+}
+
+/** Makes the clone at `dir` push to `url`, and leaves where it is read from. */
+export async function setPushUrl(dir: string, url: string): Promise<void> {
+  await gitAsync(["remote", "set-url", "--push", "--", "origin", url], dir);
 }
 
 /**
@@ -450,19 +451,130 @@ export function commit(dir: string, paths: readonly string[], message: string, a
 }
 
 /**
- * How many commits the upstream branch does not have. With no upstream yet,
- * every commit that no branch of `origin` has counts. No network: the upstream is as last fetched or pushed.
+ * The commits that `origin` has, as arguments for `git rev-list`: those of the upstream branch, or with no
+ * upstream yet, of every branch of `origin`. No network: they are as last fetched or pushed.
  */
-export function unpushed(dir: string): number {
-  if (git(dir, ["rev-parse", "--verify", "--quiet", "HEAD"]).status !== 0) return 0;
+function published(dir: string): string[] {
   const hasUpstream = git(dir, ["rev-parse", "--verify", "--quiet", "@{upstream}"]).status === 0;
-  const { status, stdout } = git(dir, [
-    "rev-list",
-    "--count",
-    ...(hasUpstream ? ["@{upstream}..HEAD"] : ["HEAD", "--not", "--remotes=origin"]),
-  ]);
-  if (status !== 0) throw new Error(`could not count the commits in ${dir}`);
-  return Number(stdout.trim());
+  return [hasUpstream ? "@{upstream}" : "--remotes=origin"];
+}
+
+/** How many commits that `tip` has are not published. No network. */
+export function unpushed(dir: string, tip = "HEAD"): number {
+  return unpushedCommits(dir, tip).length;
+}
+
+function unpushedCommits(dir: string, tip = "HEAD"): string[] {
+  return hasCommits(dir) ? listCommits(dir, [tip, "--not", ...published(dir)]) : [];
+}
+
+function listCommits(dir: string, range: readonly string[]): string[] {
+  const out = gitOn(dir, ["rev-list", ...range], "").toString("utf8");
+  return out.split("\n").filter((line) => line !== "");
+}
+
+/** The commit checked out at `dir`, by its hash, or undefined when there is none. */
+export function headCommit(dir: string): string | undefined {
+  const { status, stdout } = git(dir, ["rev-parse", "--verify", "--quiet", "HEAD"]);
+  return status === 0 ? stdout.trim() : undefined;
+}
+
+/**
+ * The newest commit that both `HEAD` and `origin` have, or undefined when
+ * there is none. It is not always the upstream branch, which can have
+ * commits that are not here.
+ */
+export function publishedBase(dir: string): string | undefined {
+  const [from] = published(dir);
+  const refs =
+    from === "@{upstream}"
+      ? [from]
+      : gitOn(dir, ["for-each-ref", "--format=%(refname)", "refs/remotes/origin"], "")
+          .toString("utf8")
+          .split("\n")
+          .filter((line) => line !== "");
+  if (refs.length === 0) return undefined;
+  const { status, stdout } = git(dir, ["merge-base", "HEAD", ...refs]);
+  if (status !== 0 && status !== 1) throw new Error(`could not compare ${dir} with what is published`);
+  return status === 0 ? stdout.trim() : undefined;
+}
+
+/** Runs git on `input`, and gives the bytes it prints. */
+function gitOn(dir: string, args: readonly string[], input: string): Buffer {
+  const result = spawnSync("git", [...EVERY_RUN, "-C", dir, ...args], { input, maxBuffer: 1024 * 1024 * 1024 });
+  if (result.error !== undefined) throw new Error(`could not run git: ${result.error.message}`);
+  if (result.status !== 0) throw new Error(`git ${args[0]} failed in ${dir}: ${result.stderr.toString().trim()}`);
+  return result.stdout;
+}
+
+/** A file that a commit changed. */
+export interface Committed {
+  /** Relative to the repository. */
+  readonly path: string;
+  /** Names the bytes it has after the commit, or had before one that removed it. See `blobs`. */
+  readonly blob: string;
+  /** Whether the commit removed it. */
+  readonly removed: boolean;
+}
+
+/** The files that each unpushed commit of `tip` changed. A commit that changed none has an empty list. */
+export function unpushedFiles(dir: string, tip = "HEAD"): Committed[][] {
+  return filesOf(dir, unpushedCommits(dir, tip));
+}
+
+/** The files that each published commit changed. No network. */
+export function publishedFiles(dir: string): Committed[][] {
+  return filesOf(dir, listCommits(dir, published(dir)));
+}
+
+function filesOf(dir: string, commits: readonly string[]): Committed[][] {
+  const files = new Map<string, Committed[]>(commits.map((commit) => [commit, []]));
+  if (files.size === 0) return [];
+  const args = ["diff-tree", "--stdin", "--root", "--raw", "--no-abbrev", "--no-renames", "-r", "-m", "-z"];
+  let of: Committed[] | undefined;
+  const parts = gitOn(dir, args, [...files.keys(), ""].join("\n"))
+    .toString("utf8")
+    .split("\0");
+  // Each commit, then for each file `:<modes> <before> <after> <status>` and its path.
+  for (let i = 0; i < parts.length; i++) {
+    const part = parts[i]!;
+    if (!part.startsWith(":")) {
+      of = files.get(part) ?? of;
+      continue;
+    }
+    const [, , before, after, status] = part.split(" ") as [string, string, string, string, string];
+    const removed = status === "D";
+    of?.push({ path: parts[++i]!, blob: removed ? before : after, removed });
+  }
+  return [...files.values()];
+}
+
+/**
+ * The names that git gives to a file with these bytes: one for each kind of
+ * repository, by the hash that it uses. Worked out here and not by git, so
+ * that a secret can be looked for without giving it to another program.
+ */
+export function blobNames(bytes: Uint8Array): string[] {
+  return ["sha1", "sha256"].map((hash) =>
+    createHash(hash).update(`blob ${bytes.length}\0`).update(bytes).digest("hex"),
+  );
+}
+
+/** The bytes that each of `names` stands for. All in one run of git, because there can be many. */
+export function blobs(dir: string, names: readonly string[]): Map<string, Uint8Array<ArrayBuffer>> {
+  const found = new Map<string, Uint8Array<ArrayBuffer>>();
+  if (names.length === 0) return found;
+  const out = gitOn(dir, ["cat-file", "--batch"], [...new Set(names), ""].join("\n"));
+  // Each is `<name> blob <size>`, a line end, the bytes and a line end.
+  for (let at = 0; at < out.length;) {
+    const end = out.indexOf("\n", at);
+    const [name, type, size] = out.toString("utf8", at, end).split(" ");
+    at = end + 1;
+    if (type !== "blob") continue;
+    found.set(name!, new Uint8Array(out.subarray(at, at + Number(size))));
+    at += Number(size) + 1;
+  }
+  return found;
 }
 
 /**
@@ -473,9 +585,19 @@ export function unpushed(dir: string): number {
  */
 const POST_BUFFER = 500_000_000;
 
-/** Pushes the current branch to `origin`, and makes it the upstream. */
-export async function push(dir: string): Promise<void> {
-  await gitAsync(["-c", `http.postBuffer=${POST_BUFFER}`, "push", "--quiet", "-u", "origin", "HEAD"], dir);
+/**
+ * Pushes `commit` to the branch of `origin` named as the current one, and
+ * makes that the upstream. It takes a hash, and not whatever `HEAD` is by
+ * now, so that what is pushed is what the caller checked.
+ */
+export async function push(dir: string, commit: string): Promise<void> {
+  const branch = currentBranch(dir);
+  if (branch === undefined) throw new Error(`${dir} is on no branch`);
+  const ref = `refs/heads/${branch}`;
+  await gitAsync(["-c", `http.postBuffer=${POST_BUFFER}`, "push", "--quiet", "origin", `${commit}:${ref}`], dir);
+  // What `push -u` does. It does nothing when it is given a hash.
+  await gitAsync(["config", `branch.${branch}.remote`, "origin"], dir);
+  await gitAsync(["config", `branch.${branch}.merge`, ref], dir);
 }
 
 /**
@@ -490,4 +612,101 @@ export async function deleteRemoteBranch(dir: string, branch: string): Promise<b
   if ((await gitAsync(["ls-remote", "origin", `refs/heads/${branch}`], dir)).trim() === "") return false;
   await gitAsync(["push", "--quiet", "origin", "--delete", `refs/heads/${branch}`], dir);
   return true;
+}
+
+// The rest is for the code repository, which `src/update.ts` brings up to date.
+
+/** Where `origin` had `main` when it was last fetched. */
+export const ORIGIN_MAIN = "refs/remotes/origin/main";
+
+/**
+ * Fetches `main` from `origin`, and nothing else. Changes no file that is
+ * checked out. This is code and no content, and a fork of it can be private, so
+ * it may use the sign-in that git has, but not the token.
+ */
+export async function fetchMain(dir: string): Promise<void> {
+  // Both names, so that it works whatever the clone is set up to fetch.
+  await gitAsync(
+    ["fetch", "--quiet", "--no-tags", "origin", `+refs/heads/main:${ORIGIN_MAIN}`],
+    dir,
+    quietEnv(withoutToken(process.env)),
+  );
+}
+
+/** When anything was last fetched into the clone at `dir`, as an ISO time. A fetch that failed does not count. */
+export async function lastFetchOf(dir: string): Promise<string | undefined> {
+  const stat = fs.statSync(await gitPath(dir, "FETCH_HEAD"), { throwIfNoEntry: false });
+  return stat === undefined || stat.size === 0 ? undefined : stat.mtime.toISOString();
+}
+
+/** One commit, as its log has it. */
+export interface Logged {
+  readonly commit: string;
+  readonly subject: string;
+  /** When it was committed, as an ISO time in UTC. */
+  readonly date: string;
+}
+
+/** Undefined when git knows no such commit. */
+function log(dir: string, args: readonly string[]): Logged[] | undefined {
+  const format = "--format=%H%x09%cI%x09%s";
+  // A setting of the user's can add lines about signatures.
+  const { status, stdout } = git(dir, ["-c", "log.showSignature=false", "log", format, ...args, "--"]);
+  if (status !== 0) return undefined;
+  return stdout
+    .split("\n")
+    .filter((line) => line !== "")
+    .map((line) => {
+      const [commit, date, ...subject] = line.split("\t");
+      // Git gives the offset of whoever made the commit.
+      return { commit: commit!, subject: subject.join("\t"), date: new Date(date!).toISOString() };
+    });
+}
+
+/** The commit that `ref` names, or undefined when there is none. */
+export const commitAt = (dir: string, ref: string): Logged | undefined => log(dir, ["-1", ref])?.[0];
+
+/** The commits that `to` has and `from` does not, newest first, without merge commits. */
+export function commitsBetween(dir: string, from: string, to: string): Logged[] {
+  const commits = log(dir, ["--no-merges", `${from}..${to}`]);
+  if (commits === undefined) throw new Error(`could not read the log of ${dir}`);
+  return commits;
+}
+
+/** Whether `to` has every commit that `from` has, so that going from one to the other loses nothing. */
+export function isAhead(dir: string, from: string, to: string): boolean {
+  return git(dir, ["merge-base", "--is-ancestor", from, to]).status === 0;
+}
+
+/** The files that differ between two commits. A file that moved is one removed and one added. */
+export function changedBetween(dir: string, from: string, to: string): Pick<Change, "path" | "kind">[] {
+  const { status, stdout } = git(dir, ["diff-tree", "-r", "--no-renames", "--name-status", "-z", from, to]);
+  if (status !== 0) throw new Error(`could not compare ${from} and ${to} in ${dir}`);
+  const out: Pick<Change, "path" | "kind">[] = [];
+  const parts = stdout.split("\0");
+  // A letter, then the path it is about.
+  for (let i = 0; i + 1 < parts.length; i += 2) {
+    out.push({ path: parts[i + 1]!, kind: parts[i] === "A" ? "new" : parts[i] === "D" ? "removed" : "changed" });
+  }
+  return out;
+}
+
+/** Whether any file that git tracks differs from what is committed, staged or not. Writes nothing. */
+export function hasTrackedChanges(dir: string): boolean {
+  // Without the first option, git may write down the sizes and times that it looked up.
+  const { status, stdout } = git(dir, ["--no-optional-locks", "status", "--porcelain", "--untracked-files=no"]);
+  if (status !== 0) throw new Error(`could not read the status of ${dir}`);
+  return stdout !== "";
+}
+
+/** Whether there is any file under `file`, a path relative to the repository, that git does not track, ignored or not. */
+export function hasUntracked(dir: string, file: string): boolean {
+  const { status, stdout } = git(dir, ["ls-files", "--others", "-z", "--", `:(literal)${file}`]);
+  if (status !== 0) throw new Error(`could not list the files in ${dir}`);
+  return stdout !== "";
+}
+
+/** Moves the branch checked out at `dir` forward to `commit`, with its files. Refuses to do anything else. */
+export async function fastForward(dir: string, commit: string): Promise<void> {
+  await gitAsync(["merge", "--quiet", "--ff-only", commit], dir);
 }

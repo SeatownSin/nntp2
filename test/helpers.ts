@@ -5,6 +5,8 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import type { TestContext } from "node:test";
+import type { Running } from "../app/api.ts";
+import { root } from "../src/config.ts";
 import { type Bytes, type Identity, newIdentity } from "../src/keys.ts";
 import { writeProfile } from "../src/profile.ts";
 import { createKeyFile } from "../src/own/keyfile.ts";
@@ -135,3 +137,77 @@ export function files(user: NewUser): string[] {
   const dir = path.join(user.me, user.identity.publicKey, "files");
   return fs.existsSync(dir) ? fs.readdirSync(dir).sort() : [];
 }
+
+/** A copy of some code, and the repository it is updated from. */
+export interface Code {
+  /** The clone that is updated. */
+  readonly root: string;
+  /** A bare repository standing in for the one on GitHub. */
+  readonly url: string;
+  /** Commits `files` and pushes them to `main`. Null deletes one. Returns the commit. */
+  push(subject: string, files: Readonly<Record<string, string | null>>): string;
+  /** Another working copy of the same repository, to make commits in. */
+  readonly work: string;
+}
+
+/** Makes a repository that holds what `fill` puts in a directory, and a clone of it on `main`. */
+export function codeFrom(fill: (dir: string) => void): Code {
+  const url = tempDir("code-remote");
+  git(url, "init", "-q", "--bare", "-b", "main");
+  const work = tempDir("code-work");
+  git(work, "init", "-q", "-b", "main");
+  git(work, "remote", "add", "origin", url);
+  const save = (subject: string): string => {
+    git(work, "add", "-A");
+    git(work, "commit", "-qm", subject);
+    git(work, "push", "-q", "origin", "main");
+    return git(work, "rev-parse", "HEAD").trim();
+  };
+  fill(work);
+  save("The first version");
+  // By its real name, as code that runs there knows it.
+  const at = path.join(fs.realpathSync(tempDir("code")), "nntp2");
+  git(work, "clone", "-q", url, at);
+  return {
+    root: at,
+    url,
+    work,
+    push(subject, files) {
+      for (const [name, text] of Object.entries(files)) {
+        const file = path.join(work, name);
+        if (text === null) {
+          fs.rmSync(file);
+          continue;
+        }
+        fs.mkdirSync(path.dirname(file), { recursive: true });
+        fs.writeFileSync(file, text);
+      }
+      return save(subject);
+    },
+  };
+}
+
+/**
+ * A clone that holds this checkout's own code, as it is on disk, and can run
+ * it. It is for what updates the copy it runs from, which must never be this one.
+ */
+export function ownCode(): Code {
+  const code = codeFrom((dir) => {
+    const files = ["package.json", "package-lock.json", "mise.toml", ".gitignore"];
+    // Not all of config/: local.json points at someone's real content.
+    const config = ["config/default.json", "config/custom-environment-variables.json"];
+    for (const name of ["src", "app", "install", ...files, ...config]) {
+      fs.cpSync(path.join(root, name), path.join(dir, name), { recursive: true });
+    }
+  });
+  fs.symlinkSync(fs.realpathSync(path.join(root, "node_modules")), path.join(code.root, "node_modules"));
+  return code;
+}
+
+/** What the API is told about its server, for a server that runs no code of its own. */
+export const running = (change: Partial<Running> = {}): Running => ({
+  root: tempDir("no-code"),
+  startedAt: "2026-12-07T10:00:00.000Z",
+  restart: () => assert.fail("it must not restart"),
+  ...change,
+});

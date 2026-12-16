@@ -11,8 +11,10 @@ import {
   feed,
   item,
   ME,
+  outdated,
   PHIL,
   serve,
+  server,
   show,
   status,
   thread,
@@ -38,7 +40,13 @@ async function open(change: Parameters<typeof serve>[0] = {}) {
       ),
       { missing: { ref: `${PHIL}/gone`, author: PHIL }, replies: [thread(item(ME, "reply"))], reactions: [] },
     ),
-    publish: unpublished({ changes: [{ path: "items/1", kind: "new", what: "your post" }], warnings: ["Large."] }),
+    publish: unpublished({
+      changes: [
+        { path: "items/1", kind: "new", what: "your post", private: false },
+        { path: "items/2", kind: "new", what: "a private post", private: true },
+      ],
+      warnings: ["Large."],
+    }),
     ...change,
   });
   const shown = show(<App />);
@@ -71,6 +79,26 @@ test("an open edit, an open reply and the emoji to add", async () => {
   await expectAccessible(container);
 });
 
+test("a private post being written, and one in the feed with its reply box open", async () => {
+  const { user, container } = await open({
+    feed: feed(
+      thread(
+        item(BRIAN, "secret", {
+          title: "Hello",
+          private: {
+            to: [{ publicKey: ME, me: true }],
+            leftOut: [{ publicKey: PHIL, name: "phil", me: false }],
+          },
+        }),
+      ),
+    ),
+  });
+  await user.click(screen.getByRole("radio", { name: "Private" }));
+  await user.click(press("Reply"));
+  expect(screen.getByRole("checkbox", { name: "brian" }).matches(":disabled")).toBe(true);
+  await expectAccessible(container);
+});
+
 test("an image that is chosen", async () => {
   const { user, container } = await open();
   const input = container.querySelector<HTMLInputElement>("input[type=file]")!;
@@ -94,7 +122,7 @@ test("the profile, and the form that changes it", async () => {
 test("the preferences, before and after setting up", async () => {
   const { container, unmount } = await open();
   location.hash = "#/preferences";
-  await screen.findByRole("checkbox", { name: /^Ask before publishing/ });
+  await screen.findByRole("checkbox", { name: /^Ask before publishing something private/ });
   await expectAccessible(container);
   unmount();
   serve({ status: unready("no-repo") });
@@ -130,5 +158,25 @@ test("the dialogs for disconnecting and troubleshooting", async () => {
   });
   await user.click(press("Troubleshoot"));
   await waitFor(() => expect(screen.getByTestId("check")).toBeDefined());
+  await expectAccessible(container);
+});
+
+test.each([
+  ["Update", {}],
+  ["How to update", { blocked: "The new version needs other tools.", commands: ["cd /nntp2", "npm start"] }],
+] as const)('the notice to start again, and the dialog that "%s" opens', async (name, change) => {
+  const { user, container } = await open({ app: outdated(change), server: server({ stale: true }) });
+  await user.click(await screen.findByRole("button", { name }));
+  expect(screen.getByRole("dialog", { name: `${name} nntp2` })).toBeDefined();
+  await expectAccessible(container);
+});
+
+test("a file that stops a publish, and the question before it is removed", async () => {
+  const what = { problem: "a/1.txt: no signature line", kind: "item", ref: "a/1", path: "a/1.txt" } as const;
+  const { user, container } = await open({ publish: unpublished({ problems: [what.problem], removable: [what] }) });
+  await user.click(screen.getByTestId("publish-summary"));
+  await expectAccessible(container);
+  await user.click(press("Remove", screen.getByTestId("unpublished")));
+  expect(screen.getByRole("dialog", { name: "Remove this file?" })).toBeDefined();
   await expectAccessible(container);
 });

@@ -8,6 +8,12 @@ node_modules/
 /connections/*
 !/connections/.gitkeep
 
+# A clone of `me/` that is not finished.
+/.incoming-*/
+
+# What an update installs before it is put in place.
+/.update/
+
 # This machine's configuration overrides.
 /config/local*
 

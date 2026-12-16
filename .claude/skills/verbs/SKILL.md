@@ -58,7 +58,9 @@ the local app's API are two ways to call them, and a script is a third.
    from a file path and a route takes it in the body, and both hand the
    verb bytes.
 3. Every verb has a command and a route. A verb with only one is a thing
-   that a script or the app cannot do.
+   that a script or the app cannot do. `GET /api/server` is the one route that
+   is no verb: it says when the process that answers started and whether its
+   code has changed since, and a command is a process of its own.
 4. The command is `nntp2 <thing> <action>`. The action is a word, never an
    option: each action takes its own arguments, and options are for what
    changes how an action runs, such as `--alias`. A thing with no action
@@ -80,7 +82,9 @@ the local app's API are two ways to call them, and a script is a third.
 ## Adding a verb
 
 1. Write it with `defineVerb` in `src/verbs/<thing>.ts` and add it to the
-   list in `src/verbs/index.ts`. The route then exists.
+   list in `src/verbs/index.ts`. The route then exists. Those of `app` are
+   plain objects, because `defineVerb` first looks after the user's own files,
+   and an update has to work when those cannot be read.
 2. Say whether it `changes` something. That chooses the method of the route,
    and a verb that changes something first repairs files that git changed. A
    verb that only reads must write nothing, because a `GET` runs it. Set
@@ -102,10 +106,12 @@ the local app's API are two ways to call them, and a script is a third.
 2. Check what can be checked from the input alone in `input`, and what needs
    the disk in `run`. A command exits with `2` for the first, because its
    arguments are wrong, and with `1` for the second.
-3. Start `run` with `readyUser`, or with `identityOf` when the verb works
+3. Refuse a field that the verb does not know, with `onlyFields`, when someone
+   who sends it would think that it did something.
+4. Start `run` with `readyUser`, or with `identityOf` when the verb works
    without a profile. They refuse with the command for the next step of
    setting up, which is in `SETUP`.
-4. Wrap a call in `refusing` to turn an error of the code in `src/` into a
+5. Wrap a call in `refusing` to turn an error of the code in `src/` into a
    `Refused`. Name the kinds of error, unless every one that the call throws
    tells the user what to do.
 

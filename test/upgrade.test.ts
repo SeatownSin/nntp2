@@ -19,6 +19,8 @@ const append = (content: Content, words: string): Content => ({
   ...content,
   body: new TextEncoder().encode(new TextDecoder().decode(content.body) + words),
 });
+/** The outside of a private item, whose body no changeset may touch. */
+const isOutside = ({ headers }: Content) => headers.some((h) => h.key === "type" && h.value.includes("private"));
 const isEmoji = ({ headers }: Content) => headers.some((h) => h.key === "type" && h.value.includes("reaction"));
 
 /** Version 2 calls `subject` `title`, and `x-colour` `x-color`. */
@@ -28,6 +30,7 @@ const two: Changeset = {
   item(content) {
     // What a test does to see a changeset that breaks a rule.
     if (has(content, "x-renumber")) return rename(content, "version", "number");
+    if (has(content, "x-readdress")) return rename(content, "to", "for");
     return rename(content, "subject", "title");
   },
 };
@@ -41,7 +44,7 @@ const three: Changeset = {
   item(content) {
     assert.ok(!has(content, "subject"), "out of order");
     if (has(content, "x-throw")) throw new Error("a bug in the changeset");
-    return isEmoji(content) ? content : append(content, "[3]");
+    return isEmoji(content) || isOutside(content) ? content : append(content, "[3]");
   },
 };
 mock.module(new URL("../src/changesets/index.ts", import.meta.url).href, { exports: { CHANGESETS: [two, three] } });
@@ -49,10 +52,12 @@ mock.module(new URL("../src/changesets/index.ts", import.meta.url).href, { expor
 const { buildFeed } = await import("../src/feed.ts");
 const { readItem } = await import("../src/item.ts");
 const { readProfile } = await import("../src/profile.ts");
-const { FORMAT, InvalidFile, NewerFormat } = await import("../src/signed.ts");
-const { loadIdentity } = await import("../src/keys.ts");
+const { FORMAT, formatContent, InvalidFile, NewerFormat, readSigned } = await import("../src/signed.ts");
+const { concat, loadIdentity, newIdentity } = await import("../src/keys.ts");
+const { PRIVATE_TYPE } = await import("../src/private.ts");
+const { encryptionOf, partsOf, seal } = await import("../src/seal.ts");
 const { writeOwnItem } = await import("../src/own/items.ts");
-const { updateOwnProfile } = await import("../src/own/profile.ts");
+const { addOwnConnection, readOwnProfile, updateOwnProfile } = await import("../src/own/profile.ts");
 const { publish, publishState } = await import("../src/own/publish.ts");
 const { UpgradeError, upgradeOwn } = await import("../src/own/upgrade.ts");
 const { readTree } = await import("../src/tree.ts");
@@ -228,9 +233,31 @@ test("an upgrade that was stopped after one file is finished by the next", async
   await assert.rejects(upgradeOwn(user.me, user.identity), /the disk is full/);
   const state = await publishState(user.me, user.keyFile);
   assert.deepEqual([state.older, state.problems], [2, []], "one is done, and every file still verifies");
-  assert.equal(fs.readdirSync(user.me).filter((f) => f.startsWith(".upgrade")).length, 0);
+  assert.equal(fs.readdirSync(user.me).filter((f) => f.startsWith(".saving-")).length, 0);
   assert.equal((await upgradeOwn(user.me, user.identity)).files, 2);
   assert.equal((await publishState(user.me, user.keyFile)).older, 0);
+});
+
+test("a connection that is added during a slow upgrade is kept, and so is every upgraded file", async (t) => {
+  const user = await oldUser();
+  const { me, identity, keyFile } = user;
+  const real = fsp.rename.bind(fsp);
+  const started = Promise.withResolvers<void>();
+  // The first file waits just before it is put in place, when the profile is made already.
+  t.mock.method(fsp, "rename").mock.mockImplementationOnce(async (from, to) => {
+    started.resolve();
+    await new Promise((resolve) => setTimeout(resolve, 500));
+    return real(from, to);
+  });
+  const upgrading = upgradeOwn(me, identity);
+  await started.promise;
+  const connection = { publicKey: "a".repeat(64), type: "pull", location: "https://example.com/x.git", others: [] };
+  await Promise.all([upgrading, addOwnConnection(me, identity, connection)]);
+  const profile = (await readOwnProfile(me, identity.publicKey))!;
+  assert.deepEqual([profile.connections.length, profile.bio], [1, "I count.[3]"]);
+  assert.equal((await upgrading).files, 3);
+  const state = await publishState(me, keyFile);
+  assert.deepEqual([state.older, state.problems], [0, []]);
 });
 
 test("what the user writes is in the newest format, and moves nothing else", async () => {
@@ -254,9 +281,112 @@ test("a tree that version 1 wrote is upgraded whole", async () => {
   fs.writeFileSync(user.keyFile, identity.secret + "\n");
   fs.rmSync(path.join(user.me, user.identity.publicKey), { recursive: true });
   fs.cpSync(path.join(import.meta.dirname, "formats/1"), user.me, { recursive: true });
-  assert.equal((await upgradeOwn(user.me, identity)).files, 5);
+  assert.equal((await upgradeOwn(user.me, identity)).files, 6);
   const state = await publishState(user.me, user.keyFile);
   assert.deepEqual([state.older, state.problems], [0, []]);
   const { items, files } = await readTree(user.me, identity.publicKey, { checkFiles: true });
   assert.deepEqual([items.length, items[0]!.files], [4, files]);
+});
+
+const PRIVATE = "d".repeat(32);
+const brian = await newIdentity();
+const phil = await newIdentity();
+
+/** Writes a private item of the user's, as version 1 of the format had it, for themselves and for Brian. */
+async function putPrivate({ me, identity }: Me, more: [string, string][] = [], to = [brian], own = true) {
+  const key = `${identity.publicKey}/${PRIVATE}/1`;
+  const inner: [string, string][] = [
+    ["nntp2", "1"],
+    ["type", "text/markdown"],
+    ["subject", "Dinner"],
+    ...more,
+    ...to.map((who): [string, string] => ["to", who.publicKey]),
+  ];
+  const headers = (list: [string, string][]) => list.map(([name, value]) => ({ key: name, value }));
+  const body = new TextEncoder().encode("At eight.");
+  const readers = await Promise.all((own ? [identity, ...to] : to).map(encryptionOf));
+  const sealed = await seal(
+    key,
+    readers.map((e) => e.encryptKey),
+    formatContent({ headers: headers(inner), body }),
+  );
+  const signed = formatContent({
+    headers: headers([
+      ["nntp2", "1"],
+      ["author", identity.publicKey],
+      ["id", PRIVATE],
+      ["version", "1"],
+      ["created", WHEN],
+      ["type", PRIVATE_TYPE],
+    ]),
+    body: sealed,
+  });
+  const file = path.join(me, `${key}.txt`);
+  fs.mkdirSync(path.dirname(file), { recursive: true });
+  fs.writeFileSync(file, concat(new TextEncoder().encode(`sig: ${await identity.sign(signed)}\n`), signed));
+  const read = async (who: typeof identity) =>
+    readItem(new Uint8Array(fs.readFileSync(file)), undefined, await encryptionOf(who));
+  return {
+    file,
+    read,
+    parts: async () => partsOf((await readSigned(new Uint8Array(fs.readFileSync(file)))).before.body),
+  };
+}
+
+test("an old private post reads the same before and after an upgrade, to the same people and no one else", async () => {
+  const user = await oldUser();
+  const { file, read, parts } = await putPrivate(user, [["x-mood", "calm"]]);
+  const plain = async (who: typeof brian) => {
+    const { format, ...item } = await read(who);
+    return [format, { ...item, body: text(item.body) }] as const;
+  };
+  const readers = [user.identity, brian];
+  const before = await Promise.all(readers.map(plain));
+  for (const [format, item] of before) {
+    assert.deepEqual([format, item.title, item.body, item.to], [1, "Dinner", "At eight.[3]", [brian.publicKey]]);
+  }
+  const was = await parts();
+  assert.equal((await publishState(user.me, user.keyFile)).older, 4);
+
+  // Brian is no connection of theirs, so there is no encryption key of his to find.
+  assert.equal((await upgradeOwn(user.me, user.identity)).files, 4);
+  const after = await Promise.all(readers.map(plain));
+  assert.deepEqual(
+    after.map(([format]) => format),
+    [3, 3],
+  );
+  assert.deepEqual(
+    after.map(([, item]) => item),
+    before.map(([, item]) => item),
+  );
+  assert.equal((await read(phil)).type, PRIVATE_TYPE);
+  const now = await parts();
+  assert.deepEqual(now.head, was.head, "the commitment, the count and every slot");
+  assert.notDeepEqual(now.salt, was.salt);
+  assert.notDeepEqual(now.sealed, was.sealed);
+  assert.ok(!fs.readFileSync(file).includes("eight"));
+  assert.equal((await publishState(user.me, user.keyFile)).older, 0);
+  assert.equal((await upgradeOwn(user.me, user.identity)).files, 0);
+});
+
+test("a changeset that alters who a private post is for stops the whole upgrade", async () => {
+  const user = await oldUser();
+  await putPrivate(user, [["x-readdress", "yes"]]);
+  const before = bytesIn(user.me);
+  await assert.rejects(
+    upgradeOwn(user.me, user.identity),
+    (e) => e instanceof UpgradeError && /d{32}\/1\.txt: .*no version may change/.test(e.message),
+  );
+  assert.deepEqual(bytesIn(user.me), before);
+});
+
+test("a private post of the user's own that does not open is left alone, and is not counted as older", async () => {
+  const user = await oldUser();
+  const { file } = await putPrivate(user, [], [brian], false);
+  // It says one reader and has the one slot, which is not its author's.
+  const bytes = fs.readFileSync(file);
+  const state = await publishState(user.me, user.keyFile);
+  assert.deepEqual([state.older, state.problems], [3, []]);
+  assert.equal((await upgradeOwn(user.me, user.identity)).files, 3);
+  assert.deepEqual(fs.readFileSync(file), bytes);
 });

@@ -1,7 +1,5 @@
 # Where you publish
 
-After: read-anonymously
-
 ## Goal
 
 Your profile page says where your posts are kept, the address people read

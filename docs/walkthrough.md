@@ -34,7 +34,10 @@ The [README](../README.md) explains the ideas and the exact rules.
 | [21. Find out why an address cannot be read](#21-phil-types-a-wrong-address-and-troubleshoots) | Phil | Phil |
 | [22. Publish without being asked](#22-phil-publishes-without-being-asked) | Phil | Brian |
 | [23. Change how the app looks](#23-brian-changes-how-the-app-looks) | Brian | Brian |
-| [24. Move content to a newer format](#24-phil-moves-to-a-newer-format) | Phil, then everyone | All three |
+| [24. Write to one person](#24-phil-writes-to-brian-alone) | Phil, Brian | Phil and Brian, not facetcounter-test |
+| [25. Write to two people, or to nobody](#25-brian-writes-to-both-and-keeps-a-note) | Brian, facetcounter-test | All three, and the note only Brian |
+| [26. React to, edit and remove a private post](#26-brian-and-phil-change-what-is-private) | Brian, Phil | Brian and Phil, not facetcounter-test |
+| [27. Move content to a newer format](#27-phil-moves-to-a-newer-format) | Phil, then everyone | All three |
 
 Two actions come up in every scenario:
 
@@ -75,7 +78,7 @@ When you are done, stop the app and run `npm run experiment -- reset try-1`
 to delete the branch. See "Experiments on a branch" in the
 [README](../README.md#experiments-on-a-branch).
 
-`npm run walkthrough` runs scenarios 2 to 24 in Chrome by itself. It checks
+`npm run walkthrough` runs scenarios 2 to 27 in Chrome by itself. It checks
 that scenario 1 is done, and does not do it. `npm run smoke` stops after
 scenario 3, and needs only Brian and Phil.
 
@@ -380,15 +383,11 @@ under the photo, and the answer to Brian that Phil could not see in scenario 5.
    stops a fetch", and what to do is under the tests that failed. "Test again"
    runs them again, for after something was put right.
 3. **Phil** presses "Close", then "Cancel". Nobody was added.
-4. **Phil** chooses "CLI" under "Git mode" at the top of the page. Git now
-   signs in to GitHub with its command-line tool, `gh`, which a private
-   repository needs. **Phil** presses "Fetch", which works as before: if one way
-   fails, the app tries the others.
-5. **Phil** chooses "HTTPS" again.
+4. **Phil** presses "Fetch", which works as before.
 
 **Phil sees** the same connections and the same feed as before. "Troubleshoot"
-is also beside a connection that "Fetch" could not reach. The git mode
-is kept in the browser, and nobody else is told.
+is also beside a connection that "Fetch" could not reach. Everyone's repository
+is public and is read with no sign-in, so there is nothing to sign in to here.
 
 ## 22. Phil publishes without being asked
 
@@ -397,7 +396,7 @@ is kept in the browser, and nobody else is told.
 2. **Phil** posts something else and presses "Publish". It is published at
    once, with no question.
 3. **Phil** presses "Preferences" at the top of the page, and ticks "Ask before
-   publishing, and show what will be published." Then Phil presses "Back to the
+   publishing something public, and show what will be published." Then Phil presses "Back to the
    feed".
 4. **Phil** posts a third time and presses "Publish". The question is back.
    **Phil** presses "Cancel", and the top of the page still says "1 change not
@@ -420,7 +419,71 @@ this branch: it does not turn the question off for Phil's real repository.
 **Brian sees** "Everything is published". How the app looks is kept in the
 browser and is not content. Phil and facetcounter-test see no change.
 
-## 24. Phil moves to a newer format
+## 24. Phil writes to Brian alone
+
+1. **Phil** writes a post, and chooses "Private" under it. Phil's connections
+   show, with a box for each, and a warning about what a private post does not
+   protect. With no box ticked, it says "Only you can read this."
+2. **Phil** ticks "brianKantor" and presses "Post". Over the post it says "You
+   sent this to brianKantor."
+3. **Phil** presses "Publish". The list is under "Private", with a warning of
+   its own, and calls the post "a private post". Phil presses "Publish now".
+4. **Brian** and **facetcounter-test** press "Fetch". **Brian** presses "Reply"
+   under the post. The box says that the reply is private, for the same people.
+   Brian replies and publishes.
+5. **Phil** and **facetcounter-test** press "Fetch".
+
+**Brian and Phil see** the post and the reply. Brian's page says "philLapsley
+says this is for you."
+
+**facetcounter-test sees** neither, and no placeholder, though they are
+connected to both. On GitHub, anyone can see that Phil and Brian each published
+something private, and when.
+
+## 25. Brian writes to both, and keeps a note
+
+1. **Brian** opens "Preferences", takes the tick out of "Ask before publishing
+   something public, and show what will be published.", and goes back to the
+   feed.
+2. **Brian** writes a private post, ticks both "philLapsley" and
+   "facetcounter-test", and presses "Post".
+3. **Brian** writes another private post and ticks nobody, then a public one.
+4. **Brian** presses "Publish". The question still comes, because it is about
+   what is private. Above the two private posts, one line says "Also publishes
+   1 public change." Brian presses "Publish now".
+5. **facetcounter-test** presses "Fetch", replies to the private post, and
+   publishes. **Phil** and **Brian** press "Fetch".
+6. **Brian** turns the question about public posts on again.
+
+**Phil and facetcounter-test see** the post for them both, the reply and the
+public post. Neither sees Brian's note, nor that it is missing.
+
+**Brian sees** everything. Over the note it says "Only you can read this."
+
+## 26. Brian and Phil change what is private
+
+1. **Brian** adds 👍 to Phil's private post from scenario 24, and publishes.
+   The list calls the reaction "a private post" too.
+2. **Phil** presses "Fetch", then "Edit" on the post. Under the text it says
+   "It stays private, for the same people." Phil changes the text, presses
+   "Save" and publishes.
+3. **Brian** presses "Fetch", then "Remove" on the note from scenario 25, and
+   confirms. The app says that copies may remain. Brian publishes. The list has
+   "a private post" as removed, and not what the note said.
+4. **facetcounter-test** presses "Fetch".
+
+**Phil sees** "👍 1" under the post.
+
+**Brian sees** the new text, marked "edited" and still private, with the 👍.
+The note is gone from the feed. Its encrypted file is still in the history of
+Brian's repository.
+
+**facetcounter-test sees** no change at all.
+
+An edit cannot add or take away a reader. To change who can read a post, remove
+it and write another. Whoever could read the old one may keep it.
+
+## 27. Phil moves to a newer format
 
 Now and then a new version of nntp2 changes the format of the files. This
 shows what happens to people who update and to people who have not yet. The
@@ -453,8 +516,10 @@ still there, under a placeholder.
    `npm run sim -- --branch try-1 --newer me --newer brianKantor --newer philLapsley`.
 
 **Brian and facetcounter-test see** Phil's posts again, with everything that
-was under them, and no warning. They did not have to upgrade their own content
-for this. Their profiles offer it, and they can do it whenever they like.
+was under them, and no warning. Brian sees the private post from scenario 24
+again too, and facetcounter-test still does not. They did not have to upgrade
+their own content for this. Their profiles offer it, and they can do it whenever
+they like.
 
 ## From the command line
 
@@ -466,32 +531,37 @@ says how to choose.
 | In the app | Command |
 |------------|---------|
 | "Make my repository" | `repository create <handle>-nntp2` |
-| "Clone" | `repository init <git-url>` |
+| "Clone" | `repository init <git-url>`, with `--push <git-url>` if you push to another address |
 | "Create a new identity" | `identity create` |
 | "Sign and save" | `identity set --handle <h> --bio <text>` |
 | "Post", with "Add image" | `post create --title <t> -m <text> --image <file> --alt <description>` |
+| "Post", with "Private" | `post create --to <connection> -m <text>`, or `--private` for only you |
 | "Reply" | `reply create <ref> -m <text>` |
 | A reaction, and taking it back | `reaction create <ref> <emoji>`, `reaction remove <ref> <emoji>` |
 | "Edit" | `item edit <content> --title <t> -m <text>` |
 | "Remove" | `item remove <content>` |
+| "Remove", in the list of what stops a publish | `item remove <content>/<version>`, or `file remove <name>` for an image |
 | "Find", in "Add connection" | `connection find <GitHub username or address>` |
 | "Add connection" | `connection create <location> --alias <display name> --key <public key>` |
 | "Disconnect" | `connection remove <name>` |
 | "Fetch" | `connection pull` |
 | "Troubleshoot" | `connection troubleshoot <name or address>` |
-| "Git mode" | `--git https` or `--git cli`, on the commands that reach GitHub |
 | "Publish" | `repository publish` |
 | "Upgrade", on the profile page when the format has changed | `repository upgrade` |
 | Your profile page | `identity show` |
 | The feed | `feed show` |
 | The connections | `connection list` |
 | The list of what is not published | `repository changes` |
+| "Check for updates" | `app check` |
+| "Update" | `app update` |
+| The version, at the bottom left | `app show` |
 
 Three things are only there:
 
 1. `repository verify` checks every file of yours and of your connections, and names each
    one that fails.
-2. `item remove <content>/<version>` removes one version and keeps the others.
+2. `item remove <content>/<version>` removes one version and keeps the others. The app
+   does this only for one that cannot be read.
 3. `file get <public key> <name> --out <path>` writes an image from a post to a
    file.
 
@@ -503,7 +573,7 @@ Three things are only there:
 | Someone's reply never appears | Add them as a connection |
 | "[image: …]" in place of a picture | The file is missing or was changed, or it is on another site. The app loads nothing from other sites |
 | "another connection is already called …" | Enter another display name |
-| "Something stops a publish" at the top | Press it, fix the problems listed there, then publish |
+| "Something stops a publish" at the top | Press it, fix the problems listed there, then publish. "Remove" beside one deletes the file it names |
 | "the profile there is for …" when adding a connection | The key and the location do not belong together. Ask the person for their line again |
 | "could not copy …" when adding a connection | Press "Troubleshoot" under the error |
 | "… has no repository on GitHub whose name ends in -nntp2" after "Find" | Ask them for the address of their repository, and find that |
@@ -511,6 +581,13 @@ Three things are only there:
 | A name under "Not in your profile" | Nothing is read from it, and "Fetch" deletes it |
 | A connection with an old "fetched" time and a warning | Their repository could not be reached. You still see the last copy. Press "Troubleshoot" beside it |
 | "No one can add you as a connection" on your profile page | Your repository also holds someone else's profile. Run the commands shown there, then press "Check again" |
-| "no post of yours uses this image" in the list at the top | Delete the file it names |
-| "They publish with a newer version of nntp2" beside a connection | Update nntp2. What you can read of theirs still shows |
+| "no post of yours uses this image" in the list at the top | Press "Remove" beside it |
+| "no post of yours that can be read uses this image" in the list at the top | Remove the post in the list that cannot be read, or update nntp2 if it is in a newer format |
+| "The code of nntp2 has changed since this app started" | Stop the app in its terminal with Ctrl-C, and run `npm start` there |
+| "How to update" in place of "Update" | Press it. It says why the app cannot update itself, and what to do |
+| "They publish with a newer version of nntp2" beside a connection | Update nntp2, with "Check for updates" at the bottom left. What you can read of theirs still shows |
+| "Cannot be chosen yet" beside someone in a private post | Ask them to update nntp2, press "Sign my profile again" on their profile page and publish. Then press "Fetch" |
+| "Does not have you as a connection" beside someone in a private post | Ask them to add you. They see the post after that |
+| "No one can write to you privately yet" on your profile page | Press "Sign my profile again", then publish |
+| "this leaves out: …" beside a private reply or edit | You have no encryption key for those people. Add them as connections, or go on without them |
 | A warning beside a connection | Read it. If it says the public key is different, ask them before you trust it |

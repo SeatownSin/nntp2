@@ -2,14 +2,29 @@
  * What is not published yet, and publishing it.
  * Takes every path as an argument. See `src/config.ts` for where they are.
  */
-import { changes, commit, currentBranch, push, unpushed } from "../git.ts";
+import {
+  blobs,
+  changes,
+  commit,
+  committedBytes,
+  currentBranch,
+  headCommit,
+  push,
+  unpushed,
+  unpushedFiles,
+} from "../git.ts";
 import { sizeText } from "../image.ts";
-import { isReaction, type Item, reactionEmoji } from "../item.ts";
+import { isReaction, type Item, readItem, reactionEmoji } from "../item.ts";
+import type { Bytes } from "../keys.ts";
+import { isSealed } from "../private.ts";
+import { encryptionOf } from "../seal.ts";
+import { formatRef } from "../ref.ts";
 import { changesSince, FORMAT, now } from "../signed.ts";
-import { readTree } from "../tree.ts";
-import type { Change, PublishState } from "../views.ts";
+import { ITEM_PATH, readTree, spareFiles } from "../tree.ts";
+import type { Change, PublishState, Removable } from "../views.ts";
 import { keepBytesOf } from "./bytes.ts";
-import { checkKeyIgnored, loadKeyFile } from "./keyfile.ts";
+import { keyInUnpushed, keyState, loadKeyFile } from "./keyfile.ts";
+import { changing } from "./lock.ts";
 import { readOwnProfile } from "./profile.ts";
 
 /**
@@ -27,30 +42,39 @@ function publishPaths(publicKey: string): string[] {
  * fetch.
  */
 export async function publishState(meDir: string, keyFile: string, branch?: string): Promise<PublishState> {
-  const { publicKey } = await loadKeyFile(keyFile);
-  const problems: string[] = [];
-  try {
-    checkKeyIgnored(meDir, keyFile);
-  } catch (e) {
-    problems.push(e instanceof Error ? e.message : String(e));
-  }
+  const identity = await loadKeyFile(keyFile);
+  const { publicKey } = identity;
+  const { problems, warnings } = await keyState(meDir, keyFile);
   const on = currentBranch(meDir);
   if (branch !== undefined && on !== branch) {
     problems.push(
       `${meDir} is on ${on ?? "no branch"}, but the branch setting is ${branch}. Use a checkout made for that branch.`,
     );
   }
-  const tree = await readTree(meDir, publicKey, { checkFiles: true });
-  for (const p of tree.problems) problems.push(`${p.path}: ${p.reason}`);
+  const tree = await readTree(meDir, publicKey, { checkFiles: true, encryption: await encryptionOf(identity) });
+  const removable: Removable[] = [];
+  for (const p of tree.problems) {
+    const problem = `${p.path}: ${p.reason}`;
+    problems.push(problem);
+    // Nothing is wrong with a newer one.
+    if (ITEM_PATH.test(p.path) && p.newer !== true) {
+      removable.push({ problem, kind: "item", ref: p.path.slice(0, -".txt".length), path: p.path });
+    }
+  }
   if (tree.profile === undefined && !tree.problems.some((p) => p.path === `${publicKey}/profile.txt`)) {
     problems.push(`you have no profile yet. Make one with "nntp2 identity set --handle <h>".`);
   }
   const named = new Set(tree.items.flatMap((i) => i.files));
+  const spare = new Set(spareFiles(tree));
   for (const name of tree.files) {
-    if (!named.has(name))
-      problems.push(`${publicKey}/files/${name}: no post of yours uses this image. Delete the file.`);
+    if (named.has(name)) continue;
+    const file = `${publicKey}/files/${name}`;
+    const problem = spare.has(name)
+      ? `${file}: no post of yours uses this image. Delete the file.`
+      : `${file}: no post of yours that can be read uses this image. Put the posts that cannot be read right first.`;
+    problems.push(problem);
+    if (spare.has(name)) removable.push({ problem, kind: "image", ref: name, path: file });
   }
-  const warnings: string[] = [];
   if (tree.size > LARGE_TREE) {
     warnings.push(
       `Everything you publish comes to ${sizeText(tree.size)}. Everyone who reads you copies all of it, ` +
@@ -58,14 +82,49 @@ export async function publishState(meDir: string, keyFile: string, branch?: stri
     );
   }
   const formats = [...(tree.profile === undefined ? [] : [tree.profile]), ...tree.items].map((file) => file.format);
-  const items = new Map(tree.items.map((i) => [`${i.key.author}/${i.key.id}/${i.key.version}.txt`, i]));
+  const items = new Map([...tree.items, ...tree.sealed].map((i) => [`${formatRef(i.key)}.txt`, i]));
+  const changed = await Promise.all(
+    changes(meDir, publishPaths(publicKey)).map(async (c): Promise<Change> => {
+      const item = items.get(c.path);
+      const secret =
+        item === undefined
+          ? c.kind !== "new" && ITEM_PATH.test(c.path) && (await isPrivateFile(committedBytes(meDir, c.path)))
+          : item.to !== undefined || isSealed(item);
+      return { ...c, what: secret ? "a private post" : describe(c.path, items), private: secret };
+    }),
+  );
   return {
-    changes: changes(meDir, publishPaths(publicKey)).map((c): Change => ({ ...c, what: describe(c.path, items) })),
-    unpushed: unpushed(meDir),
+    changes: changed,
+    ...(await unpushedOf(meDir)),
     problems,
+    removable,
     warnings,
     older: formats.filter((format) => format < FORMAT).length,
     upgrades: changesSince(Math.min(FORMAT, ...formats)),
+  };
+}
+
+/** Whether the bytes of an item's file are a private one. Needs no key. */
+async function isPrivateFile(raw: Bytes): Promise<boolean> {
+  try {
+    return isSealed(await readItem(raw));
+  } catch {
+    return false;
+  }
+}
+
+/** How many commits are not pushed, and how many of them changed something private, and something public. */
+async function unpushedOf(
+  meDir: string,
+): Promise<Pick<PublishState, "unpushed" | "unpushedPrivate" | "unpushedPublic">> {
+  const commits = unpushedFiles(meDir);
+  const itemBlobs = commits.flatMap((files) => files.filter((f) => ITEM_PATH.test(f.path)).map((f) => f.blob));
+  const secret = new Set<string>();
+  for (const [name, raw] of blobs(meDir, itemBlobs)) if (await isPrivateFile(raw)) secret.add(name);
+  return {
+    unpushed: commits.length,
+    unpushedPrivate: commits.filter((files) => files.some((f) => secret.has(f.blob))).length,
+    unpushedPublic: commits.filter((files) => files.length === 0 || files.some((f) => !secret.has(f.blob))).length,
   };
 }
 
@@ -103,33 +162,40 @@ export interface Published {
 
 /**
  * Verifies the user's tree, commits it and `.gitignore` as the user's handle
- * and public key, and pushes. Commits nothing if any file has a problem. A
- * failed push leaves the commit, and the next publish pushes it. Never
- * pulls, merges or forces.
+ * and public key, and pushes. Commits nothing if any file has a problem, or
+ * if a commit that it would push holds the key. A failed push leaves the
+ * commit, and the next publish pushes it. Never pulls, merges or forces. Other
+ * changes wait for the commit, and not for the push.
  */
 export async function publish(meDir: string, keyFile: string, branch?: string): Promise<Published> {
-  await keepBytesOf(meDir, keyFile);
-  const before = await publishState(meDir, keyFile, branch);
-  if (before.problems.length > 0) {
-    throw new PublishError(`nothing was published:\n  ${before.problems.join("\n  ")}`);
-  }
-  const { publicKey } = await loadKeyFile(keyFile);
-  if (before.changes.length > 0) {
-    const profile = await readOwnProfile(meDir, publicKey);
-    commit(
-      meDir,
-      before.changes.map((c) => c.path),
-      `Publish ${now()}`,
-      {
-        name: profile?.handle ?? publicKey.slice(0, 16),
-        email: `${publicKey}@nntp2.invalid`,
-      },
-    );
-  }
+  const { before, tip } = await changing(meDir, async () => {
+    await keepBytesOf(meDir, keyFile);
+    const before = await publishState(meDir, keyFile, branch);
+    if (before.problems.length > 0) {
+      throw new PublishError(`nothing was published:\n  ${before.problems.join("\n  ")}`);
+    }
+    const { publicKey } = await loadKeyFile(keyFile);
+    if (before.changes.length > 0) {
+      const profile = await readOwnProfile(meDir, publicKey);
+      commit(
+        meDir,
+        before.changes.map((c) => c.path),
+        `Publish ${now()}`,
+        {
+          name: profile?.handle ?? publicKey.slice(0, 16),
+          email: `${publicKey}@nntp2.invalid`,
+        },
+      );
+    }
+    return { before, tip: headCommit(meDir) };
+  });
   let pushed = false;
-  if (unpushed(meDir) > 0) {
+  if (tip !== undefined && unpushed(meDir, tip) > 0) {
+    // Again, and for the very commit that is pushed: something else may have made one since the first check.
+    const held = await keyInUnpushed(meDir, keyFile, tip);
+    if (held !== undefined) throw new PublishError(`nothing was published:\n  ${held}`);
     try {
-      await push(meDir);
+      await push(meDir, tip);
     } catch (e) {
       const message = e instanceof Error ? e.message : String(e);
       // Signed in to `gh` is not yet signed in for git.

@@ -7,10 +7,15 @@
 import fs from "node:fs/promises";
 import { createInterface } from "node:readline/promises";
 import { parseArgs } from "node:util";
-import { config } from "./config.ts";
+import { config, root } from "./config.ts";
 import { DISCONNECTED } from "./connections.ts";
+import { SHELL } from "./files.ts";
+import { separateAddresses } from "./githubaddress.ts";
 import { keepBytesOf } from "./own/bytes.ts";
 import { edited, REMOVED } from "./own/items.ts";
+import { PRIVATE_WARNING, type Section, sectionOf, whoCanRead } from "./privacy.ts";
+import { inOrder, starter } from "./shell.ts";
+import { appCheck, appShow, appUpdate } from "./verbs/app.ts";
 import {
   connectionCreate,
   connectionFind,
@@ -20,7 +25,7 @@ import {
   connectionTroubleshoot,
 } from "./verbs/connection.ts";
 import { feedShow } from "./verbs/feed.ts";
-import { fileGet } from "./verbs/file.ts";
+import { fileGet, fileRemove } from "./verbs/file.ts";
 import { identityCreate, identitySet, identityShow } from "./verbs/identity.ts";
 import { itemEdit, itemRemove } from "./verbs/item.ts";
 import { postCreate } from "./verbs/post.ts";
@@ -35,7 +40,7 @@ import {
   repositoryVerify,
 } from "./verbs/repository.ts";
 import { Refused, SETUP, type Verb } from "./verbs/verb.ts";
-import type { Connections, ConnectionView, PublishState, Status, ThreadView } from "./views.ts";
+import type { AppState, Connections, ConnectionView, PublishState, Status, ThreadView } from "./views.ts";
 
 /** A mistake in how the command was called. Exits with 2 and prints how to call it. */
 class UsageError extends Error {}
@@ -94,7 +99,7 @@ function command<Input, Result, const Arg extends string = never, const O extend
       const given = parse<Arg, O>(args, how.args ?? [], how.options);
       const input = how.read === undefined ? given : await how.read(given, json);
       if (input === undefined) return;
-      const result = await verb.run(config, check(verb, input));
+      const result = await verb.run({ ...config, root }, check(verb, input));
       // The bytes of an image are the one result that is not JSON.
       if (json && !(result instanceof Uint8Array)) console.log(JSON.stringify(result));
       else await how.print(result, given);
@@ -117,6 +122,8 @@ function parse<Arg extends string, O extends Options>(
     throw new UsageError(e instanceof Error ? e.message : String(e));
   }
   const { values, positionals } = parsed;
+  // How to print, and no part of the input.
+  delete values.json;
   if (positionals.length !== names.length) {
     throw new UsageError(
       names.length === 0 ? "it takes no arguments, only options" : `give exactly: ${names.join(", ")}`,
@@ -173,6 +180,13 @@ const count = (n: number, what: string) => `${n} ${what}${n === 1 ? "" : "s"}`;
 const NOT_PUBLISHED = `Nothing is published until you run "nntp2 repository publish".`;
 const SIGNED = `Signed and saved. ${NOT_PUBLISHED}`;
 
+/** Says what was signed: its key, what to know about who can read it, and that it is not published. */
+function saySigned({ key, notes = [] }: { readonly key: string; readonly notes?: readonly string[] }): void {
+  say(key);
+  for (const note of notes) say(note);
+  say(SIGNED);
+}
+
 /** Shown before every publish. See "Published is permanent" in the content skill. */
 const WARNING = `Publishing is permanent. Anyone can copy what you publish, and you
 cannot take those copies back. Removing something later only changes
@@ -196,13 +210,19 @@ function sayCloned(status: Status): void {
 }
 
 function sayStatus(status: Status): void {
-  const { publicKey, profile, location, branch, meDir } = status;
+  const { publicKey, profile, location, unreadableOrigin, branch, meDir } = status;
   say(`public key: ${publicKey ?? "(none)"}`);
   say(`handle:     ${profile?.handle ?? "(none)"}`);
-  if (status.stage !== "no-repo") say(`repository: ${meDir}, published to ${location ?? "nowhere: it has no origin"}`);
+  if (status.stage !== "no-repo") {
+    say(`repository: ${meDir}, published to ${location ?? unreadableOrigin ?? "nowhere: it has no origin"}`);
+  }
   if (branch !== undefined) say(`branch:     ${branch}`);
   if (profile !== undefined) say(`updated:    ${profile.updated}`);
   if (profile !== undefined && profile.bio !== "") say(`\n${profile.bio}`);
+  if (unreadableOrigin !== undefined) {
+    say("\nPeople read you over HTTPS, and that is an SSH address. To give them one, run:");
+    say(separateAddresses(status.shell, meDir, unreadableOrigin));
+  }
   sayNext(status);
 }
 
@@ -233,15 +253,26 @@ function sayYourConnections(listed: Connections): void {
 
 const isPublished = (state: PublishState) => state.changes.length === 0 && state.unpushed === 0;
 
-/** Prints what is not published, and what to know before publishing it. */
-function sayChanges(state: PublishState): void {
+/** The warning of each section of what is not published. */
+const WARNINGS: Readonly<Record<Section, string>> = { public: WARNING, private: PRIVATE_WARNING };
+
+/**
+ * Prints what is not published, the public and the private apart, and what to
+ * know before publishing it. With `warn`, each has its warning after it.
+ */
+function sayChanges(state: PublishState, warn = false): void {
   if (isPublished(state)) say("Nothing to publish.");
-  if (state.changes.length > 0) {
-    say(`To publish, from ${config.meDir}:`);
-    for (const c of state.changes) say(`  ${c.kind.padEnd(7)}  ${c.path}  (${c.what})`);
+  else say(`To publish, from ${config.meDir}:`);
+  for (const section of ["public", "private"] as const) {
+    const { changes, unpushed, empty } = sectionOf(state, section);
+    if (empty) continue;
+    say(section === "public" ? "\nPublic:" : "\nPrivate:");
+    for (const c of changes) say(`  ${c.kind.padEnd(7)}  ${c.path}  (${c.what})`);
+    if (unpushed > 0) say(`  ${count(unpushed, "commit")} not pushed yet`);
+    if (warn) say(`\n${WARNINGS[section]}`);
   }
+  if (!isPublished(state)) say("");
   if (config.branch !== undefined) say(`On the branch ${config.branch}.`);
-  if (state.unpushed > 0) say(`${count(state.unpushed, "commit")} not pushed yet.`);
   for (const w of state.warnings) say(`warning: ${w}`);
   if (state.older > 0) {
     say(`${count(state.older, "file")} of yours in an older format. "nntp2 repository upgrade" brings them forward.`);
@@ -296,6 +327,8 @@ function threadLines({ item, missing, toVersion, reactions, replies }: ThreadVie
     const notes = [item.edited ? "edited" : "", toVersion === undefined ? "" : `to version ${toVersion}`];
     const marks = notes.filter((n) => n !== "").map((n) => `  (${n})`);
     lines.push(`${who}  ${item.created}  ${item.key}${marks.join("")}`);
+    const readers = whoCanRead(item);
+    if (readers !== undefined) lines.push(`Private. ${readers}`);
     const shown = [...(item.title === undefined ? [] : [item.title]), item.text?.trimEnd() ?? `[${item.type}]`];
     for (const line of clean(shown.join("\n")).split("\n")) {
       for (const part of wrap(line, width - indent.length - 2)) lines.push(`| ${part}`.trimEnd());
@@ -321,21 +354,58 @@ async function confirmPublish(yes: boolean, json: boolean): Promise<{ confirm: t
   await keepBytesOf(config.meDir, config.keyFile);
   const state = await repositoryChanges.run(config);
   if (state.problems.length > 0) throw new Error(`nothing was published:\n  ${state.problems.join("\n  ")}`);
-  sayChanges(state);
+  sayChanges(state, true);
   if (isPublished(state)) return undefined;
-  say(`\n${WARNING}\n`);
-  if (yes) return { confirm: true };
-  if (!process.stdin.isTTY) throw new UsageError("not asking without a terminal. Pass --yes to publish.");
-  const rl = createInterface({ input: process.stdin, output: process.stdout });
-  const answer = await rl.question("Publish? [y/N] ");
-  rl.close();
-  if (/^y(es)?$/i.test(answer.trim())) return { confirm: true };
+  if (yes || (await agrees("Publish?", "publish"))) return { confirm: true };
   say("Nothing was published.");
   return undefined;
 }
 
-/** What to try first on GitHub. */
-const GIT = { git: { type: "string" } } as const;
+/** Asks at the terminal. Only a yes is a yes. `what` is what `--yes` would do without asking. */
+async function agrees(question: string, what: string): Promise<boolean> {
+  if (!process.stdin.isTTY) throw new UsageError(`not asking without a terminal. Pass --yes to ${what}.`);
+  const rl = createInterface({ input: process.stdin, output: process.stdout });
+  const answer = await rl.question(`${question} [y/N] `);
+  rl.close();
+  return /^y(es)?$/i.test(answer.trim());
+}
+
+/** Prints which version this is, what is new, and what stops an update. */
+function sayApp(state: AppState): void {
+  const { origin, commit, date, checkedAt, updates, target, blocked, commands } = state;
+  say(`code:    ${state.root}`);
+  say(`version: ${commit === undefined ? "(not known)" : `${commit.slice(0, 12)}, ${date}`}`);
+  say(`origin:  ${origin ?? "(none)"}${checkedAt === undefined ? "" : `, last asked ${checkedAt}`}`);
+  if (target === undefined) {
+    say(`\nNothing new that is known of. "nntp2 app check" asks.`);
+    return;
+  }
+  say(`\nA new version of nntp2 is available. What is new in it:`);
+  for (const u of updates) say(`  ${u.commit.slice(0, 12)}  ${u.date}  ${u.subject}`);
+  if (blocked === undefined) return;
+  say(`\n${blocked}`);
+  if (commands.length > 0) say(`Then run:\n\n${inOrder(state.shell, commands, true)}`);
+}
+
+/**
+ * Shows what an update would bring, and asks. Returns the input of the verb,
+ * which is the commit that was shown, or undefined when there is nothing to
+ * do or the answer is no.
+ */
+async function confirmUpdate(yes: boolean, json: boolean): Promise<{ commit: string } | undefined> {
+  if (json && !yes) throw new UsageError("--json does not ask. Pass --yes to update.");
+  const state = await appShow.run({ ...config, root });
+  if (!json) sayApp(state);
+  if (state.target === undefined) {
+    if (json) throw new Error(`there is no new version that is known of. "nntp2 app check" asks.`);
+    return undefined;
+  }
+  if (state.blocked !== undefined) throw new Error(json ? state.blocked : "nothing was updated");
+  if (!json) say(`\nAn update runs new code, which can read your key file. Your content is not touched.`);
+  if (yes || (await agrees("Update?", "update"))) return { commit: state.target };
+  say("Nothing was updated.");
+  return undefined;
+}
 
 const REF = "<public key>/<contentid>[/<version>]";
 
@@ -375,7 +445,8 @@ const COMMANDS: readonly Command[] = [
   command(repositoryInit, {
     does: "clone a content repository that you made yourself into me/",
     args: ["location"],
-    usage: "<git-url>",
+    options: { push: { type: "string" } },
+    usage: "<git-url> [--push <git-url>]",
     print: sayCloned,
   }),
   command(repositoryVerify, {
@@ -430,8 +501,7 @@ const COMMANDS: readonly Command[] = [
   command(connectionFind, {
     does: "look for someone on GitHub, or read whose profile is at an address",
     args: ["who"],
-    options: GIT,
-    usage: "<GitHub username or address> [--git https|cli]",
+    usage: "<GitHub username or address>",
     print({ account, found }) {
       if (found.length === 0) say(`${account} has no repository on GitHub whose name ends in -nntp2.`);
       for (const f of found) {
@@ -445,8 +515,8 @@ const COMMANDS: readonly Command[] = [
   command(connectionCreate, {
     does: "add a pull connection and copy their repository",
     args: ["location"],
-    options: { alias: { type: "string" }, key: { type: "string" }, ...GIT },
-    usage: "<location> [--alias <a>] [--key <public key>] [--git https|cli]",
+    options: { alias: { type: "string" }, key: { type: "string" } },
+    usage: "<location> [--alias <a>] [--key <public key>]",
     print({ connections }) {
       const { connection: c, dir } = connections.at(-1)!;
       say(`Connected to ${c.alias ?? c.handle ?? c.publicKey.slice(0, 16)}.`);
@@ -475,8 +545,6 @@ const COMMANDS: readonly Command[] = [
   }),
   command(connectionPull, {
     does: "fetch every connection, resetting each copy to theirs",
-    options: GIT,
-    usage: "[--git https|cli]",
     print: sayYourConnections,
   }),
   command(connectionTroubleshoot, {
@@ -506,27 +574,29 @@ const COMMANDS: readonly Command[] = [
   }),
 
   command(postCreate, {
-    does: "sign a new post; the text is read from stdin without -m",
+    does: "sign a new post; --to or --private makes it private; the text is read from stdin without -m",
     options: {
       title: { type: "string" },
       ...MESSAGE,
       image: { type: "string", multiple: true },
       alt: { type: "string", multiple: true },
+      to: { type: "string", multiple: true },
+      private: { type: "boolean" },
     },
-    usage: "[--title <t>] [-m <text>] [--image <file> --alt <description>]...",
-    async read({ message, image = [], alt = [], title }) {
+    usage: "[--title <t>] [-m <text>] [--image <file> --alt <description>]... [--to <connection>]... [--private]",
+    async read({ message, image = [], alt = [], title, to = [], private: onlyMe }, json) {
       if (image.length !== alt.length) {
         throw new UsageError("give --alt once for each --image, in the same order, to say what the image shows");
       }
       const images = await Promise.all(
         image.map(async (file, i) => ({ data: (await fs.readFile(file)).toString("base64"), alt: alt[i] })),
       );
-      return withText(postCreate, { title, images }, message);
+      const isPrivate = onlyMe === true || to.length > 0;
+      // Before anything is typed or signed. With --json, what is printed is for a program.
+      if (isPrivate && !json) say(`${PRIVATE_WARNING}\n`);
+      return withText(postCreate, { title, images, to, private: isPrivate }, message);
     },
-    print({ key }) {
-      say(key);
-      say(SIGNED);
-    },
+    print: saySigned,
   }),
   command(replyCreate, {
     does: `sign a reply to ${REF}`,
@@ -534,22 +604,15 @@ const COMMANDS: readonly Command[] = [
     options: MESSAGE,
     usage: "<ref> [-m <text>]",
     read: ({ ref, message }) => withText(replyCreate, { ref }, message),
-    print({ key }) {
-      say(key);
-      say(SIGNED);
-    },
+    print: saySigned,
   }),
   command(reactionCreate, {
     does: "add a reaction",
     args: ["ref", "emoji"],
     usage: "<ref> <emoji>",
-    print({ key }, { emoji }) {
-      if (key === undefined) {
-        say(`You already have ${emoji} on that. Nothing was written.`);
-        return;
-      }
-      say(key);
-      say(SIGNED);
+    print({ key, notes = [] }, { emoji }) {
+      if (key === undefined) say(`You already have ${emoji} on that. Nothing was written.`);
+      else saySigned({ key, notes });
     },
   }),
   command(reactionRemove, {
@@ -569,11 +632,12 @@ const COMMANDS: readonly Command[] = [
   command(itemEdit, {
     does: "sign the next version of your own content",
     args: ["ref"],
-    options: { title: { type: "string" }, ...MESSAGE },
-    usage: "<content> [--title <t>] [-m <text>]",
-    read: ({ ref, title, message }) => withText(itemEdit, { ref, title }, message),
-    print({ key }) {
+    options: { title: { type: "string" }, ...MESSAGE, "leave-out": { type: "boolean" } },
+    usage: "<content> [--title <t>] [-m <text>] [--leave-out]",
+    read: ({ ref, title, message, "leave-out": leaveOut }) => withText(itemEdit, { ref, title, leaveOut }, message),
+    print({ key, notes = [] }) {
       say(key);
+      for (const note of notes) say(note);
       say(edited(Number(key.split("/")[2])));
       say(NOT_PUBLISHED);
     },
@@ -596,6 +660,26 @@ const COMMANDS: readonly Command[] = [
     async print(bytes, { out }) {
       if (out === undefined) process.stdout.write(bytes);
       else await fs.writeFile(out, bytes);
+    },
+  }),
+  command(fileRemove, {
+    does: "delete an image of yours that no post uses",
+    args: ["name"],
+    usage: "<name>",
+    print() {
+      say(REMOVED);
+    },
+  }),
+
+  command(appShow, { does: "show which version of nntp2 this is, and what is new", print: sayApp }),
+  command(appCheck, { does: "ask where nntp2 came from for a new version", print: sayApp }),
+  command(appUpdate, {
+    does: "get the new version that app show lists",
+    options: { yes: { type: "boolean" } },
+    usage: "[--yes]",
+    read: ({ yes }, json) => confirmUpdate(yes === true, json),
+    print({ commit }) {
+      say(`Updated to ${commit?.slice(0, 12)}. If the app is running, stop it and run "${starter(SHELL)}".`);
     },
   }),
 ];

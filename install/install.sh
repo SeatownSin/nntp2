@@ -24,11 +24,39 @@ ask() {
   case "$answer" in "" | y | Y | yes | Yes) return 0 ;; *) return 1 ;; esac
 }
 
+# Ends the installer when a step failed, and says what to do.
+stop() { # <what failed>
+  echo >&2
+  echo "$1 What it says above is the reason. If it is the network, check your" >&2
+  echo "connection. Then run this again:  $self" >&2
+  exit 1
+}
+
+# Where zsh looks for .zshrc. ZDOTDIR is often set in a file that only zsh reads, so ask it.
+zsh_dir() {
+  local dir
+  dir=$("$SHELL" -c 'printf "\n%s" "${ZDOTDIR:-$HOME}"' 2>/dev/null </dev/null | tail -n 1) || true
+  printf '%s' "${dir:-${ZDOTDIR:-$HOME}}"
+}
+
+# The file that a login bash reads: the first of these that is there. Making
+# an earlier one would stop it from reading the one the user has.
+bash_login_file() {
+  local file
+  for file in .bash_profile .bash_login .profile; do
+    if [ -r "$HOME/$file" ]; then
+      printf '%s' "$HOME/$file"
+      return
+    fi
+  done
+  printf '%s' "$HOME/.bash_profile"
+}
+
 shell=$(basename "${SHELL:-}")
 case "$shell" in
-  zsh) rc="$HOME/.zshrc" ;;
+  zsh) rc="$(zsh_dir)/.zshrc" ;;
   # Terminal on a Mac opens login shells, which do not read .bashrc.
-  bash) if [ "$(uname)" = Darwin ]; then rc="$HOME/.bash_profile"; else rc="$HOME/.bashrc"; fi ;;
+  bash) if [ "$(uname)" = Darwin ]; then rc=$(bash_login_file); else rc="$HOME/.bashrc"; fi ;;
   *) rc="" ;;
 esac
 
@@ -44,11 +72,13 @@ add_to_shell() { # <what it is for> <line>
   echo "  $2"
   if [ -n "$rc" ] && ask "Add it for you?"; then
     # On a line of its own, even if the file does not end with one.
-    printf '\n%s\n' "$2" >>"$rc"
-    new_terminal=yes
-  else
-    later "Add this line to ${rc:-the startup file of your shell}:  $2"
+    if { printf '\n%s\n' "$2" >>"$rc"; } 2>/dev/null; then
+      new_terminal=yes
+      return
+    fi
+    echo "$rc cannot be written to, so that is left for you to do."
   fi
+  later "Add this line to ${rc:-the startup file of your shell}:  $2"
 }
 
 # A new Homebrew is not on PATH until the user adds it to their shell.
@@ -84,6 +114,21 @@ install_brew() {
   fi
 }
 
+# So that git, which publishes your posts, is signed in as well.
+set_up_git() {
+  if gh auth setup-git --hostname github.com; then
+    have "git signed in to GitHub"
+  else
+    later "Sign git in to GitHub:  gh auth setup-git --hostname github.com"
+  fi
+}
+
+# Whether git has a sign-in of its own for GitHub, or gh was told to use SSH.
+git_is_set_up() {
+  git config --get-all credential.https://github.com.helper 2>/dev/null | grep -q . && return
+  [ "$(gh config get git_protocol --host github.com 2>/dev/null || true)" = ssh ]
+}
+
 # Publishing needs a GitHub account, and git on this computer signed in to it.
 sign_in() {
   echo
@@ -94,9 +139,8 @@ sign_in() {
   echo "Signing in shows a code here and opens GitHub in your browser. Type the code there."
   if ask "Sign in to GitHub now?" &&
     gh auth login --hostname github.com --git-protocol https --web; then
-    # So that git, which publishes your posts, is signed in as well.
-    gh auth setup-git --hostname github.com
     have "signed in to GitHub"
+    set_up_git
   else
     later "Sign in to GitHub:  gh auth login --git-protocol https --web && gh auth setup-git"
   fi
@@ -106,7 +150,12 @@ sign_in() {
 PATH="$PATH:$HOME/.local/bin"
 
 echo "Tools"
-if find_brew; then have "Homebrew"; else install_brew; fi
+# First, because it puts the tools that Homebrew installed on PATH.
+brew=""
+if find_brew; then
+  have "Homebrew"
+  brew=yes
+fi
 # Leave alone a tool that is here already, however it was installed.
 skip=""
 need=""
@@ -120,17 +169,21 @@ for tool in $(sed -n 's/^brew "\(.*\)"$/\1/p' "$root/install/Brewfile"); do
   fi
 done
 if [ -n "$need" ]; then
+  # Only now: someone who has every tool does not need Homebrew.
+  [ -n "$brew" ] || install_brew
   echo "  Installing$need. This can take a few minutes."
-  HOMEBREW_BUNDLE_BREW_SKIP="${skip# }" brew bundle install --file "$root/install/Brewfile"
+  HOMEBREW_BUNDLE_BREW_SKIP="${skip# }" brew bundle install --file "$root/install/Brewfile" ||
+    stop "Not every tool was installed."
 fi
 
 echo "Node and packages"
 cd "$root"
 mise trust --quiet mise.toml
-mise install
+mise install || stop "Node was not installed."
 node=$(mise exec -- node --version)
 have "Node $node"
-mise exec -- npm ci --silent
+# Not --silent, which hides errors too.
+mise exec -- npm ci --loglevel=error >/dev/null || stop "The packages that nntp2 needs were not installed."
 have "npm packages"
 
 # mise sets MISE_SHELL in a shell where it is active. Elsewhere, `node` is
@@ -138,13 +191,26 @@ have "npm packages"
 here=$(node --version 2>/dev/null || true)
 if [ -z "${MISE_SHELL:-}" ] && [ "${here%%.*}" != "${node%%.*}" ]; then
   case "$shell" in
-    zsh | bash) add_to_shell "mise, which runs Node," "eval \"\$($(command -v mise) activate $shell)\"" ;;
+    zsh | bash) add_to_shell "mise, which runs Node," "eval \"\$($(printf '%q' "$(command -v mise)") activate $shell)\"" ;;
     *) later "Activate mise in your shell:  https://mise.jdx.dev/getting-started.html" ;;
   esac
 fi
 
 echo "GitHub"
-if gh auth token >/dev/null 2>&1; then have "signed in to GitHub"; else sign_in; fi
+if gh auth token >/dev/null 2>&1; then
+  have "signed in to GitHub"
+  if ! git_is_set_up; then
+    echo
+    echo "Git publishes your posts, and is not signed in to GitHub through gh."
+    if ask "Sign git in too?"; then
+      set_up_git
+    else
+      later "Sign git in to GitHub, unless it is in another way:  gh auth setup-git --hostname github.com"
+    fi
+  fi
+else
+  sign_in
+fi
 
 echo
 if [ -n "$todo" ]; then

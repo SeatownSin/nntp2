@@ -20,8 +20,13 @@ export interface Status {
   readonly keyFile: string;
   readonly publicKey?: string;
   readonly profile?: Profile;
-  /** Where the content repository publishes: its `origin` URL, if it has one. */
+  /** The address people read you at. Absent when the content repository has no `origin`, or none that gives one. */
   readonly location?: string;
+  /**
+   * The `origin` of the content repository, when it is an SSH address that says
+   * nothing about where people can read it. There is then no `location`.
+   */
+  readonly unreadableOrigin?: string;
   /**
    * The public keys of anyone else with a valid profile committed in the
    * content repository. Set only when there are some. No one can connect to
@@ -60,9 +65,6 @@ export interface Connections {
    */
   readonly strays: readonly string[];
 }
-
-/** How git is to reach GitHub first: over HTTPS as it is set up, or signed in by GitHub's command-line tool. */
-export type GitMode = "https" | "cli";
 
 /** A repository that may be someone to connect to. */
 export interface Found {
@@ -149,6 +151,20 @@ export interface Change {
   readonly kind: "new" | "changed" | "removed";
   /** What the file is, in words, such as `your profile`. */
   readonly what: string;
+  /** Whether it is a private item, or was one before it was removed. */
+  readonly private: boolean;
+}
+
+/** A file that stops a publish and can be deleted from your tree. */
+export interface Removable {
+  /** What `problems` says about it. */
+  readonly problem: string;
+  /** An item has `item remove`, and an image has `file remove`. */
+  readonly kind: "item" | "image";
+  /** What that verb takes: `<public key>/<contentid>/<version>`, or the name of the image. */
+  readonly ref: string;
+  /** Relative to the repository, with `/` between parts. */
+  readonly path: string;
 }
 
 /** What is saved in your content repository and not published yet. */
@@ -157,8 +173,14 @@ export interface PublishState {
   readonly changes: readonly Change[];
   /** Commits not pushed yet. */
   readonly unpushed: number;
+  /** How many of those changed a private item. One that changed something public too counts in both. */
+  readonly unpushedPrivate: number;
+  /** How many of those changed anything else, or nothing. */
+  readonly unpushedPublic: number;
   /** What would stop a publish. A publish needs this to be empty. */
   readonly problems: readonly string[];
+  /** Those of them that deleting one file puts right. Never a file that only needs a newer nntp2. */
+  readonly removable: readonly Removable[];
   /** What to know before publishing, that does not stop it. */
   readonly warnings: readonly string[];
   /** How many of your own files are in an older version of the format. They work as they are. */
@@ -197,6 +219,25 @@ export interface ItemView {
   readonly text?: string;
   /** The files it may show, by name. They are in the author's `files/`. */
   readonly files: readonly string[];
+  /** Set when only some people can read it. */
+  readonly private?: PrivateView;
+}
+
+/** Someone who can read a private item. */
+export interface ReaderView {
+  readonly publicKey: string;
+  /** What you call them, if you have a name for them. */
+  readonly name?: string;
+  /** Whether it is you. */
+  readonly me: boolean;
+}
+
+/** Who can read a private item. Every name here is what its author says, and not proof. */
+export interface PrivateView {
+  /** Everyone but the author. */
+  readonly to: readonly ReaderView[];
+  /** Those a reply, a reaction or an edit of yours would not reach, because you do not have their encryption key. */
+  readonly leftOut: readonly ReaderView[];
 }
 
 /** One emoji and who added it to one piece of content. */
@@ -249,12 +290,52 @@ export interface Signed {
   /** `<public key>/<contentid>/<version>` of the new item. */
   readonly key: string;
   readonly feed: Feed;
+  /** What to know about who can read it, one sentence each. Only on a private item. */
+  readonly notes?: readonly string[];
 }
 
 /** What reacting gives. There is no `key` when you already had that emoji there, and nothing was written. */
-export type Reacted = Partial<Pick<Signed, "key">> & Pick<Signed, "feed">;
+export type Reacted = Partial<Pick<Signed, "key">> & Pick<Signed, "feed" | "notes">;
 
 /** What taking a reaction back gives: the feed, and how many reactions were removed. */
 export interface Unreacted extends Feed {
   readonly removed: number;
+}
+
+/** A commit of the code that this copy does not have yet. */
+export interface UpdateView {
+  readonly commit: string;
+  /** The first line of what its author wrote about it. */
+  readonly subject: string;
+  readonly date: string;
+}
+
+/** This copy of the code, and what is new at `origin`, as last fetched. */
+export interface AppState {
+  /** The checkout, for the commands that are shown. */
+  readonly root: string;
+  /** The shell that `commands` are for. */
+  readonly shell: Shell;
+  /** Where updates come from, without any password in it. */
+  readonly origin?: string;
+  /** What is checked out, and when that was committed. Absent when the code is not in a git repository. */
+  readonly commit?: string;
+  readonly date?: string;
+  /** When `origin` was last asked. */
+  readonly checkedAt?: string;
+  /** The commits to come, newest first, without merge commits. */
+  readonly updates: readonly UpdateView[];
+  /** The commit to give `app update`. Absent when there is nothing new. */
+  readonly target?: string;
+  /** Why the app cannot update this copy, in a sentence or two. */
+  readonly blocked?: string;
+  /** What to run in a terminal instead, starting with `cd`. Empty when no command would put it right. */
+  readonly commands: readonly string[];
+}
+
+/** The server that answers, and not the copy of the code it runs from. */
+export interface ServerState {
+  readonly startedAt: string;
+  /** Whether the code on disk is no longer what this server started from. */
+  readonly stale: boolean;
 }

@@ -1,5 +1,6 @@
 /** The user's content repository as a whole: cloning it, checking it and publishing it. */
 import { verifyConnections } from "../connections.ts";
+import { type OwnAddresses, ownAddresses } from "../githubaddress.ts";
 import { createRepository, findRepository, GitHubError, inYourAccount } from "../github.ts";
 import { publish, PublishError, publishState } from "../own/publish.ts";
 import { claimDir, initRepository } from "../own/repository.ts";
@@ -13,10 +14,20 @@ import { defineVerb, identityOf, type Paths, readyUser, Refused, refusing, statu
 async function refuseUnlessFree(paths: Paths): Promise<void> {
   const status = await statusOf(paths);
   if (status.stage !== "no-repo") {
-    const origin = status.location === undefined ? "with no origin" : `whose origin is ${status.location}`;
+    const address = status.location ?? status.unreadableOrigin;
+    const origin = address === undefined ? "with no origin" : `whose origin is ${address}`;
     throw new Refused(`${paths.meDir} is already a git repository ${origin}. Not touching it.`);
   }
   await refusing(claimDir(paths.meDir, ""));
+}
+
+/** The address people read and the one to push to, from what was given. */
+function addressesFrom(location: string, push?: string): OwnAddresses {
+  try {
+    return ownAddresses(location, push);
+  } catch (e) {
+    throw new Refused(e instanceof Error ? e.message : String(e), { cause: e });
+  }
 }
 
 /** What GitHub allows in the name of a repository. A name cannot hold the account: that is the user's own. */
@@ -62,10 +73,10 @@ export const repositoryCreate = defineVerb<{ name: string }, CreatedRepository>(
           "Make it public there, or choose another name.",
       );
     }
-    const { location } = hosted;
+    const addresses = addressesFrom(hosted.location);
     for (let left = created ? CLONE_TRIES : 1; ; left--) {
       try {
-        await initRepository(paths.meDir, paths.keyFile, location, paths.branch);
+        await initRepository(paths.meDir, paths.keyFile, addresses, paths.branch);
         break;
       } catch (e) {
         if (left <= 1) throw new Refused(e instanceof Error ? e.message : String(e), { cause: e });
@@ -76,18 +87,18 @@ export const repositoryCreate = defineVerb<{ name: string }, CreatedRepository>(
   },
 });
 
-export const repositoryInit = defineVerb<{ location: string }, Status>({
+export const repositoryInit = defineVerb<OwnAddresses, Status>({
   thing: "repository",
   action: "init",
   changes: true,
   input(given) {
     const location = trimmedField(given, "location");
     if (location === undefined) throw new Refused("give the git URL of your content repository");
-    return { location };
+    return addressesFrom(location, trimmedField(given, "push"));
   },
-  async run(paths, { location }) {
+  async run(paths, addresses) {
     await refuseUnlessFree(paths);
-    await refusing(initRepository(paths.meDir, paths.keyFile, location, paths.branch));
+    await refusing(initRepository(paths.meDir, paths.keyFile, addresses, paths.branch));
     return statusOf(paths);
   },
 });
@@ -100,9 +111,9 @@ export const repositoryVerify = defineVerb<void, Verified>({
   async run(paths) {
     const { profile } = await readyUser(paths);
     const { problems } = await publishState(paths.meDir, paths.keyFile, paths.branch);
-    const { items } = await readTree(paths.meDir, profile.publicKey);
+    const { items, sealed } = await readTree(paths.meDir, profile.publicKey);
     const copies = await verifyConnections(paths.connectionsDir, profile.connections);
-    return { own: { items: items.length, problems }, ...copies };
+    return { own: { items: items.length + sealed.length, problems }, ...copies };
   },
 });
 

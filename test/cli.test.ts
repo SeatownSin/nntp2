@@ -8,6 +8,7 @@ import { root } from "../src/config.ts";
 import { readItem } from "../src/item.ts";
 import { loadIdentity } from "../src/keys.ts";
 import { readProfile, writeProfile } from "../src/profile.ts";
+import { encryptionOf } from "../src/seal.ts";
 import * as helpers from "./helpers.ts";
 import { SECRET, SVG, TAGGED } from "./images.ts";
 
@@ -172,6 +173,39 @@ test("repository init needs exactly one URL", () => {
   assert.ok(!fs.existsSync(me));
 });
 
+test("repository init --push publishes to another address than the one people read", () => {
+  const [url, push] = [bare(), bare()];
+  const me = newMe();
+  const run = nntp2(me, "repository", "init", url, "--push", push);
+  assert.equal(run.status, 0, run.err);
+  assert.equal(git(me, "remote", "get-url", "origin").stdout.trim(), url);
+  assert.equal(git(me, "remote", "get-url", "--push", "origin").stdout.trim(), push);
+});
+
+test("repository init refuses an SSH address that people could not read, and makes nothing", () => {
+  const me = newMe();
+  const run = nntp2(me, "repository", "init", "git@gitlab.com:brianKantor/brianKantor-nntp2.git");
+  assert.equal(run.status, 2);
+  assert.match(run.err, /People read you over HTTPS/);
+  assert.deepEqual(fs.readdirSync(path.dirname(me)), []);
+});
+
+test("identity show says how to give people an address when there is only an SSH one", () => {
+  const me = repo();
+  git(me, "remote", "add", "origin", "git@gitlab.com:a/b.git");
+  const { out } = nntp2(me, "identity", "show");
+  // In quotes in PowerShell, where a word can start with `@`.
+  assert.match(out, /git remote set-url --push origin '?git@gitlab\.com:a\/b\.git'?\ngit remote set-url origin </);
+});
+
+test("no command takes a git mode", () => {
+  for (const args of [["pull"], ["find", "x"], ["create", "x"]]) {
+    const run = nntp2(repo(), "connection", ...args, "--git", "cli");
+    assert.equal(run.status, 2);
+    assert.match(run.err, /Unknown option '--git'/);
+  }
+});
+
 test("identity create ignores the key file in git, then writes it for its owner only", () => {
   const me = repo();
   const run = nntp2(me, "identity", "create");
@@ -221,7 +255,7 @@ test("identity create refuses while git still tracks a key file", () => {
 
   const run = nntp2(me, "identity", "create");
   assert.equal(run.status, 1);
-  assert.match(run.err, /git tracks/);
+  assert.match(run.err, /Git tracks/);
   assert.ok(!fs.existsSync(path.join(me, "identity.key")));
 });
 
@@ -351,7 +385,7 @@ test("repository publish refuses while git tracks the key file", async () => {
   git(user.me, "add", "-f", "identity.key");
   const run = nntp2(user.me, "repository", "publish", "--yes");
   assert.equal(run.status, 1);
-  assert.match(run.err, /git tracks/);
+  assert.match(run.err, /Git tracks/);
   assert.equal(commits(user.me), 0);
 });
 
@@ -378,6 +412,47 @@ test("repository publish without --yes and with no terminal asks nothing and pub
   assert.equal(run.status, 2);
   assert.match(run.err, /--yes/);
   assert.equal(commits(user.me), 0);
+});
+
+test("post create --to and --private warn first, and publish shows public and private apart", async () => {
+  const user = await helpers.newUser("brianKantor");
+  const phil = await helpers.publishedUser("philLapsley");
+  const { encryptKey } = await encryptionOf(phil.identity);
+  const theirs = path.join(phil.work, phil.identity.publicKey, "profile.txt");
+  fs.writeFileSync(theirs, await writeProfile(phil.identity, { handle: "philLapsley", encryptKey }));
+  helpers.git(phil.work, "commit", "-qam", "key");
+  helpers.git(phil.work, "push", "-q", "origin", "main");
+  const connections = helpers.tempDir("connections");
+  const run = (...args: string[]) => nntp2With(user.me, connections, ...args);
+  assert.equal(run("connection", "create", phil.url).status, 0);
+
+  const WARNING = /Only the people you chose can open this/;
+  const post = run("post", "create", "--to", "philLapsley", "--title", "Dinner", "-m", "At eight");
+  assert.equal(post.status, 0, post.err);
+  assert.match(post.out, WARNING);
+  assert.match(post.out, /philLapsley does not have you as a connection/);
+  assert.ok(post.out.search(WARNING) < post.out.indexOf("Signed and saved"));
+  assert.match(run("feed", "show").out, /^Private\. You sent this to philLapsley\.\n\| Dinner$/m);
+  const key = post.out.match(/^[0-9a-f]{64}\/[0-9a-f]{32}\/1$/m)![0];
+  assert.equal(run("reply", "create", key, "-m", "And bring wine").status, 0);
+  const alone = run("post", "create", "--private", "-m", "Note", "--json");
+  assert.doesNotMatch(alone.out, WARNING, "a program reads this");
+  assert.ok((JSON.parse(alone.out) as { key: string }).key);
+  assert.equal(run("post", "create", "--to", "nobody", "-m", "x").status, 1);
+  assert.equal(run("post", "create", "-m", "Hello").status, 0);
+
+  const listed = run("repository", "changes").out;
+  const [open, secret] = listed.split("\nPrivate:\n") as [string, string];
+  assert.match(open, /Public:\n[^]*your post "Hello"/);
+  assert.equal(secret.match(/\(a private post\)/g)!.length, 3, "the reply too");
+  assert.doesNotMatch(listed, /Dinner|eight|wine|Note/);
+  assert.doesNotMatch(listed, WARNING);
+
+  const published = run("repository", "publish", "--yes");
+  assert.equal(published.status, 0, published.err);
+  const [before, after] = published.out.split("\nPrivate:\n") as [string, string];
+  assert.match(before, /Publishing is permanent/);
+  assert.match(after, WARNING);
 });
 
 test("connection create prints the public key, makes the copy, and says nothing is published", async () => {
@@ -655,4 +730,46 @@ test("post create --image cleans the image and needs a description for each", as
   const saved = fs.readFileSync(path.join(user.me, user.identity.publicKey, "files", item.files[0]!));
   assert.equal(saved.includes(SECRET), false);
   assert.equal(nntp2(user.me, "repository", "publish", "--yes").status, 0);
+});
+
+test("app update lists what is new and asks, and without a terminal or --yes it changes nothing", () => {
+  const code = helpers.ownCode();
+  const app = (...args: string[]) =>
+    spawnSync(process.execPath, [path.join(code.root, "src/cli.ts"), "app", ...args], {
+      env: {
+        PATH: process.env["PATH"] ?? "",
+        NNTP2_ME_DIR: "/nowhere/me",
+        NNTP2_CONNECTIONS_DIR: "/nowhere/connections",
+      },
+      encoding: "utf8",
+      input: "",
+    });
+  const head = () => git(code.root, "rev-parse", "HEAD").stdout.trim();
+  const from = head();
+  const none = app("update");
+  assert.equal(none.status, 0, none.stderr);
+  assert.match(none.stdout, /Nothing new/);
+
+  const commit = code.push("Faster \u001b[2Jfeed", { "src/new.ts": "export {};\n" });
+  assert.match(app("check").stdout, /A new version of nntp2 is available/);
+  const asked = app("update");
+  assert.equal(asked.status, 2);
+  assert.match(asked.stdout, /Faster .*feed/);
+  assert.ok(!asked.stdout.includes("\u001b"), "what an author wrote cannot control the terminal");
+  assert.match(asked.stderr, /--yes/);
+  assert.equal(app("update", "--json").status, 2);
+  assert.equal(head(), from);
+
+  git(code.root, "checkout", "-q", "-b", "try-1");
+  const blocked = app("update", "--yes");
+  assert.equal(blocked.status, 1);
+  assert.match(blocked.stdout, /on the branch try-1/);
+  assert.equal(head(), from);
+
+  git(code.root, "checkout", "-q", "main");
+  const done = app("update", "--yes");
+  assert.equal(done.status, 0, done.stderr);
+  assert.equal(head(), commit);
+  const start = process.platform === "win32" ? "cmd /c start.cmd" : "npm start";
+  assert.ok(done.stdout.includes(`stop it and run "${start}"`), done.stdout);
 });

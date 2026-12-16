@@ -23,7 +23,7 @@ twice.
 5. A Mac with no developer tools has a `git` that only opens a window. The
    script looks for the tools first, asks for them, and waits until they are
    there.
-6. It is a clone, so [update-app](../ready/update-app.md) works for whoever
+6. It is a clone, so [update-app](update-app.md) works for whoever
    installs this way.
 
 ## Steps
