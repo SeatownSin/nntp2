@@ -26,9 +26,13 @@ description: Read this when you change `src/keys.ts`, `src/seal.ts` or `src/priv
    and its history cannot be taken back. The content repository's
    `.gitignore` must list `identity.key`.
 3. Before any command commits or pushes a content repository, it must call
-   `checkKeyIgnored` in `src/own/keyfile.ts`, which stops unless git ignores the key
-   file and does not track it. `createKeyFile` adds the `.gitignore` entry
-   and runs the same check before it writes the key.
+   `keyState` in `src/own/keyfile.ts` and stop on its problems. It checks that
+   git ignores the key file and does not track it, and that no commit which is
+   not published holds the key. What git tracks now is not enough: a push
+   sends every commit, and one keeps the key after a later one removes it.
+   Before a push, call `keyInUnpushed` for the commit, and push that commit by
+   its hash. `createKeyFile` adds the `.gitignore` entry and runs
+   `checkKeyIgnored` before it writes the key.
 4. Never write the secret anywhere else. Not in logs, error messages, test
    output, the profile, an item, or any other file.
 5. Never overwrite an existing key file. A lost secret is a lost identity,

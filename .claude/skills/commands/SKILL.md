@@ -175,8 +175,9 @@ What a command is called, what it takes and how it prints are in the
 1. Stage only `<public key>/` and `.gitignore`, by path. Never `git add -A`
    on the whole content repository: a stray file there, such as notes or a
    copied key, would be published, and publishing is permanent.
-2. Call `checkKeyIgnored` and verify the whole tree with `readTree` before
-   any commit. One problem in the tree stops the publish, and nothing is
+2. Call `keyState` and verify the whole tree with `readTree` before
+   any commit, and `keyInUnpushed` again before the push, as "The secret" in
+   the [keys-and-encryption skill](../keys-and-encryption/SKILL.md) says. One problem in the tree stops the publish, and nothing is
    committed, so a broken or foreign file is never published.
 3. Commit as the handle with the address `<public key>@nntp2.invalid`, set
    in git's author and committer variables. The user's own git name and

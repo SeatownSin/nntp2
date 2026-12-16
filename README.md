@@ -397,7 +397,10 @@ and 1 when it fails. `file get` prints the bytes of the image either way.
    handle and the bio you did not give, and any headers it does not know. It
    does not commit or push: run `repository publish` for that.
 4. `repository publish` checks that git ignores the key file and does not
-   track it, then verifies every file in `<public key>/` and refuses if any
+   track it, and that no commit it would push holds your key, even one that a
+   later commit removed it from. If one does, it publishes nothing and gives
+   the command that puts it right. If your key was published before, it warns
+   you that others can sign as you. It then verifies every file in `<public key>/` and refuses if any
    has a problem. It commits `<public key>/` and `.gitignore`, and nothing
    else in `me/`, then pushes to `origin`. The commit is by your handle, with
    the address `<public key>@nntp2.invalid`, so your own git name and email

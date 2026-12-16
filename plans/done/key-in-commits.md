@@ -119,3 +119,30 @@ refusal, no object in the bare repository is the key.
 
 Committing the key, running `git rm --cached` and publishing is refused, the
 commands in the message put it right, and `npm run check` passes.
+
+## Result
+
+`keyState` and `keyInUnpushed` in `src/own/keyfile.ts` make the check,
+`src/own/publish.ts` runs it, and `src/git.ts` lists the files of the commits
+and pushes by hash. Tests: `test/keyincommits.test.ts`.
+
+Differences from the plan:
+
+1. The search uses `unpushedFiles`, which was added after the plan was
+   written, and not `git rev-list --objects`. That command names each file
+   once, under one path, so it misses an older key that was at the key file's
+   path and was renamed. The output is read whole, with a limit of 1 GB, and
+   more than that stops the publish.
+2. The names of the contents are worked out in Node and not by
+   `git hash-object`. The secret is given to no other program, and the app
+   asks for this state often.
+3. The command resets to the newest commit that both sides have, and not to
+   `@{upstream}`. The upstream can have commits from another computer. After a
+   reset to it, their files would look removed, and the next publish would
+   remove them. With no upstream, a branch that `origin` has is kept too.
+4. With nothing published, the command is `git read-tree --empty` and not
+   `git rm -r --cached .`, which fails when nothing is tracked, or when a file
+   changed after it was committed.
+5. The warning is only about the key in use now, and not an older one at its
+   path. It asks for a new identity, so it has to stop when there is one.
+6. A key that is published and still tracked gives the warning alone.

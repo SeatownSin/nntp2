@@ -2,7 +2,17 @@
  * What is not published yet, and publishing it.
  * Takes every path as an argument. See `src/config.ts` for where they are.
  */
-import { blobs, changes, commit, committedBytes, currentBranch, push, unpushed, unpushedFiles } from "../git.ts";
+import {
+  blobs,
+  changes,
+  commit,
+  committedBytes,
+  currentBranch,
+  headCommit,
+  push,
+  unpushed,
+  unpushedFiles,
+} from "../git.ts";
 import { sizeText } from "../image.ts";
 import { isReaction, type Item, readItem, reactionEmoji } from "../item.ts";
 import type { Bytes } from "../keys.ts";
@@ -13,7 +23,7 @@ import { changesSince, FORMAT, now } from "../signed.ts";
 import { readTree } from "../tree.ts";
 import type { Change, PublishState } from "../views.ts";
 import { keepBytesOf } from "./bytes.ts";
-import { checkKeyIgnored, loadKeyFile } from "./keyfile.ts";
+import { keyInUnpushed, keyState, loadKeyFile } from "./keyfile.ts";
 import { readOwnProfile } from "./profile.ts";
 
 /**
@@ -33,12 +43,7 @@ function publishPaths(publicKey: string): string[] {
 export async function publishState(meDir: string, keyFile: string, branch?: string): Promise<PublishState> {
   const identity = await loadKeyFile(keyFile);
   const { publicKey } = identity;
-  const problems: string[] = [];
-  try {
-    checkKeyIgnored(meDir, keyFile);
-  } catch (e) {
-    problems.push(e instanceof Error ? e.message : String(e));
-  }
+  const { problems, warnings } = await keyState(meDir, keyFile);
   const on = currentBranch(meDir);
   if (branch !== undefined && on !== branch) {
     problems.push(
@@ -55,7 +60,6 @@ export async function publishState(meDir: string, keyFile: string, branch?: stri
     if (!named.has(name))
       problems.push(`${publicKey}/files/${name}: no post of yours uses this image. Delete the file.`);
   }
-  const warnings: string[] = [];
   if (tree.size > LARGE_TREE) {
     warnings.push(
       `Everything you publish comes to ${sizeText(tree.size)}. Everyone who reads you copies all of it, ` +
@@ -145,9 +149,9 @@ export interface Published {
 
 /**
  * Verifies the user's tree, commits it and `.gitignore` as the user's handle
- * and public key, and pushes. Commits nothing if any file has a problem. A
- * failed push leaves the commit, and the next publish pushes it. Never
- * pulls, merges or forces.
+ * and public key, and pushes. Commits nothing if any file has a problem, or
+ * if a commit that it would push holds the key. A failed push leaves the
+ * commit, and the next publish pushes it. Never pulls, merges or forces.
  */
 export async function publish(meDir: string, keyFile: string, branch?: string): Promise<Published> {
   await keepBytesOf(meDir, keyFile);
@@ -169,9 +173,13 @@ export async function publish(meDir: string, keyFile: string, branch?: string): 
     );
   }
   let pushed = false;
-  if (unpushed(meDir) > 0) {
+  const tip = headCommit(meDir);
+  if (tip !== undefined && unpushed(meDir, tip) > 0) {
+    // Again, and for the very commit that is pushed: something else may have made one since the first check.
+    const held = await keyInUnpushed(meDir, keyFile, tip);
+    if (held !== undefined) throw new PublishError(`nothing was published:\n  ${held}`);
     try {
-      await push(meDir);
+      await push(meDir, tip);
     } catch (e) {
       const message = e instanceof Error ? e.message : String(e);
       // Signed in to `gh` is not yet signed in for git.

@@ -3,6 +3,7 @@
  * committing and pushing your own, and cloning and fetching connections. Node only: a browser has no git.
  */
 import { execFile, spawnSync } from "node:child_process";
+import { createHash } from "node:crypto";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
@@ -404,20 +405,52 @@ export function commit(dir: string, paths: readonly string[], message: string, a
 }
 
 /**
- * How many commits the upstream branch does not have. With no upstream yet,
- * every commit that no branch of `origin` has counts. No network: the upstream is as last fetched or pushed.
+ * The commits that `origin` has, as arguments for `git rev-list`: those of the upstream branch, or with no
+ * upstream yet, of every branch of `origin`. No network: they are as last fetched or pushed.
  */
-export function unpushed(dir: string): number {
-  return unpushedCommits(dir).length;
+function published(dir: string): string[] {
+  const hasUpstream = git(dir, ["rev-parse", "--verify", "--quiet", "@{upstream}"]).status === 0;
+  return [hasUpstream ? "@{upstream}" : "--remotes=origin"];
 }
 
-function unpushedCommits(dir: string): string[] {
-  if (git(dir, ["rev-parse", "--verify", "--quiet", "HEAD"]).status !== 0) return [];
-  const hasUpstream = git(dir, ["rev-parse", "--verify", "--quiet", "@{upstream}"]).status === 0;
-  const range = hasUpstream ? ["@{upstream}..HEAD"] : ["HEAD", "--not", "--remotes=origin"];
-  const { status, stdout } = git(dir, ["rev-list", ...range]);
-  if (status !== 0) throw new Error(`could not list the commits in ${dir}`);
-  return stdout.split("\n").filter((line) => line !== "");
+/** How many commits that `tip` has are not published. No network. */
+export function unpushed(dir: string, tip = "HEAD"): number {
+  return unpushedCommits(dir, tip).length;
+}
+
+function unpushedCommits(dir: string, tip = "HEAD"): string[] {
+  return hasCommits(dir) ? listCommits(dir, [tip, "--not", ...published(dir)]) : [];
+}
+
+function listCommits(dir: string, range: readonly string[]): string[] {
+  const out = gitOn(dir, ["rev-list", ...range], "").toString("utf8");
+  return out.split("\n").filter((line) => line !== "");
+}
+
+/** The commit checked out at `dir`, by its hash, or undefined when there is none. */
+export function headCommit(dir: string): string | undefined {
+  const { status, stdout } = git(dir, ["rev-parse", "--verify", "--quiet", "HEAD"]);
+  return status === 0 ? stdout.trim() : undefined;
+}
+
+/**
+ * The newest commit that both `HEAD` and `origin` have, or undefined when
+ * there is none. It is not always the upstream branch, which can have
+ * commits that are not here.
+ */
+export function publishedBase(dir: string): string | undefined {
+  const [from] = published(dir);
+  const refs =
+    from === "@{upstream}"
+      ? [from]
+      : gitOn(dir, ["for-each-ref", "--format=%(refname)", "refs/remotes/origin"], "")
+          .toString("utf8")
+          .split("\n")
+          .filter((line) => line !== "");
+  if (refs.length === 0) return undefined;
+  const { status, stdout } = git(dir, ["merge-base", "HEAD", ...refs]);
+  if (status !== 0 && status !== 1) throw new Error(`could not compare ${dir} with what is published`);
+  return status === 0 ? stdout.trim() : undefined;
 }
 
 /** Runs git on `input`, and gives the bytes it prints. */
@@ -434,11 +467,22 @@ export interface Committed {
   readonly path: string;
   /** Names the bytes it has after the commit, or had before one that removed it. See `blobs`. */
   readonly blob: string;
+  /** Whether the commit removed it. */
+  readonly removed: boolean;
 }
 
-/** The files that each unpushed commit changed. A commit that changed none has an empty list. */
-export function unpushedFiles(dir: string): Committed[][] {
-  const files = new Map<string, Committed[]>(unpushedCommits(dir).map((commit) => [commit, []]));
+/** The files that each unpushed commit of `tip` changed. A commit that changed none has an empty list. */
+export function unpushedFiles(dir: string, tip = "HEAD"): Committed[][] {
+  return filesOf(dir, unpushedCommits(dir, tip));
+}
+
+/** The files that each published commit changed. No network. */
+export function publishedFiles(dir: string): Committed[][] {
+  return filesOf(dir, listCommits(dir, published(dir)));
+}
+
+function filesOf(dir: string, commits: readonly string[]): Committed[][] {
+  const files = new Map<string, Committed[]>(commits.map((commit) => [commit, []]));
   if (files.size === 0) return [];
   const args = ["diff-tree", "--stdin", "--root", "--raw", "--no-abbrev", "--no-renames", "-r", "-m", "-z"];
   let of: Committed[] | undefined;
@@ -453,9 +497,21 @@ export function unpushedFiles(dir: string): Committed[][] {
       continue;
     }
     const [, , before, after, status] = part.split(" ") as [string, string, string, string, string];
-    of?.push({ path: parts[++i]!, blob: status === "D" ? before : after });
+    const removed = status === "D";
+    of?.push({ path: parts[++i]!, blob: removed ? before : after, removed });
   }
   return [...files.values()];
+}
+
+/**
+ * The names that git gives to a file with these bytes: one for each kind of
+ * repository, by the hash that it uses. Worked out here and not by git, so
+ * that a secret can be looked for without giving it to another program.
+ */
+export function blobNames(bytes: Uint8Array): string[] {
+  return ["sha1", "sha256"].map((hash) =>
+    createHash(hash).update(`blob ${bytes.length}\0`).update(bytes).digest("hex"),
+  );
 }
 
 /** The bytes that each of `names` stands for. All in one run of git, because there can be many. */
@@ -483,9 +539,19 @@ export function blobs(dir: string, names: readonly string[]): Map<string, Uint8A
  */
 const POST_BUFFER = 500_000_000;
 
-/** Pushes the current branch to `origin`, and makes it the upstream. */
-export async function push(dir: string): Promise<void> {
-  await gitAsync(["-c", `http.postBuffer=${POST_BUFFER}`, "push", "--quiet", "-u", "origin", "HEAD"], dir);
+/**
+ * Pushes `commit` to the branch of `origin` named as the current one, and
+ * makes that the upstream. It takes a hash, and not whatever `HEAD` is by
+ * now, so that what is pushed is what the caller checked.
+ */
+export async function push(dir: string, commit: string): Promise<void> {
+  const branch = currentBranch(dir);
+  if (branch === undefined) throw new Error(`${dir} is on no branch`);
+  const ref = `refs/heads/${branch}`;
+  await gitAsync(["-c", `http.postBuffer=${POST_BUFFER}`, "push", "--quiet", "origin", `${commit}:${ref}`], dir);
+  // What `push -u` does. It does nothing when it is given a hash.
+  await gitAsync(["config", `branch.${branch}.remote`, "origin"], dir);
+  await gitAsync(["config", `branch.${branch}.merge`, ref], dir);
 }
 
 /**
