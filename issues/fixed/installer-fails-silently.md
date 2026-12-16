@@ -1,7 +1,7 @@
 # A failed package download ends the installer with no message
 
 Level: medium
-Confirmed: no
+Confirmed: yes
 
 ## Where
 
@@ -22,3 +22,11 @@ and its branch are left, so running it again says that they exist.
 ## What should happen
 
 It says what failed and what to do.
+
+## Result
+
+`install.sh` and `worktree.sh` run `npm ci --loglevel=error`, which shows
+errors and nothing else. When Homebrew's tools, Node or the packages cannot be
+installed, `install.sh` says which, and to run it again. When a step fails in
+`worktree.sh`, it removes the worktree and the branch it just made, so running
+it again works. Tests are in `test/install.test.ts` and `test/worktree.test.ts`.

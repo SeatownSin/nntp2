@@ -108,6 +108,46 @@ test("a folder that is something else is refused and not changed", (t) => {
   assert.deepEqual(fs.readdirSync(dir), ["notes.txt"]);
 });
 
+test("an empty folder inside a checkout is refused, and that checkout is not updated", (t) => {
+  const { home, git, release, get } = setup(t);
+  get();
+  const outer = path.join(home, "nntp2");
+  const before = git(outer, "rev-parse", "HEAD");
+  const dir = path.join(outer, "empty");
+  fs.mkdirSync(dir);
+  release("second");
+  const { status, stderr } = get({ NNTP2_DIR: dir });
+  assert.equal(status, 1);
+  assert.match(stderr, /is not nntp2\. Nothing was changed/);
+  assert.equal(git(outer, "rev-parse", "HEAD"), before);
+});
+
+test("a clone whose files were never all written is finished, and nothing there is overwritten", (t) => {
+  const { home, git, release, get } = setup(t);
+  get();
+  const dir = path.join(home, "nntp2");
+  fs.rmSync(path.join(dir, "install"), { recursive: true });
+  fs.rmSync(path.join(dir, ".git/index"));
+  fs.writeFileSync(path.join(dir, "notes.txt"), "mine");
+  const same = get();
+  assert.equal(same.status, 0, same.stderr);
+  assert.match(same.stdout, /^first in /m);
+
+  fs.rmSync(path.join(dir, "install"), { recursive: true });
+  fs.rmSync(path.join(dir, ".git/index"));
+  release("second");
+  const newer = get();
+  assert.equal(newer.status, 0, newer.stderr);
+  assert.match(newer.stdout, /^second in /m);
+  assert.equal(fs.readFileSync(path.join(dir, "notes.txt"), "utf8"), "mine");
+
+  fs.rmSync(path.join(dir, "install"), { recursive: true });
+  git(dir, "update-ref", "-d", "HEAD");
+  const broken = get();
+  assert.equal(broken.status, 1);
+  assert.match(broken.stderr, /not complete\. Move that folder/);
+});
+
 test("with no git and nobody at a terminal, it says how to get git and stops", (t) => {
   const { home, bin, get } = setup(t);
   fs.writeFileSync(path.join(bin, "git"), "#!/bin/bash\nexit 127\n", { mode: 0o755 });
