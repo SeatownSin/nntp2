@@ -69,6 +69,8 @@ export const THEMES: Readonly<Record<string, string>> = {
   "publish-modes": "Identity and connections",
   "read-anonymously": "Identity and connections",
   "connections-page": "Identity and connections",
+  "connection-qualifiers": "Identity and connections",
+  ghosts: "Writing and reading",
 
   "private-posts": "Privacy",
   signal: "Privacy",
