@@ -67,17 +67,27 @@ function holds(dir: string, p: string): boolean {
 }
 
 /**
- * Throws when `dir`, the connections directory that `text` names, is or holds
- * one of `kept`, paths by what they are. A fetch deletes everything in it that
- * is not a connection's copy.
+ * Throws when a fetch into `dir`, the connections directory that `text` names,
+ * would delete something else: it deletes everything there that is not a
+ * connection's copy. `dir` may not be, hold or be inside the content
+ * repository or the code, or hold the key file. The one directory allowed
+ * inside the code is the default, which git ignores.
  */
-function checkConnectionsDir(text: string, dir: string, kept: Readonly<Record<string, string>>): void {
-  for (const [what, p] of Object.entries(kept)) {
-    if (!holds(dir, p) && !holds(realPath(dir), realPath(p))) continue;
+function checkConnectionsDir(text: string, dir: string, meDir: string, keyFile: string): void {
+  const refuse = (how: string, what: string, p: string) => {
     throw new Error(
-      `bad connections.dir ${JSON.stringify(text)}: ${dir} is or holds ${what}, ${p}, ` +
-        "and a fetch would delete it. Use a directory that holds nothing else.",
+      `bad connections.dir ${JSON.stringify(text)}: ${dir} ${how} ${what}, ${p}, and a fetch would delete ` +
+        "what is there. Leave the setting out, or use a directory elsewhere that holds nothing else.",
     );
+  };
+  // As they are written, and where they lead.
+  for (const at of [(p: string) => p, realPath]) {
+    const [d, me, key, code] = [at(dir), at(meDir), at(keyFile), at(root)];
+    if (holds(d, me)) refuse("is or holds", "your content repository", meDir);
+    if (holds(d, key)) refuse("is or holds", "your key file", keyFile);
+    if (holds(d, code)) refuse("is or holds", "the nntp2 code", root);
+    if (holds(me, d)) refuse("is inside", "your content repository", meDir);
+    if (holds(code, d) && d !== path.join(code, "connections")) refuse("is inside", "the nntp2 code", root);
   }
 }
 
@@ -115,11 +125,7 @@ const branch = branchName(raw.get<string>("branch"));
 const keyFile = resolvePath(meDir, raw.get<string>("identity.keyFile"));
 
 const connectionsDir = resolvePath(root, raw.get<string>("connections.dir"));
-checkConnectionsDir(raw.get<string>("connections.dir"), connectionsDir, {
-  "your content repository": meDir,
-  "your key file": keyFile,
-  "the nntp2 code": root,
-});
+checkConnectionsDir(raw.get<string>("connections.dir"), connectionsDir, meDir, keyFile);
 
 export const config: Config = {
   ...(branch === undefined ? {} : { branch }),

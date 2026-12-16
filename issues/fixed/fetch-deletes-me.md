@@ -30,6 +30,8 @@ or the code repository.
 
 `src/config.ts` refuses `connections.dir` when it is, or contains, `me.dir`,
 the key file or the code repository, also through a symbolic link. An empty
-value is the code repository, so it is refused. Like a bad `branch`, it stops
-every command, the app and the scripts before they do anything. Tests are in
-`test/config.test.ts`.
+value is the code repository, so it is refused. It also refuses a directory
+inside `me.dir`, or inside the code repository unless it is the default,
+`connections`: a fetch into `src` or `me/<public key>` would empty it. Like a
+bad `branch`, it stops every command, the app and the scripts before they do
+anything. Tests are in `test/config.test.ts`.

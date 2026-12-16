@@ -1,9 +1,27 @@
 ---
 name: structure
-description: Read this when you decide where a file, a setting or a piece of state belongs, or when you change the file format.
+description: Read this when you decide where a file, a setting or a piece of state belongs, when you change the file format, or when a change could break how someone already uses nntp2.
 ---
 
 # Structure
+
+## Alpha
+
+nntp2 is in alpha.
+
+1. Do not give up simplicity, ease of development or anything else for
+   backward compatibility. Change or remove a command, a setting, a route, a
+   default or a directory when that makes the code better. Do not add a
+   fallback, an old name that still works or a warning period: each is code
+   to keep and test for very few users.
+2. When a change stops an existing setup from working, make the error say
+   what to do.
+3. The format of the content is the exception. A change to what is accepted
+   can have a migration, which is a changeset, as "Changing the format" below
+   says. Making them now tests the migration process before many people
+   depend on it.
+4. This is about compatibility, and never a reason to lose someone's key or
+   content.
 
 ## Two kinds of repository
 

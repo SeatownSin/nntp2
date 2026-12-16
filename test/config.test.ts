@@ -77,7 +77,7 @@ test("the key file follows your content repository", () => {
   assert.equal(config["connectionsDir"], path.join(root, "connections"));
 });
 
-test("a connections directory that is or holds something a fetch must not delete is refused", () => {
+test("a connections directory where a fetch would delete something else is refused", () => {
   const user = tempDir("user");
   const me = path.join(user, "me");
   const keys = path.join(user, "keys");
@@ -85,6 +85,8 @@ test("a connections directory that is or holds something a fetch must not delete
   fs.mkdirSync(keys);
   const link = path.join(tempDir("links"), "user");
   fs.symlinkSync(user, link);
+  const toCode = path.join(tempDir("links"), "src");
+  fs.symlinkSync(path.join(root, "src"), toCode);
   const keyFile = path.join(keys, "id.key");
   const refused: [dir: string, names: string][] = [
     ["", "the nntp2 code"],
@@ -94,6 +96,12 @@ test("a connections directory that is or holds something a fetch must not delete
     [user, "your content repository"],
     [link, "your content repository"],
     [keys, "your key file"],
+    [path.join(me, "0".repeat(64)), "is inside your content repository"],
+    [path.join(link, "me", "new"), "is inside your content repository"],
+    ["src", "is inside the nntp2 code"],
+    [".git", "is inside the nntp2 code"],
+    ["not-made-yet", "is inside the nntp2 code"],
+    [toCode, "is inside the nntp2 code"],
   ];
   for (const [dir, names] of refused) {
     // Through a file, because an empty environment variable counts as not set.

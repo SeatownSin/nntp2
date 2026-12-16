@@ -944,8 +944,9 @@ the app. `PORT` sets whichever of the two you are starting.
 `connections.dir` must be a directory that holds nothing else, because a
 fetch deletes whatever in it is not a connection's copy. Every command
 refuses to run when it is, or contains, `me.dir`, the key file or this
-repository. An empty value means the root of this repository, so it is
-refused too.
+repository. It also refuses a directory inside `me.dir`, and any inside this
+repository except the default, `connections`. An empty value means the root
+of this repository, so it is refused too.
 
 To change a setting on your machine, create `config/local.json` with just the
 values that differ. Git ignores it.
