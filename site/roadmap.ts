@@ -71,6 +71,7 @@ export const THEMES: Readonly<Record<string, string>> = {
   "connections-page": "Identity and connections",
 
   "private-posts": "Privacy",
+  "private-posts-review": "Privacy",
   signal: "Privacy",
   "encryption-explainers": "Privacy",
 
