@@ -35,4 +35,6 @@ The profile is written beside the tree and renamed into place, by
 `test/onechange.test.ts`.
 
 A program that is killed while it writes an item can still leave a cut-off
-one, because nothing is left to delete it.
+one, or an image that no post uses. The app has "Remove" beside each in the
+list of what stops a publish, and the commands are `item remove` and
+`file remove`.

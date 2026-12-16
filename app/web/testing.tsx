@@ -189,6 +189,7 @@ export const unpublished = (change: Partial<PublishState> = {}): PublishState =>
   unpushedPrivate: 0,
   unpushedPublic: 0,
   problems: [],
+  removable: [],
   warnings: [],
   older: 0,
   upgrades: [],

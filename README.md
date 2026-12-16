@@ -392,6 +392,7 @@ nntp2 item edit <content> [--title <t>] [-m <text>] [--leave-out]
 nntp2 item remove <content>[/<version>]        delete your own content, or one version of it
 nntp2 file get <public key> <name> [--out <path>]
                                                write an image from a post to stdout, or to a file
+nntp2 file remove <name>                       delete an image of yours that no post uses
 nntp2 app show                                 show which version of nntp2 this is, and what is new
 nntp2 app check                                ask where nntp2 came from for a new version
 nntp2 app update [--yes]                       get the new version that app show lists
@@ -563,7 +564,9 @@ and 1 when it fails. `file get` prints the bytes of the image either way.
     One that does not stop a fetch is marked as a note. It exits 1 if something
     stops a fetch, and changes nothing.
 17. `file get` gives one image from your tree or a connection's, after
-    checking that it is what its name says.
+    checking that it is what its name says. `file remove` deletes one of
+    yours that no post uses. It refuses while a post that cannot be read could
+    be the one that uses it: remove that post first.
 18. `app show` says which commit of nntp2 is checked out and which are new at
     its `origin`, as far as the last check knows. It uses no network.
     `app check` fetches `main` from `origin`, and changes no file.
@@ -645,7 +648,9 @@ The page has three parts:
    publishing" under "Preferences" turns the question back on. At the right of the buttons is when you last fetched, and
    under it how much is not published, such as "2 changes not published".
    Pressing that shows the list without publishing, and what stops a
-   publish if something does. Below the bar is the box for a new post, then
+   publish if something does. A post, reply or reaction of yours that cannot be
+   read, and an image that no post uses, have "Remove" beside them there. A
+   program that is killed while it saves a post can leave either. Below the bar is the box for a new post, then
    the feed.
 
 **Preferences** holds how the app behaves in this browser. A choice there

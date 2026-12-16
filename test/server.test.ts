@@ -203,6 +203,7 @@ test("publish lists what is not published, needs confirm, then commits and pushe
       unpushedPrivate: 0,
       unpushedPublic: 0,
       problems: [],
+      removable: [],
       warnings: [],
       older: 0,
       upgrades: [],

@@ -19,7 +19,7 @@ import {
   connectionTroubleshoot,
 } from "../src/verbs/connection.ts";
 import { feedShow } from "../src/verbs/feed.ts";
-import { fileGet } from "../src/verbs/file.ts";
+import { fileGet, fileRemove } from "../src/verbs/file.ts";
 import { identityCreate, identitySet, identityShow } from "../src/verbs/identity.ts";
 import { VERBS } from "../src/verbs/index.ts";
 import { MAX_TEXT } from "../src/verbs/input.ts";
@@ -201,6 +201,7 @@ test("repository changes lists what publish then publishes, and publish needs co
     unpushedPrivate: 0,
     unpushedPublic: 0,
     problems: [],
+    removable: [],
     warnings: [],
     older: 0,
     upgrades: [],
@@ -319,6 +320,65 @@ test("an image is cleaned into a post, and file get gives its bytes", async () =
   );
   refusesInputs(fileGet, {}, { author }, { author, name: "../../identity.key" }, { author: "..", name });
   await assert.rejects(run(fileGet, paths, { author: "a".repeat(64), name }), NotFound);
+});
+
+test("what a killed save leaves stops a publish, and can be removed: first the item, then its image", async () => {
+  const { paths, identity } = await ready("brianKantor");
+  const pk = identity.publicKey;
+  const image = { data: base64(IMAGES.png), alt: "a cat" };
+  const { key, feed } = await run(postCreate, paths, { text: "Look", images: [image] });
+  const name = feed.threads[0]!.item!.files[0]!;
+  refusesInputs(fileRemove, {}, { name: "../../identity.key" }, { name: `../${name}` }, { name, more: 1 });
+  await assert.rejects(
+    run(fileRemove, paths, { name }),
+    (e) => e instanceof Refused && /a post of yours/.test(e.message),
+  );
+  assert.deepEqual((await run(repositoryChanges, paths)).removable, []);
+
+  const item = path.join(paths.meDir, `${key}.txt`);
+  fs.truncateSync(item, 40);
+  const broken = await run(repositoryChanges, paths);
+  assert.equal(broken.problems.length, 2, "the image looks unused as well");
+  assert.match(broken.problems[1]!, /Put the posts that cannot be read right first/);
+  assert.deepEqual(broken.removable, [{ problem: broken.problems[0], kind: "item", ref: key, path: `${key}.txt` }]);
+  await assert.rejects(run(fileRemove, paths, { name }), Refused, "the broken post could be the one that uses it");
+
+  await run(itemRemove, paths, { ref: key });
+  const left = await run(repositoryChanges, paths);
+  assert.deepEqual(left.removable, [
+    { problem: left.problems[0], kind: "image", ref: name, path: `${pk}/files/${name}` },
+  ]);
+  const clean = await run(fileRemove, paths, { name });
+  assert.deepEqual([clean.problems, clean.removable], [[], []]);
+  await assert.rejects(run(fileRemove, paths, { name }), /you have no image/);
+  await run(repositoryPublish, paths, { confirm: true });
+});
+
+test("a post in a newer format is not offered for removal, and neither is an image it may use", async () => {
+  const { paths, identity } = await ready("brianKantor");
+  const { key } = await run(postCreate, paths, { text: "Look", images: [{ data: base64(IMAGES.png), alt: "" }] });
+  const [, id] = key.split("/") as [string, string];
+  const headers = [
+    ["id", id],
+    ["version", "1"],
+  ] as const;
+  fs.writeFileSync(path.join(paths.meDir, `${key}.txt`), await signedAt(identity, FORMAT + 1, headers, "Look"));
+  const state = await run(repositoryChanges, paths);
+  assert.equal(state.problems.length, 2);
+  assert.deepEqual(state.removable, []);
+});
+
+test("file remove as a command deletes an image that no post uses", async () => {
+  const { paths, identity } = await ready("brianKantor");
+  const { key, feed } = await run(postCreate, paths, { text: "", images: [{ data: base64(IMAGES.png), alt: "" }] });
+  const name = feed.threads[0]!.item!.files[0]!;
+  const used = nntp2(paths, "file", "remove", name);
+  assert.deepEqual([used.status, /a post of yours uses/.test(used.err)], [1, true]);
+  fs.rmSync(path.join(paths.meDir, path.dirname(key)), { recursive: true });
+  const done = nntp2(paths, "file", "remove", name);
+  assert.equal(done.status, 0, done.err);
+  assert.match(done.out, /copies may remain/);
+  assert.ok(!fs.existsSync(path.join(paths.meDir, identity.publicKey, "files", name)));
 });
 
 /** Runs the nntp2 command as the user at `paths`, with the code at `paths.root` if it names one. */
@@ -481,9 +541,10 @@ test("a command with --json prints what its route sends", async () => {
       reads: connectionList,
     },
   ];
-  // `repository create` needs GitHub, and has a test of its own. So have the two that give no state, and the ones that
-  // are about the code and not about what the user wrote.
-  const apart = [fileGet, repositoryCreate, connectionFind, connectionTroubleshoot, appShow, appCheck, appUpdate];
+  // `repository create` needs GitHub, and has a test of its own. So have the two that give no state, the one that needs
+  // a post that was cut short, and the ones that are about the code and not about what the user wrote.
+  const noState = [fileGet, connectionFind, connectionTroubleshoot];
+  const apart = [...noState, fileRemove, repositoryCreate, appShow, appCheck, appUpdate];
   const done = new Set<unknown>([...steps(url).map((s) => s.verb), ...apart]);
   assert.deepEqual(
     VERBS.filter((v) => !done.has(v)).map((v) => `${v.thing} ${v.action}`),

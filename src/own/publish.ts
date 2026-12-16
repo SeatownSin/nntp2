@@ -20,8 +20,8 @@ import { isSealed } from "../private.ts";
 import { encryptionOf } from "../seal.ts";
 import { formatRef } from "../ref.ts";
 import { changesSince, FORMAT, now } from "../signed.ts";
-import { readTree } from "../tree.ts";
-import type { Change, PublishState } from "../views.ts";
+import { ITEM_PATH, readTree, spareFiles } from "../tree.ts";
+import type { Change, PublishState, Removable } from "../views.ts";
 import { keepBytesOf } from "./bytes.ts";
 import { keyInUnpushed, keyState, loadKeyFile } from "./keyfile.ts";
 import { changing } from "./lock.ts";
@@ -52,14 +52,28 @@ export async function publishState(meDir: string, keyFile: string, branch?: stri
     );
   }
   const tree = await readTree(meDir, publicKey, { checkFiles: true, encryption: await encryptionOf(identity) });
-  for (const p of tree.problems) problems.push(`${p.path}: ${p.reason}`);
+  const removable: Removable[] = [];
+  for (const p of tree.problems) {
+    const problem = `${p.path}: ${p.reason}`;
+    problems.push(problem);
+    // Nothing is wrong with a newer one.
+    if (ITEM_PATH.test(p.path) && p.newer !== true) {
+      removable.push({ problem, kind: "item", ref: p.path.slice(0, -".txt".length), path: p.path });
+    }
+  }
   if (tree.profile === undefined && !tree.problems.some((p) => p.path === `${publicKey}/profile.txt`)) {
     problems.push(`you have no profile yet. Make one with "nntp2 identity set --handle <h>".`);
   }
   const named = new Set(tree.items.flatMap((i) => i.files));
+  const spare = new Set(spareFiles(tree));
   for (const name of tree.files) {
-    if (!named.has(name))
-      problems.push(`${publicKey}/files/${name}: no post of yours uses this image. Delete the file.`);
+    if (named.has(name)) continue;
+    const file = `${publicKey}/files/${name}`;
+    const problem = spare.has(name)
+      ? `${file}: no post of yours uses this image. Delete the file.`
+      : `${file}: no post of yours that can be read uses this image. Put the posts that cannot be read right first.`;
+    problems.push(problem);
+    if (spare.has(name)) removable.push({ problem, kind: "image", ref: name, path: file });
   }
   if (tree.size > LARGE_TREE) {
     warnings.push(
@@ -74,7 +88,7 @@ export async function publishState(meDir: string, keyFile: string, branch?: stri
       const item = items.get(c.path);
       const secret =
         item === undefined
-          ? c.kind !== "new" && ITEM.test(c.path) && (await isPrivateFile(committedBytes(meDir, c.path)))
+          ? c.kind !== "new" && ITEM_PATH.test(c.path) && (await isPrivateFile(committedBytes(meDir, c.path)))
           : item.to !== undefined || isSealed(item);
       return { ...c, what: secret ? "a private post" : describe(c.path, items), private: secret };
     }),
@@ -83,14 +97,12 @@ export async function publishState(meDir: string, keyFile: string, branch?: stri
     changes: changed,
     ...(await unpushedOf(meDir)),
     problems,
+    removable,
     warnings,
     older: formats.filter((format) => format < FORMAT).length,
     upgrades: changesSince(Math.min(FORMAT, ...formats)),
   };
 }
-
-/** The path of an item in a content repository. */
-const ITEM = /^[0-9a-f]{64}\/[0-9a-f]{32}\/[1-9][0-9]*\.txt$/;
 
 /** Whether the bytes of an item's file are a private one. Needs no key. */
 async function isPrivateFile(raw: Bytes): Promise<boolean> {
@@ -106,7 +118,7 @@ async function unpushedOf(
   meDir: string,
 ): Promise<Pick<PublishState, "unpushed" | "unpushedPrivate" | "unpushedPublic">> {
   const commits = unpushedFiles(meDir);
-  const itemBlobs = commits.flatMap((files) => files.filter((f) => ITEM.test(f.path)).map((f) => f.blob));
+  const itemBlobs = commits.flatMap((files) => files.filter((f) => ITEM_PATH.test(f.path)).map((f) => f.blob));
   const secret = new Set<string>();
   for (const [name, raw] of blobs(meDir, itemBlobs)) if (await isPrivateFile(raw)) secret.add(name);
   return {

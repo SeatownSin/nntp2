@@ -1,9 +1,19 @@
 import { useId, useState } from "react";
 import { PRIVATE_WARNING, type Section, sectionOf, type SectionState } from "../../src/privacy.ts";
-import type { PublishState } from "../types.ts";
+import type { PublishState, Removable } from "../types.ts";
 import { Dialog, ErrorText, when } from "./common.tsx";
 import { lastFetched } from "./fetches.ts";
-import { useConnections, useConnectionsBusy, useFetchAll, usePublish, usePublishState } from "./queries.ts";
+import { usePanelFocus } from "./focus.ts";
+import {
+  useConnections,
+  useConnectionsBusy,
+  useFeedBusy,
+  useFetchAll,
+  usePublish,
+  usePublishState,
+  useRemove,
+  useRemoveFile,
+} from "./queries.ts";
 import { useAskBeforePublishing } from "./useAskBeforePublishing.ts";
 
 /** Publishing alone, or fetching and publishing. */
@@ -21,6 +31,9 @@ export function SyncBar() {
   const fetching = useConnectionsBusy();
   const ask = useAsk();
   const [asking, setAsking] = useState<Kind>();
+  const [removing, setRemoving] = useState<Removable>();
+  // The dialog closes the list, and "Remove" with it, so the focus goes back to what opens the list.
+  const { opener } = usePanelFocus(removing !== undefined);
   const pending = state !== undefined && state.changes.length + state.unpushed > 0;
   const stopped = state !== undefined && state.problems.length > 0;
   const last = list && lastFetched(list);
@@ -59,6 +72,7 @@ export function SyncBar() {
           {state !== undefined && (
             <span role="status">
               <button
+                ref={opener}
                 className={stopped ? "summary stopped" : pending ? "summary" : "summary muted"}
                 data-testid="publish-summary"
                 popoverTarget="unpublished"
@@ -73,12 +87,14 @@ export function SyncBar() {
       {state !== undefined && (
         <div id="unpublished" popover="auto" data-testid="unpublished">
           {!pending && !stopped && <p className="small muted">There is nothing to publish.</p>}
-          <Stopping state={state} />
+          <Stopping state={state} onRemove={setRemoving} />
           {SECTIONS.map((s) => (
             <Unpublished key={s} section={s} state={sectionOf(state, s)} />
           ))}
         </div>
       )}
+      {/* Outside the list, which the browser hides when a dialog opens. */}
+      {removing && <ConfirmRemove what={removing} onClose={() => setRemoving(undefined)} />}
       {asking && state !== undefined && (
         <Confirm
           state={state}
@@ -181,17 +197,86 @@ function alsoPublishes(section: Section, { changes, unpushed }: SectionState): s
   return `Also publishes ${n} ${section} change${n === 1 ? "" : "s"}.`;
 }
 
-/** What stops a publish, or is worth knowing first, whichever section it is about. */
-function Stopping({ state }: { state: PublishState }) {
+/**
+ * Asks before a file that stops a publish is removed. It may hold something
+ * the user wants, which only they can see, so it says where the file is.
+ */
+function ConfirmRemove({ what, onClose }: { what: Removable; onClose: () => void }) {
+  const removeItem = useRemove();
+  const removeFile = useRemoveFile();
+  const image = what.kind === "image";
+  return (
+    <Dialog title={image ? "Remove this image?" : "Remove this file?"} onClose={onClose}>
+      <p>
+        {image
+          ? "No post of yours uses this image. That happens when a post is cut short while it is saved."
+          : "This post, reply or reaction of yours cannot be read. That happens when it is cut short while it is saved, or when its file is changed by hand."}
+      </p>
+      <p>
+        {image
+          ? "If you want to keep the image, copy the file first. It is in your content repository:"
+          : "If you want to keep any of the text, copy it from the file first. It is in your content repository:"}
+      </p>
+      <p>
+        <code>{what.path}</code>
+      </p>
+      <p>
+        {image
+          ? "If you had published it, copies may remain."
+          : "Other versions of it stay. If you had published this one, copies may remain."}
+      </p>
+      <div className="row end">
+        {/* It has the focus, so a second Enter removes nothing. */}
+        <button className="secondary" onClick={onClose} ref={(button) => button?.setAttribute("autofocus", "")}>
+          Cancel
+        </button>
+        <button
+          onClick={() => {
+            (image ? removeFile : removeItem).mutate(what.ref);
+            onClose();
+          }}
+        >
+          Remove
+        </button>
+      </div>
+    </Dialog>
+  );
+}
+
+/**
+ * What stops a publish, or is worth knowing first, whichever section it is
+ * about. With `onRemove`, a file that can be removed has a button for it.
+ */
+function Stopping({ state, onRemove }: { state: PublishState; onRemove?: (what: Removable) => void }) {
+  const busy = useFeedBusy();
+  const list = useId();
   return (
     <>
       {state.problems.length > 0 && (
         <>
           <p className="warning small">These stop a publish:</p>
           <ul className="small">
-            {state.problems.map((p) => (
-              <li key={p}>{p}</li>
-            ))}
+            {state.problems.map((p, i) => {
+              const what = state.removable.find((r) => r.problem === p);
+              return (
+                <li key={p}>
+                  <span id={`${list}-${i}`}>{p}</span>
+                  {what && onRemove && (
+                    <>
+                      {" "}
+                      <button
+                        className="link small"
+                        aria-describedby={`${list}-${i}`}
+                        disabled={busy}
+                        onClick={() => onRemove(what)}
+                      >
+                        Remove
+                      </button>
+                    </>
+                  )}
+                </li>
+              );
+            })}
           </ul>
         </>
       )}

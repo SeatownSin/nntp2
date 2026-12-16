@@ -199,6 +199,9 @@ What a command is called, what it takes and how it prints are in the
    inside the user's own tree and nothing outside it, and then delete images
    that no other version names. Add any other removal
    the same way, never with a path built in `src/verbs/`, `src/cli.ts` or `app/`.
+   `file remove` goes through `removeOwnFile` there, and only for an image that
+   `spareFiles` in `src/tree.ts` gives. That is none while an item cannot be
+   read: it could use any of them, and a newer nntp2 may read it.
 2. After a removal, say: "Removed from your repository. If you had
    published it, copies may remain." That is `REMOVED` in `src/own/items.ts`.
    Never say the content is gone. See "Published is permanent" in the

@@ -83,6 +83,49 @@ describe("the bar", () => {
   });
 });
 
+describe("a file that stops a publish", () => {
+  const item = { problem: "a/1.txt: no signature line", kind: "item", ref: "a/1", path: "a/1.txt" } as const;
+  const image = { problem: "files/b.png: not used", kind: "image", ref: "b.png", path: "files/b.png" } as const;
+  const other = "A secret is in the folder.";
+  const stopped = unpublished({ problems: [item.problem, other, image.problem], removable: [item, image] });
+  const list = () => within(screen.getByTestId("unpublished"));
+  const removeButtons = () => list().getAllByRole("button", { name: "Remove" });
+
+  test("has a button when it can be removed, which says what it is for", async () => {
+    await (await draw(stopped)).click(screen.getByTestId("publish-summary"));
+    expect(
+      removeButtons().map((b) => document.getElementById(b.getAttribute("aria-describedby")!)!.textContent),
+    ).toEqual([item.problem, image.problem]);
+  });
+
+  test.each([
+    ["Remove this file?", 0, item, () => vi.mocked(api.remove)],
+    ["Remove this image?", 1, image, () => vi.mocked(api.removeFile)],
+  ] as const)("%s is asked first, and only yes removes it", async (title, at, what, call) => {
+    vi.mocked(api.remove).mockResolvedValue({ threads: [] });
+    vi.mocked(api.removeFile).mockResolvedValue(unpublished());
+    const user = await draw(stopped);
+    await user.click(screen.getByTestId("publish-summary"));
+    await user.click(removeButtons()[at]!);
+    const dialog = () => within(screen.getByRole("dialog", { name: title }));
+    expect(dialog().getByText(what.path)).toBeDefined();
+    expect(dialog().getByText(/copies may remain/)).toBeDefined();
+    expect(dialog().getAllByRole("button")[0]!.textContent, "the first button gets the focus").toBe("Cancel");
+    expect(screen.getByTestId("unpublished").contains(screen.getByRole("dialog")), "the list is hidden").toBe(false);
+    await user.click(dialog().getByRole("button", { name: "Cancel" }));
+    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(document.activeElement).toBe(screen.getByTestId("publish-summary"));
+    expect(call()).not.toHaveBeenCalled();
+
+    vi.mocked(api.publishState).mockResolvedValue(unpublished());
+    await user.click(removeButtons()[at]!);
+    await user.click(dialog().getByRole("button", { name: "Remove" }));
+    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(call()).toHaveBeenCalledExactlyOnceWith(what.ref);
+    expect(await screen.findByText("Everything is published", { exact: false })).toBeDefined();
+  });
+});
+
 describe("publishing", () => {
   test("asks first, with the files and the warning, and nothing happens on the way out", async () => {
     const user = await draw(PENDING);

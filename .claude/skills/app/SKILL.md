@@ -91,6 +91,10 @@ does is in "The local app" in the [README](../../../README.md).
    would send the new front end to a page that still talks to the old server.
    It then waits for the requests that are not answered, so that a post being
    saved or published is not cut short.
+9. Give whatever stops a publish a way to put it right in the page, when
+   removing a file does: `removable` in `PublishState` lists those, and the
+   dialog says where the file is, because it can hold something the user wants.
+   Never offer it for a file in a newer format, which needs only an update.
 
 ## The front end
 

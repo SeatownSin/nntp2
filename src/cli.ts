@@ -23,7 +23,7 @@ import {
   connectionTroubleshoot,
 } from "./verbs/connection.ts";
 import { feedShow } from "./verbs/feed.ts";
-import { fileGet } from "./verbs/file.ts";
+import { fileGet, fileRemove } from "./verbs/file.ts";
 import { identityCreate, identitySet, identityShow } from "./verbs/identity.ts";
 import { itemEdit, itemRemove } from "./verbs/item.ts";
 import { postCreate } from "./verbs/post.ts";
@@ -655,6 +655,14 @@ const COMMANDS: readonly Command[] = [
     async print(bytes, { out }) {
       if (out === undefined) process.stdout.write(bytes);
       else await fs.writeFile(out, bytes);
+    },
+  }),
+  command(fileRemove, {
+    does: "delete an image of yours that no post uses",
+    args: ["name"],
+    usage: "<name>",
+    print() {
+      say(REMOVED);
     },
   }),
 
