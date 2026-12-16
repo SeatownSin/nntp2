@@ -14,14 +14,15 @@ import { spawnSync } from "node:child_process";
 import fs from "node:fs/promises";
 import path from "node:path";
 import { branchName, config, experimentsDirIn, root, simulationDirIn } from "../src/config.ts";
-import { currentBranch, deleteRemoteBranch, isRepository, pushUrl, remoteUrl } from "../src/git.ts";
-import { ownAddresses } from "../src/githubaddress.ts";
+import { currentBranch, deleteRemoteBranch, hasRemoteBranch, isRepository, pushUrl, remoteUrl } from "../src/git.ts";
+import { exists, isMissing } from "../src/files.ts";
+import { ownAddresses, publicAddress } from "../src/githubaddress.ts";
 import { loadKeyFile } from "../src/own/keyfile.ts";
 import { initRepository } from "../src/own/repository.ts";
 
 const USAGE = `usage:
   npm run experiment -- start <branch> [me | <simulated user>]...   make a checkout on the branch for each user
-  npm run experiment -- reset <branch>                              delete the branch everywhere, and the checkouts
+  npm run experiment -- reset <branch>                              delete the branch, unless it was there before, and the checkouts
   npm run experiment -- list                                        list the experiments on this machine`;
 
 class UsageError extends Error {}
@@ -96,6 +97,39 @@ async function chosen(names: readonly string[]): Promise<User[]> {
   return once;
 }
 
+/** What is in a JSON file, or undefined when it is not there. */
+async function readJson(file: string): Promise<unknown> {
+  try {
+    return JSON.parse(await fs.readFile(file, "utf8"));
+  } catch (e) {
+    if (isMissing(e)) return undefined;
+    throw e;
+  }
+}
+
+/** Says whether the repository had the branch before the experiment, so that a reset knows to leave it. */
+const recordIn = (dir: string) => path.join(dir, "experiment.json");
+
+/**
+ * Throws when the checkout in `dir` is not for `user`: someone else had that
+ * name when the experiment started, and it would act with their key.
+ */
+async function checkIsFor(user: User, dir: string, location: string): Promise<void> {
+  const origin = remoteUrl(path.join(dir, "me"));
+  const settings = (await readJson(path.join(dir, "local.json"))) as { identity?: { keyFile?: string } } | undefined;
+  const keyFile = settings?.identity?.keyFile;
+  if (
+    origin !== undefined &&
+    (publicAddress(origin) ?? origin) === location &&
+    (keyFile ?? user.keyFile) === user.keyFile
+  )
+    return;
+  throw new Error(
+    `${dir} is for another user: ${origin ?? "no origin"}, with the key ${keyFile ?? "of nobody"}. ` +
+      "Use another branch name, or reset that experiment first.",
+  );
+}
+
 async function start(branch: string, names: readonly string[]): Promise<void> {
   if (config.branch !== undefined)
     throw new Error("this checkout is already in an experiment. Run this from one that is not.");
@@ -103,15 +137,25 @@ async function start(branch: string, names: readonly string[]): Promise<void> {
   for (const user of await chosen(names)) {
     const dir = path.join(experimentsDir, branch, user.name);
     const meDir = path.join(dir, "me");
-    if (isDirectoryRepository(meDir)) {
-      console.log(`${user.name}: already on ${branch}`);
-      continue;
-    }
+    let made: string | undefined;
     try {
       const url = remoteUrl(user.meDir);
       if (url === undefined) throw new Error(`${user.meDir} has no origin`);
+      const addresses = ownAddresses(url, pushUrl(user.meDir));
+      const settingsFile = path.join(dir, "local.json");
+      if (isDirectoryRepository(meDir)) {
+        await checkIsFor(user, dir, addresses.location);
+        // The settings are written last. Without them, an earlier start was cut short, and this one finishes it.
+        if (await exists(settingsFile)) {
+          console.log(`${user.name}: already on ${branch}`);
+          continue;
+        }
+      }
+      made = await fs.mkdir(dir, { recursive: true });
       await fs.mkdir(path.join(dir, "connections"), { recursive: true });
-      await initRepository(meDir, user.keyFile, ownAddresses(url, pushUrl(user.meDir)), branch);
+      await initRepository(meDir, user.keyFile, addresses, branch);
+      const branchWasThere = hasRemoteBranch(meDir, branch);
+      await fs.writeFile(recordIn(dir), JSON.stringify({ branchWasThere }) + "\n");
       // The settings a worktree or a command needs to act as this user here.
       const settings = {
         me: { dir: meDir },
@@ -119,10 +163,12 @@ async function start(branch: string, names: readonly string[]): Promise<void> {
         identity: { keyFile: user.keyFile },
         branch,
       };
-      await fs.writeFile(path.join(dir, "local.json"), JSON.stringify(settings, null, 2) + "\n");
-      console.log(`${user.name}: ${meDir}`);
+      await fs.writeFile(settingsFile, JSON.stringify(settings, null, 2) + "\n");
+      const kept = branchWasThere ? `, on the ${branch} that was there already. A reset will not delete it` : "";
+      console.log(`${user.name}: ${meDir}${kept}`);
     } catch (e) {
-      await fs.rm(dir, { recursive: true, force: true });
+      // Only what this made. A directory that was there can hold anything.
+      if (made !== undefined) await fs.rm(dir, { recursive: true, force: true });
       failed.push(`${user.name}: ${e instanceof Error ? e.message : String(e)}`);
     }
   }
@@ -142,6 +188,11 @@ async function reset(branch: string): Promise<void> {
     if (!isDirectoryRepository(meDir)) continue;
     const on = currentBranch(meDir);
     if (on !== branch) throw new Error(`${meDir} is on ${on ?? "no branch"}, not ${branch}. Not touching it.`);
+    const record = (await readJson(recordIn(path.join(dir, name)))) as { branchWasThere?: boolean } | undefined;
+    if (record?.branchWasThere === true) {
+      console.log(`${name}: left ${branch} on ${remoteUrl(meDir)}, because it was there before the experiment`);
+      continue;
+    }
     const deleted = await deleteRemoteBranch(meDir, branch);
     console.log(`${name}: ${deleted ? `deleted ${branch} from ${remoteUrl(meDir)}` : "had published nothing on it"}`);
   }

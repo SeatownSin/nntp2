@@ -105,20 +105,26 @@ test("the default branch is never deleted", async () => {
   assert.notEqual(git(user.url, "rev-parse", "main"), "");
 });
 
-test("an experiment starts for everyone, carries on, and resets without touching main or me/", async () => {
+/** You and Phil, each published, and a way to run the script as them. */
+async function experimenters() {
   const sim = tempDir("sim");
   const me = await published("facetcounter-test");
   const phil = await published("philLapsley");
-  fs.mkdirSync(path.join(sim, "philLapsley"));
-  fs.renameSync(phil.me, path.join(sim, "philLapsley", "me"));
-  const philKey = path.join(sim, "philLapsley", "me", "identity.key");
-  await updateOwnProfile(me.me, me.identity, { bio: "not published" });
+  const philDir = path.join(sim, "philLapsley");
+  fs.mkdirSync(philDir);
+  fs.renameSync(phil.me, path.join(philDir, "me"));
   const experiments = path.join(tempDir("experiments"), "all");
   const run = (...args: string[]) =>
     spawnSync(process.execPath, [path.join(root, "scripts/experiment.ts"), ...args], {
       encoding: "utf8",
       env: { ...process.env, NNTP2_ME_DIR: me.me, NNTP2_SIM_DIR: sim, NNTP2_EXPERIMENTS_DIR: experiments },
     });
+  return { me, phil, philDir, philKey: path.join(philDir, "me", "identity.key"), experiments, run };
+}
+
+test("an experiment starts for everyone, carries on, and resets without touching main or me/", async () => {
+  const { me, phil, philKey, experiments, run } = await experimenters();
+  await updateOwnProfile(me.me, me.identity, { bio: "not published" });
 
   const started = run("start", "try");
   assert.equal(started.status, 0, started.stderr);
@@ -146,4 +152,60 @@ test("an experiment starts for everyone, carries on, and resets without touching
   assert.equal(run("reset", "try").status, 1);
   assert.equal(run("reset", "main").status, 2);
   assert.equal(run("start", "../x").status, 1);
+});
+
+test("an experiment that cannot start deletes only what it made", async () => {
+  const { experiments, run } = await experimenters();
+  const notes = path.join(experiments, "try", "philLapsley", "me", "notes.txt");
+  fs.mkdirSync(path.dirname(notes), { recursive: true });
+  fs.writeFileSync(notes, "mine");
+  const { status, stderr } = run("start", "try", "philLapsley");
+  assert.equal(status, 1);
+  assert.match(stderr, /Not touching it/);
+  assert.equal(fs.readFileSync(notes, "utf8"), "mine");
+});
+
+test("an experiment refuses a name that was someone else's when it started", async () => {
+  const { philDir, philKey, experiments, run } = await experimenters();
+  assert.equal(run("start", "try", "philLapsley").status, 0);
+  const settings = path.join(experiments, "try", "philLapsley", "local.json");
+  const before = fs.readFileSync(settings, "utf8");
+
+  const brian = await published("brianKantor");
+  fs.renameSync(path.join(philDir, "me"), path.join(philDir, "old"));
+  fs.renameSync(brian.me, path.join(philDir, "me"));
+  const other = run("start", "try", "philLapsley");
+  assert.equal(other.status, 1);
+  assert.match(other.stderr, /is for another user/);
+  assert.equal(fs.readFileSync(settings, "utf8"), before, "what is there stays");
+  assert.ok(fs.existsSync(philKey));
+});
+
+test("a start that was cut short is finished by the next one", async () => {
+  const { experiments, run } = await experimenters();
+  assert.equal(run("start", "try", "philLapsley").status, 0);
+  const settings = path.join(experiments, "try", "philLapsley", "local.json");
+  fs.rmSync(settings);
+  const again = run("start", "try", "philLapsley");
+  assert.equal(again.status, 0, again.stderr);
+  assert.ok(fs.existsSync(settings));
+});
+
+test("a reset leaves a branch that was there before the experiment", async () => {
+  const { me, phil, experiments, run } = await experimenters();
+  git(phil.url, "branch", "try", "main");
+  const started = run("start", "try");
+  assert.equal(started.status, 0, started.stderr);
+  assert.match(started.stdout, /philLapsley: .*was there already/);
+  const mine = path.join(experiments, "try", "me", "me");
+  await updateOwnProfile(mine, me.identity, { bio: "experiment" });
+  await publish(mine, me.keyFile, "try");
+
+  const reset = run("reset", "try");
+  assert.equal(reset.status, 0, reset.stderr);
+  assert.match(reset.stdout, /philLapsley: left try on/);
+  assert.match(reset.stdout, /me: deleted try/);
+  assert.notEqual(git(phil.url, "branch", "--list", "try").trim(), "");
+  assert.equal(git(me.url, "branch", "--list", "try").trim(), "");
+  assert.equal(fs.existsSync(path.join(experiments, "try")), false);
 });

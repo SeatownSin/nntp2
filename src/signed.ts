@@ -33,8 +33,8 @@ export interface Content {
 
 /**
  * Takes one file from one format version to the next. It is a pure function
- * of the file, and keeps every header it does not know. See "Changing the
- * format" in the structure skill.
+ * of the file, and keeps every header it does not know. See the
+ * changing-the-format skill.
  */
 export interface Changeset {
   /** What changed, in one sentence, for the page that offers the upgrade. */

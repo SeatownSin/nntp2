@@ -5,6 +5,7 @@ import os from "node:os";
 import path from "node:path";
 import { test } from "node:test";
 import { resolvePath, root } from "../src/config.ts";
+import { git, ownCode, tempDir } from "./helpers.ts";
 
 test("relative paths resolve against the base, not the current directory", () => {
   assert.equal(resolvePath("/repo", "me"), path.join("/repo", "me"));
@@ -20,15 +21,19 @@ test("a leading ~ means the home directory", () => {
 // Loads the config in a fresh process, so the test controls the environment
 // and the directory the tool is run from.
 function load(env: Record<string, string>, cwd: string): Record<string, string> {
+  const result = loading(env, cwd);
+  assert.equal(result.status, 0, result.stderr);
+  return JSON.parse(result.stdout) as Record<string, string>;
+}
+
+function loading(env: Record<string, string>, cwd = os.tmpdir()) {
   const script = `import { config } from ${JSON.stringify(path.join(root, "src/config.ts"))};
     console.log(JSON.stringify(config));`;
-  const result = spawnSync(process.execPath, ["--input-type=module", "-e", script], {
+  return spawnSync(process.execPath, ["--input-type=module", "-e", script], {
     cwd,
     env: { PATH: process.env["PATH"] ?? "", ...env },
     encoding: "utf8",
   });
-  assert.equal(result.status, 0, result.stderr);
-  return JSON.parse(result.stdout) as Record<string, string>;
 }
 
 // A copy of the committed config files alone, so a config/local.json on this
@@ -70,6 +75,80 @@ test("the key file follows your content repository", () => {
   const config = load({ NODE_CONFIG_DIR: committed(), NNTP2_ME_DIR: "/tmp/elsewhere" }, os.tmpdir());
   assert.equal(config["keyFile"], "/tmp/elsewhere/identity.key");
   assert.equal(config["connectionsDir"], path.join(root, "connections"));
+});
+
+test("a connections directory where a fetch would delete something else is refused", () => {
+  const user = tempDir("user");
+  const me = path.join(user, "me");
+  const keys = path.join(user, "keys");
+  fs.mkdirSync(me);
+  fs.mkdirSync(keys);
+  const link = path.join(tempDir("links"), "user");
+  fs.symlinkSync(user, link);
+  const toCode = path.join(tempDir("links"), "src");
+  fs.symlinkSync(path.join(root, "src"), toCode);
+  const keyFile = path.join(keys, "id.key");
+  const refused: [dir: string, names: string][] = [
+    ["", "the nntp2 code"],
+    [root, "the nntp2 code"],
+    [path.dirname(root), "the nntp2 code"],
+    [me, "your content repository"],
+    [user, "your content repository"],
+    [link, "your content repository"],
+    [keys, "your key file"],
+    [path.join(me, "0".repeat(64)), "is inside your content repository"],
+    [path.join(link, "me", "new"), "is inside your content repository"],
+    ["src", "is inside the nntp2 code"],
+    [".git", "is inside the nntp2 code"],
+    ["not-made-yet", "is inside the nntp2 code"],
+    [toCode, "is inside the nntp2 code"],
+  ];
+  for (const [dir, names] of refused) {
+    // Through a file, because an empty environment variable counts as not set.
+    const NODE_CONFIG_DIR = committed();
+    fs.writeFileSync(path.join(NODE_CONFIG_DIR, "local.json"), JSON.stringify({ connections: { dir } }));
+    const result = loading({ NODE_CONFIG_DIR, NNTP2_ME_DIR: me, NNTP2_KEY_FILE: keyFile });
+    assert.notEqual(result.status, 0, `${JSON.stringify(dir)} was accepted`);
+    assert.ok(result.stderr.includes(`bad connections.dir ${JSON.stringify(dir)}`), result.stderr);
+    assert.ok(result.stderr.includes(names), result.stderr);
+  }
+});
+
+test("a connections directory beside your content repository is accepted, also one not made yet", () => {
+  const user = tempDir("user");
+  for (const name of ["connections", "me-connections", "..connections"]) {
+    const dir = path.join(user, name);
+    const env = { NODE_CONFIG_DIR: committed(), NNTP2_ME_DIR: path.join(user, "me"), NNTP2_CONNECTIONS_DIR: dir };
+    assert.equal(load(env, os.tmpdir())["connectionsDir"], dir);
+  }
+});
+
+test("a fetch with an empty connections.dir deletes nothing", () => {
+  const code = ownCode();
+  const cli = (...args: string[]) =>
+    spawnSync(process.execPath, [path.join(code.root, "src/cli.ts"), ...args], {
+      env: { PATH: process.env["PATH"] ?? "" },
+      encoding: "utf8",
+    });
+  const me = path.join(code.root, "me");
+  fs.mkdirSync(me);
+  git(me, "init", "--quiet");
+  for (const args of [
+    ["identity", "create"],
+    ["identity", "set", "--handle", "brianKantor"],
+  ]) {
+    const run = cli(...args);
+    assert.equal(run.status, 0, run.stderr);
+  }
+  const before = fs.readdirSync(code.root).sort();
+  const local = path.join(code.root, "config/local.json");
+  fs.writeFileSync(local, JSON.stringify({ connections: { dir: "" } }));
+
+  const pull = cli("connection", "pull");
+  assert.deepEqual(fs.readdirSync(code.root).sort(), before);
+  assert.ok(fs.existsSync(path.join(me, "identity.key")));
+  assert.equal(pull.status, 1);
+  assert.match(pull.stderr, /bad connections\.dir ""/);
 });
 
 // What the server and the scripts ask for, in a fresh process as above.

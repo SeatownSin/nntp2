@@ -38,12 +38,20 @@ and exit, is in the [commands skill](../commands/SKILL.md).
    strays. `disconnect` is the one place that deletes a connection's copy,
    and only the copy of the connection it removes, after the line is gone.
    It leaves a copy that a connection still in the profile uses.
+   `src/config.ts` refuses a connections directory that is, contains or is
+   inside `me/` or the code, or that contains the key file, because a fetch
+   would delete what is there. The default, `connections/`, is the one
+   directory inside the code that it accepts.
 7. `connect` is the one place that adds a copy for a new connection. It
    clones into a directory whose name starts with `.incoming-`, writes the
    profile, and only then renames the copy to its real name. A dot name is
    never listed as a stray, so a half-made copy is never shown, and a copy
    always has a line in the profile before it has its name. On any failure
    it deletes the incoming copy and leaves the profile as it was.
+   The clone holds no lock, so the profile can change while it runs.
+   `addOwnConnection` therefore checks the public key and the folder name
+   against the profile as it is when the line is written. Put any other check
+   that depends on the profile there too, and not before the clone.
 8. `connect` never picks a name for the user. When the name `dirName` gives
    is taken by another connection, it fails and says to pass an
    alias. A name the tool made up would be shown as theirs in the reader.

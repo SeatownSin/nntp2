@@ -239,6 +239,14 @@ nntp2/                      this repository: code only
    repository because it is part of your identity, but it must never be
    committed: the repository is public. Its `.gitignore` lists the key file,
    and `repository publish` refuses if git is not ignoring it or is tracking it.
+5. Changes to `me/` wait for each other, whether they come from the app, from
+   a command or from a script that calls one, so two at the same moment are
+   both kept. One that has waited for 10 seconds gives up, says so, and
+   changes nothing. Your profile is always replaced whole, so a change that is
+   cut short leaves the one you had.
+6. This works between programs on one computer. A folder on a network drive,
+   or one that is synced between computers, may not keep two computers apart.
+   If `me/` is in one, make changes from one computer at a time.
 
 ### Trust
 
@@ -303,6 +311,8 @@ src/github.ts    what only GitHub can do: making your content repository, listin
 src/git.ts       git: is the key file ignored, commit, push, clone, fetch (Node only)
 src/files.ts     whether a file is there (Node only)
 src/own/         your own content, one file for each part of it (Node only)
+src/own/lock.ts  letting one change to your content finish before the next begins
+src/own/write.ts putting a file in place whole, or not at all
 src/own/keyfile.ts the key file, and keeping it out of git
 src/own/bytes.ts keeping the exact bytes of your signed files, whatever git is set up to do
 src/own/profile.ts your profile and its connections
@@ -736,9 +746,9 @@ Rules for the app:
 2. The secret is never sent to the browser and never accepted from it. The
    server opens private posts, and keeps what it opened in memory only.
 3. The server acts as one user, chosen the same way as for the command-line
-   tool. To run the app as a simulated user, set `NNTP2_ME_DIR` and
-   `NNTP2_CONNECTIONS_DIR`, and set `PORT` so several users can run side by
-   side.
+   tool. To run the app as a simulated user, set `NNTP2_ME_DIR`,
+   `NNTP2_CONNECTIONS_DIR` and `NNTP2_KEY_FILE`, as "Simulating several users"
+   says, and set `PORT` so several users can run side by side.
 4. The front end imports the format code (`src/keys.ts`, `src/profile.ts`
    and the rest) only for display and checks. Anything that touches files or
    git goes through the server.
@@ -807,10 +817,11 @@ scripts/worktree.sh connect
 scripts/worktree.sh profile-bio ../nntp2-sim/brianKantor
 ```
 
-1. The first worktree acts as you; the second acts as the simulated user
-   brianKantor.
+1. The first worktree acts as the main checkout does, with the settings in its
+   `config/local.json`; the second acts as the simulated user brianKantor.
 2. Each worktree goes in `../nntp2-worktrees/<branch>`, on a new branch from
-   `origin/main`.
+   `origin/main`. If a step fails, such as getting the packages, both are
+   taken away again.
 3. A worktree has no `me/` or `connections/` of its own. Its
    `config/local.json` points at the user's, so the key file stays where it
    is and is never copied or linked.
@@ -839,8 +850,14 @@ nntp2-sim/                  beside your checkout of nntp2
 cd nntp2
 NNTP2_ME_DIR=../nntp2-sim/brianKantor/me \
 NNTP2_CONNECTIONS_DIR=../nntp2-sim/brianKantor/connections \
+NNTP2_KEY_FILE=identity.key \
   node src/cli.ts identity show
 ```
+
+`NNTP2_KEY_FILE` starts at `NNTP2_ME_DIR`. Without it, an `identity.keyFile` in
+your `config/local.json` would sign as you in their repository. Do not do this
+in a checkout whose `config/local.json` names a `branch`: an empty
+`NNTP2_BRANCH` does not clear it. `npm run sim` sees to both.
 
 `npm run sim` runs the local app for you and for every simulated user at
 once, each on its own port, with each line of output marked with whose
@@ -891,7 +908,8 @@ npm run smoke                            the same, but only its first scenarios
    the branch beside your public key.
 3. Running `sim` again with the same branch carries on where it was.
    `reset` deletes the branch from each GitHub repository and the checkouts,
-   with anything in them that is not published. Stop the app first.
+   with anything in them that is not published. Stop the app first. A branch
+   that a repository had before the experiment stays there.
 4. Everyone must have published once without a branch. The first branch pushed
    to an empty GitHub repository becomes its default branch, so an experiment
    refuses to start there.
@@ -940,6 +958,13 @@ finds the same ones. A leading `~` means your home directory.
 `port` is where the local app listens, and where `npm run sim` starts
 counting. The walkthrough has a port of its own, so that it can run beside
 the app. `PORT` sets whichever of the two you are starting.
+
+`connections.dir` must be a directory that holds nothing else, because a
+fetch deletes whatever in it is not a connection's copy. Every command
+refuses to run when it is, or contains, `me.dir`, the key file or this
+repository. It also refuses a directory inside `me.dir`, and any inside this
+repository except the default, `connections`. An empty value means the root
+of this repository, so it is refused too.
 
 To change a setting on your machine, create `config/local.json` with just the
 values that differ. Git ignores it.
