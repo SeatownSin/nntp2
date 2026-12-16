@@ -33,6 +33,8 @@ the same result. [Secret ballots](secret-ballots.md) and
 
 1. Where the copies of members who are not connections are kept. The
    connections directory holds connections and nothing else.
+   [Group messages](group-messages.md) need such a place too, and one can
+   serve both.
 2. Whether abstaining is always offered, and whether it counts toward quorum
    and not toward the passing share.
 3. What the app says when a result changes after it closed.

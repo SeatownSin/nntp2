@@ -299,12 +299,17 @@ test("when GitHub answers no more questions this hour, it says when to try again
   const { web, calls } = computer(t);
   const paths = { meDir, keyFile, connectionsDir: dir };
   const find = () => connectionFind.run(paths, { who: "philLapsley" });
-  const reset = new Date(2026, 0, 2, 15, 4);
-  const at = reset.toLocaleTimeString(undefined, { hour: "2-digit", minute: "2-digit" });
   const limited = (headers: Record<string, string>) =>
     web.mock.mockImplementation(() => Promise.resolve(new Response("", { status: 403, headers })));
-  limited({ "x-ratelimit-reset": String(reset.getTime() / 1000) });
-  await assert.rejects(find(), (e) => e instanceof Refused && e.message.includes(`Try again after ${at}.`));
+  t.mock.timers.enable({ apis: ["Date"], now: Date.parse("2026-01-02T15:04:00Z") });
+  for (const [reset, words] of [
+    ["2026-01-02T15:15:30Z", "Try again in 12 minutes."],
+    ["2026-01-02T15:04:20Z", "Try again in 1 minute."],
+    ["2026-01-02T15:03:00Z", "Try again in 1 minute."],
+  ] as const) {
+    limited({ "x-ratelimit-reset": String(Date.parse(reset) / 1000) });
+    await assert.rejects(find(), (e) => e instanceof Refused && e.message.includes(words));
+  }
   for (const headers of [{}, { "x-ratelimit-reset": "soon" }]) {
     limited(headers);
     await assert.rejects(find(), /Try again in an hour\./);

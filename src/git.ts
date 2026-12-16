@@ -599,7 +599,7 @@ export async function lastFetchOf(dir: string): Promise<string | undefined> {
 export interface Logged {
   readonly commit: string;
   readonly subject: string;
-  /** When it was committed, as an ISO time. */
+  /** When it was committed, as an ISO time in UTC. */
   readonly date: string;
 }
 
@@ -614,7 +614,8 @@ function log(dir: string, args: readonly string[]): Logged[] | undefined {
     .filter((line) => line !== "")
     .map((line) => {
       const [commit, date, ...subject] = line.split("\t");
-      return { commit: commit!, subject: subject.join("\t"), date: date! };
+      // Git gives the offset of whoever made the commit.
+      return { commit: commit!, subject: subject.join("\t"), date: new Date(date!).toISOString() };
     });
 }
 

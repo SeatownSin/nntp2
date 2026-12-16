@@ -69,6 +69,17 @@ Every signed file has these two headers:
 | `nntp2`  | 1     | Format version: a whole number with no leading zero. This document is version `1`. |
 | `author` | 1     | Public key of the owner and signer. |
 
+### Times
+
+`created` and `updated` are RFC 3339 times.
+
+1. A tool writes them in UTC, ending in `Z`: `2026-12-09T03:57:46Z`.
+   Fractions of a second are allowed.
+2. A reader accepts another offset, such as `+02:00`, and compares times as
+   moments and not as text.
+3. A time zone is never part of what is published. A reader shows a time in
+   the zone of the person reading.
+
 ## Items
 
 An item is one piece of content: a post, a response or a reaction. Each
@@ -114,7 +125,7 @@ The body.
 |-----------|-------|----------------------------------------------------------|
 | `id`      | 1     | Content id.                                              |
 | `version` | 1     | Version of this content, starting at 1.                  |
-| `created` | 1     | RFC 3339 time this version was made, as claimed by the author. |
+| `created` | 1     | When this version was made, as claimed by the author. See "Times". |
 | `type`    | 1     | Media type of the body. `application/x-nntp2-reaction` for a reaction, and `application/x-nntp2-private` for a private item. |
 | `title`   | 0–1   | Display title.                                           |
 | `ref`     | 0+    | An item this one responds to.                            |
@@ -310,7 +321,7 @@ Free text about the user goes in the body.
 | Header       | Count | Meaning                                                    |
 |--------------|-------|------------------------------------------------------------|
 | `handle`     | 0–1   | What the user calls themselves.                            |
-| `updated`    | 1     | RFC 3339 time. A reader prefers the newest profile it has seen. |
+| `updated`    | 1     | When this profile was signed. See "Times". A reader prefers the newest profile it has seen. |
 | `connection` | 0+    | A connection. See below.                                   |
 | `encrypt`    | 0–1   | What others encrypt to, for this user to read. See "Encryption keys". |
 

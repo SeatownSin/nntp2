@@ -101,7 +101,8 @@ There are three places for state. Choose by where the state comes from.
    number passed in, never tested by hand for "s". Word order and plurals
    differ between languages.
 6. Format dates and numbers with `Intl` or `toLocaleString`, as `when` in
-   `app/web/common.tsx` does.
+   `app/web/common.tsx` does. The page is the only place that applies a time
+   zone: see the [timestamps skill](../timestamps/SKILL.md).
 7. Never translate or restyle what someone else wrote: a post, a handle, an
    alias. It is theirs, and it is signed.
 

@@ -1,8 +1,7 @@
 # Web annotations
 
-Anything a user can publish, a post, a reply, a reaction, a
-[vote](group-votes.md) or a whole [conversation](conversation-view.md), can
-be attached to a place on a web page. A browser extension shows what your
+Anything a user can publish, a post, a reply, a reaction or a
+[vote](group-votes.md), can be attached to a place on a web page. A browser extension shows what your
 connections attached to the page you are on, as comments beside the element
 or the text they point at. It makes the whole web something to respond to,
 with the same identities, signatures and connections as everything else.
@@ -13,7 +12,7 @@ with the same identities, signatures and connections as everything else.
    for an element, a quoted match of its text, or a position. The W3C Web
    Annotation selectors already cover these.
 2. Whether the target is a new header or a new form of `ref`, so that
-   replies, reactions and conversations attach with no change of their own.
+   replies and reactions attach with no change of their own.
 3. When two addresses are the same page, and what an annotation of a page
    behind a login means.
 4. Where the extension gets content: the local app's server, which today
