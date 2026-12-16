@@ -14,7 +14,14 @@ import { type Bytes, type Identity, PUBLIC_KEY } from "./keys.ts";
 import { type Connection, connectionsCalled, dirName, HANDLE, type Profile, readProfile } from "./profile.ts";
 import { NewerFormat } from "./signed.ts";
 import { keepOwnBytes } from "./own/bytes.ts";
-import { addOwnConnection, profilePath, readOwnProfile, removeOwnConnection } from "./own/profile.ts";
+import {
+  addOwnConnection,
+  CannotAdd,
+  profilePath,
+  readOwnProfile,
+  removeOwnConnection,
+  whyNot,
+} from "./own/profile.ts";
 import { readTree } from "./tree.ts";
 import type {
   ConnectionView,
@@ -141,13 +148,6 @@ function onlyProfile({ profiles, newer }: Profiles): Profile {
   return profile;
 }
 
-/** Why the user whose profile is `own` cannot add `publicKey`, or undefined when they can. */
-function whyNot(own: Profile, publicKey: string): string | undefined {
-  if (publicKey === own.publicKey) return "this is your own repository";
-  const existing = own.connections.find((c) => c.publicKey === publicKey);
-  return existing && `you already have a connection to ${publicKey}, called ${dirName(existing)}`;
-}
-
 /** Reads the one profile at `location`, and checks it, without keeping a copy of the repository. */
 export async function profileAt(location: string, branch?: string): Promise<Profile> {
   let files;
@@ -236,9 +236,6 @@ export async function connect(
     if (key !== undefined && key !== publicKey) {
       throw new ConnectError(`the profile there is for ${publicKey}, not the public key you gave, ${key}`);
     }
-    const refusal = whyNot(own, publicKey);
-    if (refusal !== undefined) throw new ConnectError(refusal);
-
     const connection: Connection = {
       publicKey,
       type: "pull",
@@ -248,14 +245,14 @@ export async function connect(
       others: [],
     };
     const name = dirName(connection);
-    const taken = own.connections.some((c) => dirName(c).toLowerCase() === name.toLowerCase());
-    if (taken) {
-      throw new ConnectError(
-        `another connection is already called ${name}. Give this one an alias, which is a display name of your own.`,
-      );
-    }
 
-    const updated = await addOwnConnection(meDir, identity, connection);
+    let updated: Profile;
+    try {
+      // Checks the profile as it is now. It can have changed during the clone, which holds no lock.
+      updated = await addOwnConnection(meDir, identity, connection);
+    } catch (e) {
+      throw e instanceof CannotAdd ? new ConnectError(e.message, { cause: e }) : e;
+    }
     try {
       await fs.rm(path.join(dir, name), { recursive: true, force: true });
       await fs.rename(incoming, path.join(dir, name));

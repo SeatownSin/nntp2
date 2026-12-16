@@ -16,6 +16,8 @@ import {
   unpushedFiles,
 } from "../git.ts";
 import { type Identity, loadIdentity, newIdentity } from "../keys.ts";
+import { changing } from "./lock.ts";
+import { replaceFile } from "./write.ts";
 
 /** Whether `file` is `dir` or somewhere under it. */
 export function inside(dir: string, file: string): boolean {
@@ -110,13 +112,15 @@ export async function keyState(meDir: string, keyFile: string): Promise<{ proble
  */
 export async function ignoreKeyFile(meDir: string, keyFile: string): Promise<void> {
   if (!inside(meDir, keyFile)) return;
-  const rel = path.relative(meDir, keyFile);
-  if (isIgnored(meDir, rel)) return;
-  const pattern = "/" + rel.split(path.sep).join("/");
-  const ignore = path.join(meDir, ".gitignore");
-  const before = (await exists(ignore)) ? await fs.readFile(ignore, "utf8") : "";
-  const gap = before === "" || before.endsWith("\n") ? "" : "\n";
-  await fs.writeFile(ignore, `${before}${gap}# Your private key. Never commit it.\n${pattern}\n`);
+  await changing(meDir, async () => {
+    const rel = path.relative(meDir, keyFile);
+    if (isIgnored(meDir, rel)) return;
+    const pattern = "/" + rel.split(path.sep).join("/");
+    const ignore = path.join(meDir, ".gitignore");
+    const before = (await exists(ignore)) ? await fs.readFile(ignore, "utf8") : "";
+    const gap = before === "" || before.endsWith("\n") ? "" : "\n";
+    await replaceFile(meDir, ignore, `${before}${gap}# Your private key. Never commit it.\n${pattern}\n`);
+  });
 }
 
 /**
@@ -125,19 +129,21 @@ export async function ignoreKeyFile(meDir: string, keyFile: string): Promise<voi
  * repository, makes git ignore it first.
  */
 export async function createKeyFile(meDir: string, keyFile: string): Promise<Identity> {
-  if (await exists(keyFile)) throw new Error(`${keyFile} already exists. Not overwriting it.`);
-  if (inside(meDir, keyFile)) {
-    if (!isRepository(meDir)) {
-      throw new Error(`${meDir} is not a git repository. Clone your content repository there first.`);
+  return changing(meDir, async () => {
+    if (await exists(keyFile)) throw new Error(`${keyFile} already exists. Not overwriting it.`);
+    if (inside(meDir, keyFile)) {
+      if (!isRepository(meDir)) {
+        throw new Error(`${meDir} is not a git repository. Clone your content repository there first.`);
+      }
+      await ignoreKeyFile(meDir, keyFile);
+      checkKeyIgnored(meDir, keyFile);
     }
-    await ignoreKeyFile(meDir, keyFile);
-    checkKeyIgnored(meDir, keyFile);
-  }
-  const identity = await newIdentity();
-  await fs.mkdir(path.dirname(keyFile), { recursive: true });
-  // "wx" fails if the file appeared since the check above.
-  await fs.writeFile(keyFile, identity.secret + "\n", { flag: "wx", mode: 0o600 });
-  return identity;
+    const identity = await newIdentity();
+    await fs.mkdir(path.dirname(keyFile), { recursive: true });
+    // "wx" fails if the file appeared since the check above.
+    await fs.writeFile(keyFile, identity.secret + "\n", { flag: "wx", mode: 0o600 });
+    return identity;
+  });
 }
 
 /** Loads the identity in a key file. */

@@ -44,6 +44,10 @@ and exit, is in the [commands skill](../commands/SKILL.md).
    never listed as a stray, so a half-made copy is never shown, and a copy
    always has a line in the profile before it has its name. On any failure
    it deletes the incoming copy and leaves the profile as it was.
+   The clone holds no lock, so the profile can change while it runs.
+   `addOwnConnection` therefore checks the public key and the folder name
+   against the profile as it is when the line is written. Put any other check
+   that depends on the profile there too, and not before the clone.
 8. `connect` never picks a name for the user. When the name `dirName` gives
    is taken by another connection, it fails and says to pass an
    alias. A name the tool made up would be shown as theirs in the reader.

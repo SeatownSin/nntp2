@@ -57,7 +57,7 @@ const { concat, loadIdentity, newIdentity } = await import("../src/keys.ts");
 const { PRIVATE_TYPE } = await import("../src/private.ts");
 const { encryptionOf, partsOf, seal } = await import("../src/seal.ts");
 const { writeOwnItem } = await import("../src/own/items.ts");
-const { updateOwnProfile } = await import("../src/own/profile.ts");
+const { addOwnConnection, readOwnProfile, updateOwnProfile } = await import("../src/own/profile.ts");
 const { publish, publishState } = await import("../src/own/publish.ts");
 const { UpgradeError, upgradeOwn } = await import("../src/own/upgrade.ts");
 const { readTree } = await import("../src/tree.ts");
@@ -233,9 +233,31 @@ test("an upgrade that was stopped after one file is finished by the next", async
   await assert.rejects(upgradeOwn(user.me, user.identity), /the disk is full/);
   const state = await publishState(user.me, user.keyFile);
   assert.deepEqual([state.older, state.problems], [2, []], "one is done, and every file still verifies");
-  assert.equal(fs.readdirSync(user.me).filter((f) => f.startsWith(".upgrade")).length, 0);
+  assert.equal(fs.readdirSync(user.me).filter((f) => f.startsWith(".saving-")).length, 0);
   assert.equal((await upgradeOwn(user.me, user.identity)).files, 2);
   assert.equal((await publishState(user.me, user.keyFile)).older, 0);
+});
+
+test("a connection that is added during a slow upgrade is kept, and so is every upgraded file", async (t) => {
+  const user = await oldUser();
+  const { me, identity, keyFile } = user;
+  const real = fsp.rename.bind(fsp);
+  const started = Promise.withResolvers<void>();
+  // The first file waits just before it is put in place, when the profile is made already.
+  t.mock.method(fsp, "rename").mock.mockImplementationOnce(async (from, to) => {
+    started.resolve();
+    await new Promise((resolve) => setTimeout(resolve, 500));
+    return real(from, to);
+  });
+  const upgrading = upgradeOwn(me, identity);
+  await started.promise;
+  const connection = { publicKey: "a".repeat(64), type: "pull", location: "https://example.com/x.git", others: [] };
+  await Promise.all([upgrading, addOwnConnection(me, identity, connection)]);
+  const profile = (await readOwnProfile(me, identity.publicKey))!;
+  assert.deepEqual([profile.connections.length, profile.bio], [1, "I count.[3]"]);
+  assert.equal((await upgrading).files, 3);
+  const state = await publishState(me, keyFile);
+  assert.deepEqual([state.older, state.problems], [0, []]);
 });
 
 test("what the user writes is in the newest format, and moves nothing else", async () => {

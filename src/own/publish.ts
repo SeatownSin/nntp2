@@ -24,6 +24,7 @@ import { readTree } from "../tree.ts";
 import type { Change, PublishState } from "../views.ts";
 import { keepBytesOf } from "./bytes.ts";
 import { keyInUnpushed, keyState, loadKeyFile } from "./keyfile.ts";
+import { changing } from "./lock.ts";
 import { readOwnProfile } from "./profile.ts";
 
 /**
@@ -151,29 +152,32 @@ export interface Published {
  * Verifies the user's tree, commits it and `.gitignore` as the user's handle
  * and public key, and pushes. Commits nothing if any file has a problem, or
  * if a commit that it would push holds the key. A failed push leaves the
- * commit, and the next publish pushes it. Never pulls, merges or forces.
+ * commit, and the next publish pushes it. Never pulls, merges or forces. Other
+ * changes wait for the commit, and not for the push.
  */
 export async function publish(meDir: string, keyFile: string, branch?: string): Promise<Published> {
-  await keepBytesOf(meDir, keyFile);
-  const before = await publishState(meDir, keyFile, branch);
-  if (before.problems.length > 0) {
-    throw new PublishError(`nothing was published:\n  ${before.problems.join("\n  ")}`);
-  }
-  const { publicKey } = await loadKeyFile(keyFile);
-  if (before.changes.length > 0) {
-    const profile = await readOwnProfile(meDir, publicKey);
-    commit(
-      meDir,
-      before.changes.map((c) => c.path),
-      `Publish ${now()}`,
-      {
-        name: profile?.handle ?? publicKey.slice(0, 16),
-        email: `${publicKey}@nntp2.invalid`,
-      },
-    );
-  }
+  const { before, tip } = await changing(meDir, async () => {
+    await keepBytesOf(meDir, keyFile);
+    const before = await publishState(meDir, keyFile, branch);
+    if (before.problems.length > 0) {
+      throw new PublishError(`nothing was published:\n  ${before.problems.join("\n  ")}`);
+    }
+    const { publicKey } = await loadKeyFile(keyFile);
+    if (before.changes.length > 0) {
+      const profile = await readOwnProfile(meDir, publicKey);
+      commit(
+        meDir,
+        before.changes.map((c) => c.path),
+        `Publish ${now()}`,
+        {
+          name: profile?.handle ?? publicKey.slice(0, 16),
+          email: `${publicKey}@nntp2.invalid`,
+        },
+      );
+    }
+    return { before, tip: headCommit(meDir) };
+  });
   let pushed = false;
-  const tip = headCommit(meDir);
   if (tip !== undefined && unpushed(meDir, tip) > 0) {
     // Again, and for the very commit that is pushed: something else may have made one since the first check.
     const held = await keyInUnpushed(meDir, keyFile, tip);

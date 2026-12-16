@@ -2,7 +2,7 @@
 
 Level: high
 Plan: one-change-at-a-time
-Confirmed: no
+Confirmed: yes
 
 ## Where
 
@@ -23,3 +23,10 @@ a connection that is added while it runs, once there is a real changeset.
 ## What should happen
 
 Both changes are kept.
+
+## Result
+
+Every change to `me/` waits for the one before it, through `changing` in
+`src/own/lock.ts`, also when they come from different programs. Tests:
+`test/onechange.test.ts`, and one in `test/upgrade.test.ts` for a connection
+that is added during an upgrade.

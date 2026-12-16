@@ -37,6 +37,10 @@ description: Read this when you decide where a file, a setting or a piece of sta
 7. `.update/` holds the packages of a new version until they are put in place.
    It is a cache: it can be deleted at any time, and each update empties it
    first.
+8. The lock that changes to `me/` wait for is the file `nntp2-lock` in git's
+   own directory for `me/`. It is empty, is never published, and says nothing
+   about the content. See "Changing it" in the
+   [commands skill](../commands/SKILL.md).
 
 ## Settings and secrets
 

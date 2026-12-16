@@ -2,7 +2,7 @@
 
 Level: high
 Plan: one-change-at-a-time
-Confirmed: no
+Confirmed: yes
 
 ## Where
 
@@ -26,3 +26,13 @@ short stays too, and stops every publish.
 ## What should happen
 
 The old profile is untouched, and a cut-off item is removed.
+
+## Result
+
+The profile is written beside the tree and renamed into place, by
+`replaceFile` in `src/own/write.ts`, and so are `.gitignore` and images.
+`writeOwnItem` deletes an item that it could not finish. Tests:
+`test/onechange.test.ts`.
+
+A program that is killed while it writes an item can still leave a cut-off
+one, because nothing is left to delete it.

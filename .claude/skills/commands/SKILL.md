@@ -102,6 +102,8 @@ What a command is called, what it takes and how it prints are in the
 
 | File in `src/own/` | What it holds |
 |--------------------|---------------|
+| `lock.ts`          | `changing`, which lets one change finish before the next begins |
+| `write.ts`         | `replaceFile`, which puts a file in place whole |
 | `keyfile.ts`       | `createKeyFile`, `loadKeyFile`, and keeping the key file out of git |
 | `bytes.ts`         | `keepOwnBytes`, `keepBytesOf` |
 | `profile.ts`       | The profile and its `connection` lines |
@@ -110,15 +112,43 @@ What a command is called, what it takes and how it prints are in the
 | `upgrade.ts`       | `upgradeOwn` |
 | `publish.ts`       | `publishState`, `publish` |
 
-1. `keyfile.ts`, `bytes.ts` and `profile.ts` each import only from those
-   above them in the table. The other four import from those three and never
-   from each other, so there is no loop.
+1. `lock.ts` and `write.ts` import nothing from `src/own/`, and every other
+   file may import them. `keyfile.ts`, `bytes.ts` and `profile.ts` each import
+   only from those above them in the table. The other four import from those
+   five and never from each other, so there is no loop.
 2. Import a function from the file it is in. Do not add an `index.ts` that
    passes everything on: the imports then no longer say what a file depends
    on.
 3. Use `exists` from `src/files.ts` here. It throws when a file is there and
    cannot be read. The one in `src/connections.ts` gives false for any error,
    so that one connection's problem never stops the rest.
+
+## Changing it
+
+1. Run every change to `me/` in `changing`, from before it reads what it
+   depends on until after it writes. Two changes that overlap otherwise both
+   start from the same profile, and the second to write undoes the first while
+   both say that they worked. A change inside a change goes straight through,
+   so take the lock in each function that needs it, also when its callers do.
+2. Never use the network inside `changing`, and do slow work that reads
+   nothing from `me/` before it, as `writeOwnPost` does with its images. Every
+   other change waits, and gives up after 10 seconds. `publish` lets go before
+   it pushes, and `connect` takes the lock only after its clone.
+3. Check again, inside `changing`, whatever was read before it and decides
+   what is written. It can have changed while this change waited.
+4. A read takes no lock, and a `GET` must never wait for one. So put a file in
+   place whole, with `replaceFile`: whoever reads meanwhile gets the old one or
+   the new one, and a full disk leaves the old one. Never call `fs.writeFile`
+   on a file that is there already: it empties the file first.
+5. A new item and the key file are written with the `wx` flag and not with
+   `replaceFile`, which would write over one that is there. `writeOwnItem`
+   deletes an item that it could not finish, because one that is cut off stops
+   every publish.
+6. Never open the lock file in any other way, not even to read it. When a
+   program closes a file, the operating system can drop every lock that the
+   program has on it.
+7. `Busy` says that a change waited too long. `defineVerb` makes it a
+   `Refused`, so a verb does nothing about it.
 
 ## Acting as a user
 

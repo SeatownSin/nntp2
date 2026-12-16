@@ -46,7 +46,7 @@ export const connectionFind = defineVerb<{ who: string }, FoundConnections>({
   },
 });
 
-/** The new connection is the last in the list, as its line is in the profile. */
+/** The new connection is the last in the list. */
 export const connectionCreate = defineVerb<ConnectRequest, Connections>({
   thing: "connection",
   action: "create",
@@ -65,8 +65,14 @@ export const connectionCreate = defineVerb<ConnectRequest, Connections>({
   },
   async run(paths, request) {
     const { identity } = await readyUser(paths);
-    await refusing(connect(paths.meDir, identity, paths.connectionsDir, request, paths.branch), ConnectError);
-    return list(paths);
+    const added = await refusing(
+      connect(paths.meDir, identity, paths.connectionsDir, request, paths.branch),
+      ConnectError,
+    );
+    const { connections, strays } = await list(paths);
+    // Put last here: another one can have been added since, and the user checks the key of this one.
+    const others = connections.filter((c) => c.connection.publicKey !== added.connection.publicKey);
+    return { connections: [...others, added], strays };
   },
 });
 
