@@ -162,4 +162,7 @@ Differences from the plan:
    directory to keep it in. Only setting up and tests meet this.
 4. A program that is killed while it writes an item, and not only stopped by
    an error, can leave a cut-off item. The plan kept `wx` for items, and
-   nothing is left to clean up after it.
+   nothing is left to clean up after it. It can also leave an image that no
+   post uses. Either stops a publish, so the list of what does has "Remove"
+   beside them in the app. `removable` in the state of a publish says which,
+   and the new verb `file remove` deletes such an image.

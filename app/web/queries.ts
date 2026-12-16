@@ -271,6 +271,13 @@ export const useRemove = () =>
     failed: "Could not remove it.",
     done: "Removed it from your repository.",
   });
+/** Removes an image that no post uses. */
+export const useRemoveFile = () =>
+  useChange(PUBLISH, api.removeFile, {
+    doing: "Removing it…",
+    failed: "Could not remove it.",
+    done: "Removed it from your repository.",
+  });
 /** Whether a change to your own content is running. */
 export const useFeedBusy = () => useIsMutating({ mutationKey: FEED }) > 0;
 

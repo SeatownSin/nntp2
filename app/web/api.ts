@@ -65,6 +65,8 @@ export const api = {
     call<Signed>("POST", "item/edit", request),
   /** Removes every version when `ref` names none, and otherwise only the one it names. */
   remove: (ref: string) => call<Feed>("POST", "item/remove", { ref }),
+  /** Removes an image of yours that no post uses. */
+  removeFile: (name: string) => call<PublishState>("POST", "file/remove", { name }),
   publishState: () => call<PublishState>("GET", "repository/changes"),
   /** Signs your files in an older format again, in the newest. Publishes nothing. */
   upgrade: () => call<PublishState>("POST", "repository/upgrade"),

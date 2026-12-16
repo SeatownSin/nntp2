@@ -151,6 +151,12 @@ export const VERBS: readonly Verb[] = [
     does: "Reads an image from someone's tree, after checking that it is the file its author's post names.",
   },
   {
+    name: "file remove",
+    changes: true,
+    context: "removing",
+    does: "Deletes an image from your tree that no post of yours uses, such as one left by a save that was cut short.",
+  },
+  {
     name: "app show",
     changes: false,
     does: "Shows which version of nntp2 you run, and what is new in the one you could have, as far as the last check knows.",

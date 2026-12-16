@@ -604,6 +604,9 @@ button.summary.stopped {
 #unpublished p {
   margin: 4px 0;
 }
+#unpublished li {
+  overflow-wrap: anywhere;
+}
 /*
  * Anchor positioning, which not every browser has: each hangs from its button.
  * Elsewhere the list is below the header, and the emoji are in the middle of

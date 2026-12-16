@@ -150,6 +150,18 @@ export interface Change {
   readonly private: boolean;
 }
 
+/** A file that stops a publish and can be deleted from your tree. */
+export interface Removable {
+  /** What `problems` says about it. */
+  readonly problem: string;
+  /** An item has `item remove`, and an image has `file remove`. */
+  readonly kind: "item" | "image";
+  /** What that verb takes: `<public key>/<contentid>/<version>`, or the name of the image. */
+  readonly ref: string;
+  /** Relative to the repository, with `/` between parts. */
+  readonly path: string;
+}
+
 /** What is saved in your content repository and not published yet. */
 export interface PublishState {
   /** Files that differ from what is committed. */
@@ -162,6 +174,8 @@ export interface PublishState {
   readonly unpushedPublic: number;
   /** What would stop a publish. A publish needs this to be empty. */
   readonly problems: readonly string[];
+  /** Those of them that deleting one file puts right. Never a file that only needs a newer nntp2. */
+  readonly removable: readonly Removable[];
   /** What to know before publishing, that does not stop it. */
   readonly warnings: readonly string[];
   /** How many of your own files are in an older version of the format. They work as they are. */

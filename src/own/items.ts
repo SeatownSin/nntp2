@@ -5,7 +5,7 @@
 import fs from "node:fs/promises";
 import path from "node:path";
 import { exists } from "../files.ts";
-import { cleanImage, filesIn, ImageError, imageMarkdown, MAX_IMAGES } from "../image.ts";
+import { cleanImage, FILE_NAME, filesIn, ImageError, imageMarkdown, MAX_IMAGES } from "../image.ts";
 import {
   isEmoji,
   isReaction,
@@ -20,7 +20,7 @@ import type { Identity } from "../keys.ts";
 import type { Reader } from "../private.ts";
 import { ID, type Ref } from "../ref.ts";
 import { encryptionOf } from "../seal.ts";
-import { readTree } from "../tree.ts";
+import { readTree, spareFiles } from "../tree.ts";
 import { keepOwnBytes } from "./bytes.ts";
 import { changing } from "./lock.ts";
 import { readOwnProfile } from "./profile.ts";
@@ -193,6 +193,28 @@ export async function removeOwnVersion(
     if (!(await exists(file))) return false;
     await removingFiles(meDir, publicKey, () => fs.rm(file));
     if ((await fs.readdir(dir)).length === 0) await fs.rmdir(dir);
+    return true;
+  });
+}
+
+/**
+ * Deletes one image from the user's own tree, when no item there uses it. A
+ * post that was cut short while it was saved can leave one. Returns whether it
+ * was there. Throws when an item uses it, or could.
+ */
+export async function removeOwnFile(meDir: string, publicKey: string, name: string): Promise<boolean> {
+  if (!FILE_NAME.test(name)) throw new Error(`bad image name ${JSON.stringify(name)}`);
+  return changing(meDir, async () => {
+    await keepOwnBytes(meDir, publicKey);
+    const file = path.join(meDir, publicKey, "files", name);
+    if (!(await exists(file))) return false;
+    if (!spareFiles(await readTree(meDir, publicKey)).includes(name)) {
+      throw new Error(
+        "a post of yours uses that image, or one that cannot be read could use it. Remove the post first, with " +
+          `"nntp2 item remove".`,
+      );
+    }
+    await fs.rm(file);
     return true;
   });
 }

@@ -111,6 +111,20 @@ export async function readTree(
   return { ...(profile === undefined ? {} : { profile }), items, sealed, files, size, problems };
 }
 
+/** The path of an item, relative to the repository. */
+export const ITEM_PATH = /^[0-9a-f]{64}\/[0-9a-f]{32}\/[1-9][0-9]*\.txt$/;
+
+/**
+ * The images in a tree that no item uses, so that nothing is lost with them.
+ * None while an item cannot be read, because that one could use any of them.
+ * `tree` is the user's own, read with their encryption key or without.
+ */
+export function spareFiles(tree: Tree): string[] {
+  if (tree.problems.some((p) => ITEM_PATH.test(p.path))) return [];
+  const named = new Set([...tree.items, ...tree.sealed].flatMap((item) => item.files));
+  return tree.files.filter((name) => !named.has(name));
+}
+
 /** A file that can be signed: the profile, or the item whose key its path gives. */
 export interface SignedPath {
   /** Relative to the repository, with `/` between parts. */

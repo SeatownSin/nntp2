@@ -540,6 +540,7 @@ says how to choose.
 | A reaction, and taking it back | `reaction create <ref> <emoji>`, `reaction remove <ref> <emoji>` |
 | "Edit" | `item edit <content> --title <t> -m <text>` |
 | "Remove" | `item remove <content>` |
+| "Remove", in the list of what stops a publish | `item remove <content>/<version>`, or `file remove <name>` for an image |
 | "Find", in "Add connection" | `connection find <GitHub username or address>` |
 | "Add connection" | `connection create <location> --alias <display name> --key <public key>` |
 | "Disconnect" | `connection remove <name>` |
@@ -559,7 +560,8 @@ Three things are only there:
 
 1. `repository verify` checks every file of yours and of your connections, and names each
    one that fails.
-2. `item remove <content>/<version>` removes one version and keeps the others.
+2. `item remove <content>/<version>` removes one version and keeps the others. The app
+   does this only for one that cannot be read.
 3. `file get <public key> <name> --out <path>` writes an image from a post to a
    file.
 
@@ -571,7 +573,7 @@ Three things are only there:
 | Someone's reply never appears | Add them as a connection |
 | "[image: …]" in place of a picture | The file is missing or was changed, or it is on another site. The app loads nothing from other sites |
 | "another connection is already called …" | Enter another display name |
-| "Something stops a publish" at the top | Press it, fix the problems listed there, then publish |
+| "Something stops a publish" at the top | Press it, fix the problems listed there, then publish. "Remove" beside one deletes the file it names |
 | "the profile there is for …" when adding a connection | The key and the location do not belong together. Ask the person for their line again |
 | "could not copy …" when adding a connection | Press "Troubleshoot" under the error |
 | "… has no repository on GitHub whose name ends in -nntp2" after "Find" | Ask them for the address of their repository, and find that |
@@ -579,7 +581,8 @@ Three things are only there:
 | A name under "Not in your profile" | Nothing is read from it, and "Fetch" deletes it |
 | A connection with an old "fetched" time and a warning | Their repository could not be reached. You still see the last copy. Press "Troubleshoot" beside it |
 | "No one can add you as a connection" on your profile page | Your repository also holds someone else's profile. Run the commands shown there, then press "Check again" |
-| "no post of yours uses this image" in the list at the top | Delete the file it names |
+| "no post of yours uses this image" in the list at the top | Press "Remove" beside it |
+| "no post of yours that can be read uses this image" in the list at the top | Remove the post in the list that cannot be read, or update nntp2 if it is in a newer format |
 | "The code of nntp2 has changed since this app started" | Stop the app in its terminal with Ctrl-C, and run `npm start` there |
 | "How to update" in place of "Update" | Press it. It says why the app cannot update itself, and what to do |
 | "They publish with a newer version of nntp2" beside a connection | Update nntp2, with "Check for updates" at the bottom left. What you can read of theirs still shows |
