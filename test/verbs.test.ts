@@ -538,15 +538,15 @@ test("a command with --json prints what its route sends", async () => {
 test("connection find and connection troubleshoot print what their routes send, and change nothing", async () => {
   const { paths } = await ready("brianKantor");
   const phil = await publishedUser("philLapsley");
-  refusesInputs(connectionFind, {}, { who: " " }, { who: phil.url, git: "ssh" });
+  refusesInputs(connectionFind, {}, { who: " " }, { who: phil.url, git: "https" });
   refusesInputs(connectionTroubleshoot, {}, { who: 1 });
   const gone = path.join(phil.url, "gone");
   await withApi(paths, async (call) => {
     for (const [action, who, status, text] of [
       ["find", phil.url, 0, phil.identity.publicKey],
       ["find", gone, 0, "cannot be added: could not read"],
-      ["troubleshoot", phil.url, 0, "ok       Git can read the address"],
-      ["troubleshoot", gone, 1, "problem  Git can read the address"],
+      ["troubleshoot", phil.url, 0, "ok       The address can be read without a sign-in"],
+      ["troubleshoot", gone, 1, "problem  The address can be read without a sign-in"],
     ] as const) {
       const sent = await call("POST", `connection/${action}`, { who });
       assert.equal(sent.status, 200);

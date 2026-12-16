@@ -15,8 +15,13 @@ export interface Status {
   readonly keyFile: string;
   readonly publicKey?: string;
   readonly profile?: Profile;
-  /** Where the content repository publishes: its `origin` URL, if it has one. */
+  /** The address people read you at. Absent when the content repository has no `origin`, or none that gives one. */
   readonly location?: string;
+  /**
+   * The `origin` of the content repository, when it is an SSH address that says
+   * nothing about where people can read it. There is then no `location`.
+   */
+  readonly unreadableOrigin?: string;
   /**
    * The public keys of anyone else with a valid profile committed in the
    * content repository. Set only when there are some. No one can connect to
@@ -55,9 +60,6 @@ export interface Connections {
    */
   readonly strays: readonly string[];
 }
-
-/** How git is to reach GitHub first: over HTTPS as it is set up, or signed in by GitHub's command-line tool. */
-export type GitMode = "https" | "cli";
 
 /** A repository that may be someone to connect to. */
 export interface Found {

@@ -1,6 +1,7 @@
 /** The profile page: who you are, and before that the steps that set you up. */
 import { useState } from "react";
 import { formatConnectionLine } from "../../src/connectionline.ts";
+import { separateAddresses } from "../../src/githubaddress.ts";
 import { HANDLE } from "../../src/profile.ts";
 import type { Status } from "../types.ts";
 import { ErrorText, when } from "./common.tsx";
@@ -111,7 +112,7 @@ function OtherProfiles({ status }: { status: Status }) {
  * profile of someone who adds you.
  */
 function CopyMyInfo({ status }: { status: Status }) {
-  const { location } = status;
+  const { location, unreadableOrigin } = status;
   const { publicKey, handle } = status.profile!;
   const line =
     location === undefined
@@ -124,6 +125,7 @@ function CopyMyInfo({ status }: { status: Status }) {
           others: [],
         });
   const { result, copy } = useCopy(line);
+  if (unreadableOrigin !== undefined) return <NoPublicAddress meDir={status.meDir} origin={unreadableOrigin} />;
   if (location === undefined) {
     return (
       <p className="muted small">
@@ -151,6 +153,24 @@ function CopyMyInfo({ status }: { status: Status }) {
         )}
       </div>
     </div>
+  );
+}
+
+/** Stands in for your connection info when nobody can be told where to read you, with the commands that put it right. */
+function NoPublicAddress({ meDir, origin }: { meDir: string; origin: string }) {
+  return (
+    <>
+      <p className="warning">
+        No one can add you as a connection yet. People read you over HTTPS, and your content repository only has an SSH
+        address.
+      </p>
+      <p className="small">
+        These commands keep that one for publishing, and give people the other. Put in the HTTPS address yourself: your
+        git host shows it beside the SSH one.
+      </p>
+      <pre>{separateAddresses(meDir, origin)}</pre>
+      <CheckAgain />
+    </>
   );
 }
 
@@ -223,6 +243,7 @@ function NoRepo({ status }: { status: Status }) {
 /** For a repository that the user made, on GitHub or anywhere else. */
 function OwnRepository({ status }: { status: Status }) {
   const [location, setLocation] = useState("");
+  const [push, setPush] = useState("");
   const init = useInit();
   return (
     <details className="card">
@@ -238,7 +259,7 @@ function OwnRepository({ status }: { status: Status }) {
       <form
         onSubmit={(e) => {
           e.preventDefault();
-          init.mutate(location);
+          init.mutate({ location, ...(push.trim() ? { push } : {}) });
         }}
       >
         <label>
@@ -246,10 +267,22 @@ function OwnRepository({ status }: { status: Status }) {
           <input
             value={location}
             onChange={(e) => setLocation(e.target.value)}
-            placeholder="git@github.com:<account>/<repository>.git"
+            placeholder="https://github.com/<account>/<repository>.git"
             required
           />
         </label>
+        <label>
+          Address to push to, if it is another one <span className="muted small">(optional)</span>
+          <input
+            value={push}
+            onChange={(e) => setPush(e.target.value)}
+            placeholder="git@github.com:<account>/<repository>.git"
+          />
+        </label>
+        <p className="muted small">
+          People read you at the first address, over HTTPS and with no sign-in. The second is for publishing from this
+          computer, such as with an SSH key, and nobody else sees it.
+        </p>
         <ErrorText error={init.error} />
         <div className="row">
           <button type="submit" disabled={init.isPending}>

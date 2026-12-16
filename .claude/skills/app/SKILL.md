@@ -142,9 +142,8 @@ does is in "The local app" in the [README](../../../README.md).
    display name in "Add connection" until their profile is read.
 15. Call an alias "Display name" in the page. Someone who does not know the
    format knows what that is.
-16. Send the git mode from `useGitMode` with every request that reads from
-   GitHub, in the hooks in `app/web/queries.ts`. It is kept in the browser,
-   and the server has no setting for it.
+16. Offer no choice of how to sign in or how to reach a repository. Reading has
+   one way, with no sign-in, and publishing is signed in however git is.
 17. Put a choice about how the app behaves in this browser on the
    Preferences page, `app/web/Preferences.tsx`, in a section of its own. It
    takes effect at once, with no "Save". What is content or is published, such

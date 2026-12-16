@@ -2,10 +2,14 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";
 import { test } from "node:test";
+import { pushUrl, remoteUrl } from "../src/git.ts";
 import { publish } from "../src/own/publish.ts";
 import { ownStatus } from "../src/own/repository.ts";
 import { FORMAT } from "../src/signed.ts";
-import { git, newUser, signedAt } from "./helpers.ts";
+import { identityCreate, identitySet } from "../src/verbs/identity.ts";
+import { repositoryChanges, repositoryInit, repositoryPublish } from "../src/verbs/repository.ts";
+import { Refused } from "../src/verbs/verb.ts";
+import { git, newUser, remoteFiles, signedAt, tempDir } from "./helpers.ts";
 
 test("the status names other profiles that are committed, until their removal is committed", async () => {
   const user = await newUser("brianKantor");
@@ -35,4 +39,80 @@ test("the status names other profiles that are committed, until their removal is
   git(user.me, "rm", "-rq", key);
   git(user.me, "commit", "-qm", "remove");
   assert.equal(await others(), undefined);
+});
+
+const SSH = "git@github.com:brianKantor/brianKantor-nntp2.git";
+const HTTPS = "https://github.com/brianKantor/brianKantor-nntp2.git";
+
+/** Someone with nothing set up. */
+function nobody() {
+  const workspace = tempDir("ws");
+  const meDir = path.join(workspace, "me");
+  return {
+    workspace,
+    paths: { meDir, keyFile: path.join(meDir, "identity.key"), connectionsDir: tempDir("connections") },
+  };
+}
+
+test("repository init reads from one address and publishes to the other", async () => {
+  const { paths } = nobody();
+  const [read, push] = [tempDir("read"), tempDir("push")];
+  for (const dir of [read, push]) git(dir, "init", "-q", "--bare", "-b", "main");
+  const status = await repositoryInit.run(paths, repositoryInit.input({ location: read, push: ` ${push} ` }));
+  assert.equal(status.location, read);
+  assert.deepEqual([remoteUrl(paths.meDir), pushUrl(paths.meDir)], [read, push]);
+
+  await identityCreate.run(paths, undefined);
+  await identitySet.run(paths, { handle: "brianKantor" });
+  assert.equal((await repositoryPublish.run(paths, { confirm: true })).unpushed, 0);
+  assert.equal((await repositoryChanges.run(paths, undefined)).unpushed, 0);
+  assert.equal(remoteFiles(push, paths.meDir).length, 2);
+  assert.deepEqual(remoteFiles(read, paths.meDir), []);
+});
+
+test("repository init with one address pushes there too, and sets nothing more", async () => {
+  const { paths } = nobody();
+  const url = tempDir("remote");
+  git(url, "init", "-q", "--bare", "-b", "main");
+  await repositoryInit.run(paths, repositoryInit.input({ location: url }));
+  assert.deepEqual([remoteUrl(paths.meDir), pushUrl(paths.meDir)], [url, undefined]);
+});
+
+test("repository init takes an SSH address on GitHub as the one to push to, and no other alone", () => {
+  assert.deepEqual(repositoryInit.input({ location: SSH }), { location: HTTPS, push: SSH });
+  for (const location of ["git@gitlab.com:a/b.git", "https://x:ghp_secret@github.com/a/b.git"]) {
+    assert.throws(() => repositoryInit.input({ location }), Refused);
+  }
+});
+
+test("a me/ with an SSH address on GitHub gives the one over HTTPS, and is not changed", async (t) => {
+  const user = await newUser("brianKantor");
+  // As people who use SSH often have it, which would turn the HTTPS address back.
+  const config = path.join(tempDir("config"), "gitconfig");
+  fs.writeFileSync(config, '[url "git@github.com:"]\n insteadOf = https://github.com/\n');
+  const before = process.env["GIT_CONFIG_GLOBAL"];
+  process.env["GIT_CONFIG_GLOBAL"] = config;
+  t.after(() => {
+    if (before === undefined) delete process.env["GIT_CONFIG_GLOBAL"];
+    else process.env["GIT_CONFIG_GLOBAL"] = before;
+  });
+  const settings = () => fs.readFileSync(path.join(user.me, ".git", "config"), "utf8");
+  for (const origin of [SSH, HTTPS, HTTPS.replace("//", "//x-access-token:ghp_secret@")]) {
+    git(user.me, "remote", "set-url", "origin", origin);
+    const was = settings();
+    const status = await ownStatus(user.me, user.keyFile);
+    assert.equal(status.location, HTTPS);
+    assert.doesNotMatch(JSON.stringify(status), /ghp_secret/);
+    assert.equal(settings(), was);
+  }
+});
+
+test("a me/ with an SSH address on another host has no location, and says which address it is", async () => {
+  const user = await newUser("brianKantor");
+  git(user.me, "remote", "set-url", "origin", "git@gitlab.com:a/b.git");
+  const status = await ownStatus(user.me, user.keyFile);
+  assert.deepEqual([status.location, status.unreadableOrigin], [undefined, "git@gitlab.com:a/b.git"]);
+  git(user.me, "remote", "remove", "origin");
+  const none = await ownStatus(user.me, user.keyFile);
+  assert.deepEqual([none.location, none.unreadableOrigin], [undefined, undefined]);
 });

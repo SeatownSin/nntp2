@@ -284,8 +284,8 @@ test("what the user had in .git/info/attributes is kept, and the line is added o
 test("init repairs a repository the user cloned by hand, once there is a key", async () => {
   const user = await poster("facetcounter");
   const { me, keyFile } = secondComputer(user);
-  const status = await initRepository(me, path.join(tempDir("none"), "identity.key"), user.url);
+  const status = await initRepository(me, path.join(tempDir("none"), "identity.key"), { location: user.url });
   assert.equal(status.stage, "no-key");
-  assert.equal((await initRepository(me, keyFile, user.url)).stage, "ready");
+  assert.equal((await initRepository(me, keyFile, { location: user.url })).stage, "ready");
   assert.deepEqual(await failures(me, user.identity.publicKey), []);
 });

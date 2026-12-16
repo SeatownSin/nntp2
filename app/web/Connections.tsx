@@ -4,7 +4,6 @@ import type { ConnectionView } from "../types.ts";
 import { Dialog, ErrorText, Notice, when } from "./common.tsx";
 import { FindConnection } from "./FindConnection.tsx";
 import { moveFocus } from "./focus.ts";
-import { GitModeSwitch } from "./GitMode.tsx";
 import { connectionName } from "./names.ts";
 import { useConnect, useConnections, useConnectionsBusy, useDisconnect } from "./queries.ts";
 import { Troubleshoot } from "./Troubleshoot.tsx";
@@ -202,7 +201,6 @@ function AddConnection({ onClose }: { onClose: () => void }) {
         onFound={fields.fill}
         onLine={fields.setLine}
       />
-      <GitModeSwitch explain />
       <form
         className="add-connection"
         onSubmit={(e) => {

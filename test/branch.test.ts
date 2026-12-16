@@ -23,7 +23,7 @@ async function published(handle: string): Promise<NewUser> {
 /** A second checkout of the user's repository, on `branch`, with the same key file. */
 async function onBranch(user: NewUser, branch: string): Promise<string> {
   const me = path.join(tempDir("branch"), "me");
-  await initRepository(me, user.keyFile, user.url, branch);
+  await initRepository(me, user.keyFile, { location: user.url }, branch);
   return me;
 }
 
@@ -63,7 +63,7 @@ test("publishing is refused when the checkout is not on the branch in the settin
 test("a branch cannot be started before anything is published", async () => {
   const user = await newUser("brianKantor");
   const me = path.join(tempDir("branch"), "me");
-  await assert.rejects(initRepository(me, user.keyFile, user.url, "try"), /nothing published yet/);
+  await assert.rejects(initRepository(me, user.keyFile, { location: user.url }, "try"), /nothing published yet/);
   assert.equal(fs.existsSync(me), false, "nothing is left behind");
 });
 

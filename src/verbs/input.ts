@@ -1,6 +1,5 @@
 /** The checks that the input of several verbs needs. Each throws `Refused`. */
 import { ID, parseRef, type Ref, VERSION } from "../ref.ts";
-import type { GitMode } from "../views.ts";
 import { Refused } from "./verb.ts";
 
 /** The longest text of a post, a reply or an edit, in characters. */
@@ -10,6 +9,13 @@ export const MAX_TEXT = 64 * 1024;
 export function field(given: unknown, name: string): unknown {
   if (typeof given !== "object" || given === null) throw new Refused("the input must be an object");
   return (given as Record<string, unknown>)[name];
+}
+
+/** Refuses an input with any field but `names`, so that one with no effect is not taken without a word. */
+export function onlyFields(given: unknown, ...names: string[]): void {
+  if (typeof given !== "object" || given === null) throw new Refused("the input must be an object");
+  const unknown = Object.keys(given).find((name) => !names.includes(name));
+  if (unknown !== undefined) throw new Refused(`"${unknown}" is not a field this takes`);
 }
 
 /** A field that is a string, or undefined if it is absent. */
@@ -70,13 +76,6 @@ export function ownRefField(given: unknown): OwnRef {
   const ref = parseRef(stringField(given, "ref") ?? "");
   if (ref === undefined) throw new Refused('"ref" must be [<public key>/]<contentid>[/<version>]');
   return ref;
-}
-
-/** The `git` mode: what to try first on GitHub. HTTPS when it is absent. */
-export function gitField(given: unknown): GitMode {
-  const git = trimmedField(given, "git") ?? "https";
-  if (git !== "https" && git !== "cli") throw new Refused('"git" must be https or cli');
-  return git;
 }
 
 /** The input of a verb that takes none. */

@@ -716,21 +716,20 @@ async function laterScenarios(
   await phil.sees(VERDICT);
   check(
     "21 each thing that fetching needs is tested",
-    await phil.eval<boolean>(`document.querySelectorAll("[data-testid=check]").length > 4`),
+    // The profile is not, because nothing could be read.
+    await phil.eval<boolean>(`document.querySelectorAll("[data-testid=check]").length === 4`),
   );
   await phil.press("Test again", DIALOG);
   await phil.sees("Testing what fetching needs.");
   await phil.sees(VERDICT);
   await phil.press("Close", DIALOG);
   await phil.press("Cancel", DIALOG);
-  await phil.click(option("CLI", `document.querySelector("header")`), "the git mode CLI");
   await phil.fetchAll();
   await phil.sees("Fetched");
   check(
-    "21 fetching works in the other git mode, and nobody was added",
+    "21 nobody was added, and fetching works as before",
     (await phil.feed()) === settled && (await phil.eval<string>(people)) === connected,
   );
-  await phil.click(option("HTTPS", `document.querySelector("header")`), "the git mode HTTPS");
 
   const ASK_PUBLIC = "Ask before publishing something public, and show what will be published.";
   const post = async (text: string) => {

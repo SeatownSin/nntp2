@@ -64,11 +64,15 @@ and exit, is in the [commands skill](../commands/SKILL.md).
    `refreshConnections` puts its time back. Do not keep a record of
    fetches anywhere else. See "Content repositories outlive the tools" in
    the [structure skill](../structure/SKILL.md).
-13. Pass the git mode to `clone`, `update` and `peek` for a connection. They
-   try every way to reach GitHub, the mode's first. A connection's address
-   was written on someone else's computer, and may be one that this computer
-   cannot use as it is. Never write another address in the profile or in the
-   copy for this: the line is what the user chose to publish.
+13. Read every repository with no sign-in: `clone`, `update`, `peek` and
+   `readProblem` in `src/git.ts` do, through `anonymousEnv`. Do not add a
+   token, a helper, an SSH key or a second way to try when reading fails.
+   Content repositories are public, as "Reading and publishing" in the
+   [README](../../../README.md#reading-and-publishing) says, and one that only
+   you can read would look well on your computer and be missing for everyone
+   else. `anonymousEnv` reads an SSH address on GitHub over HTTPS, for that one
+   run of git. Never write another address in the profile or in the copy for
+   this: the line is what the user chose to publish.
 14. `findConnections` reads a profile with `peek`, which keeps no copy, and
    checks it as any other. What it finds is an offer and not a connection.
    The key it gives comes from the repository itself, so `Added` in
@@ -76,4 +80,5 @@ and exit, is in the [commands skill](../commands/SKILL.md).
 15. `troubleshoot` changes nothing, and tests each thing by itself, also when
    an earlier one failed. A failure is a `problem` only if it stops a fetch,
    and otherwise a `note`. Add a failure that people meet to `FIXES` with
-   what to do, in words for someone who does not know git.
+   what to do, in words for someone who does not know git. Do not test or
+   advise a sign-in: reading never uses one.

@@ -21,14 +21,16 @@ What a command is called, what it takes and how it prints are in the
    three take every path as an argument and never import `src/config.ts`.
    Tests then point them anywhere, and simulated users need nothing more
    than different paths.
-3. `src/github.ts` is the only file that runs `gh` or calls GitHub's API: to
-   make the user's repository, to list an account's, and to test what is
-   wrong. Everything else works with any git host, so do not
-   build on GitHub anywhere else. The one exception is in `src/git.ts`, where
-   `wayEnv` rewrites an address on GitHub for one run of git. A test never
-   reaches GitHub: put a
-   stand-in for `gh` on `PATH`, as `withGitHub` in `test/verbs.test.ts` does,
-   and mock `fetch`, as `computer` in `test/gitmode.test.ts` does.
+3. `src/github.ts` is the only file that runs `gh` or calls GitHub's API. It
+   uses `gh` only to make the user's repository. It lists an account's and tests
+   whether GitHub answers through the API, with no sign-in. Everything else
+   works with any git host, so do not build on GitHub anywhere else. The
+   exceptions are `src/githubaddress.ts`, which knows GitHub's addresses, and
+   `src/git.ts`, where `anonymousEnv` reads an SSH address on GitHub over HTTPS
+   and the token is for GitHub alone. A test never reaches GitHub: put a
+   stand-in for `gh` on `PATH`, as `withGitHub` in `test/verbs.test.ts` does.
+   `computer` in `test/reading.test.ts` mocks `fetch`, and serves local
+   repositories at addresses on GitHub.
 4. `src/git.ts` is the only file that runs git. Pass it paths relative to
    the repository. Git resolves symlinks, and on macOS the temp directory is
    one, so absolute paths can look like they are outside the repository.
@@ -57,14 +59,24 @@ What a command is called, what it takes and how it prints are in the
    programs that editors set up to ask, and the window of Git Credential
    Manager. `quietEnv` adds SSH batch mode. An unreachable connection then
    also fails at once with a message instead of hanging the server.
-9. Give git a secret only through the environment, as `quietEnv` does with
+9. Read with `readFrom` in `src/git.ts`, which has no sign-in, and use
+   `quietEnv`, which has the token and the sign-in that git has, only to change
+   the user's own repository. A push goes one way, and nothing tries a second.
+10. Keep the two addresses of `me/` apart. `remote.origin.url` is the one that
+   people read, and `remote.origin.pushurl` is there only when this computer
+   pushes to another. Take both from `ownAddresses` in `src/githubaddress.ts`.
+   Give people only what `publicAddress` makes of the first, as `location` in
+   `Status`: the other can need a key, and an address typed by hand can hold a
+   password. Read them with `remoteUrl` and `pushUrl`, and not with
+   `git remote get-url`, which applies the user's own `insteadOf` rules.
+11. Give git a secret only through the environment, as `quietEnv` does with
    the GitHub token. Never put one in a URL, an argument or git's
    configuration files: git prints URLs in its errors, and other programs
    can read the rest.
-10. Put any shape that the local app's front end also needs in
+12. Put any shape that the local app's front end also needs in
    `src/views.ts`, as types only. The front end cannot load a file that
    imports Node modules, even for its types.
-11. Only `src/cli.ts`, `src/verbs/`, `src/own/`, `src/files.ts`, `src/connections.ts`, `src/tree.ts`,
+13. Only `src/cli.ts`, `src/verbs/`, `src/own/`, `src/files.ts`, `src/connections.ts`, `src/tree.ts`,
    `src/troubleshoot.ts`, `src/github.ts` and `src/git.ts` use Node modules. The format code, and `src/feed.ts`, which
    builds the feed from items already read, must still run in a browser. See the
    [structure skill](../structure/SKILL.md).

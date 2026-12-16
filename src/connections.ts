@@ -22,7 +22,6 @@ import type {
   Disconnected,
   Found,
   FoundConnections,
-  GitMode,
   Problem,
   VerifiedConnection,
 } from "./views.ts";
@@ -57,13 +56,12 @@ export async function listConnections(dir: string, connections: readonly Connect
  * Copies each connection that has no copy yet and fetches every other one,
  * then lists them. A connection that cannot be reached keeps its last copy
  * and gets a warning. Deletes every stray. With `branch`, reads that branch
- * of each repository that has it. `mode` says what to try first on GitHub.
+ * of each repository that has it.
  */
 export async function refreshConnections(
   dir: string,
   connections: readonly Connection[],
   branch?: string,
-  mode: GitMode = "https",
 ): Promise<Connections> {
   await fs.mkdir(dir, { recursive: true });
   // Without case, because on some disks `Phil` and `phil` are one folder.
@@ -82,10 +80,10 @@ export async function refreshConnections(
       const copy = path.join(dir, name);
       const before = await lastFetch(copy);
       try {
-        if (isRepository(copy)) await update(copy, branch, mode);
+        if (isRepository(copy)) await update(copy, branch);
         else {
           await fs.rm(copy, { recursive: true, force: true });
-          await clone(c.location, copy, branch, mode);
+          await clone(c.location, copy, branch);
         }
       } catch (e) {
         problems.set(c.publicKey, `could not fetch: ${e instanceof Error ? e.message : String(e)}`);
@@ -117,8 +115,6 @@ export interface ConnectRequest {
   readonly alias?: string;
   /** The public key they gave you. When given, their profile must match it. */
   readonly key?: string;
-  /** What to try first on GitHub. */
-  readonly git?: GitMode;
 }
 
 /** What to say about a user whose files are in a newer format than this code reads. */
@@ -153,11 +149,11 @@ function whyNot(own: Profile, publicKey: string): string | undefined {
 }
 
 /** Reads the one profile at `location`, and checks it, without keeping a copy of the repository. */
-export async function profileAt(location: string, branch?: string, mode: GitMode = "https"): Promise<Profile> {
+export async function profileAt(location: string, branch?: string): Promise<Profile> {
   let files;
   try {
     const wanted = (name: string) => (PUBLIC_KEY.test(name) ? `${name}/profile.txt` : undefined);
-    files = await peek(location, wanted, branch, mode);
+    files = await peek(location, wanted, branch);
   } catch (e) {
     throw new ConnectError(`could not read ${location}: ${e instanceof Error ? e.message : String(e)}`);
   }
@@ -172,26 +168,21 @@ const MOST_FOUND = 12;
  * repository is in an account on GitHub. Reads each profile, and says why one
  * cannot be added. Keeps and changes nothing.
  */
-export async function findConnections(
-  own: Profile,
-  who: string,
-  branch?: string,
-  mode: GitMode = "https",
-): Promise<FoundConnections> {
+export async function findConnections(own: Profile, who: string, branch?: string): Promise<FoundConnections> {
   const read = readWho(who);
   if (read === undefined) {
     throw new ConnectError("give a GitHub username, or the address of their repository");
   }
   let locations: readonly string[];
   if ("account" in read) {
-    const listed = await contentRepositories(read.account, mode);
+    const listed = await contentRepositories(read.account);
     if (listed === undefined) throw new ConnectError(`GitHub has no account called ${read.account}`);
     locations = listed.slice(0, MOST_FOUND);
   } else locations = [read.location];
   const found = await Promise.all(
     locations.map(async (location): Promise<Found> => {
       try {
-        const { publicKey, handle } = await profileAt(location, branch, mode);
+        const { publicKey, handle } = await profileAt(location, branch);
         const problem = whyNot(own, publicKey);
         return {
           location,
@@ -221,7 +212,7 @@ export async function connect(
   request: ConnectRequest,
   branch?: string,
 ): Promise<ConnectionView> {
-  const { location, alias, key, git } = request;
+  const { location, alias, key } = request;
   if (location === "" || /\s/.test(location)) throw new ConnectError("a location is a git URL with no spaces");
   if (alias !== undefined && !HANDLE.test(alias)) {
     throw new ConnectError("an alias is 1 to 64 letters, digits, '.', '_' or '-', and does not start with a dot");
@@ -236,7 +227,7 @@ export async function connect(
   const incoming = await fs.mkdtemp(path.join(dir, ".incoming-"));
   try {
     try {
-      await clone(location, incoming, branch, git ?? "https");
+      await clone(location, incoming, branch);
     } catch (e) {
       throw new ConnectError(`could not copy ${location}: ${e instanceof Error ? e.message : String(e)}`);
     }

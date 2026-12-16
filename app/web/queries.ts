@@ -16,7 +16,6 @@ import { api } from "./api.ts";
 import { fetchResult, withFetchWarnings } from "./fetches.ts";
 import { toBase64 } from "./chosenImage.ts";
 import type { Words } from "./operations.ts";
-import { useGitMode } from "./useGitMode.ts";
 
 const STATUS = ["status"];
 const CONNECTIONS = ["connections"];
@@ -97,14 +96,12 @@ function useQuestion<Result, Input>(call: (input: Input) => Promise<Result>, wor
   return useMutation({ meta: { ...words }, mutationFn: (input: Input) => call(input) });
 }
 
-export function useFind() {
-  const [git] = useGitMode();
-  return useQuestion((who: string) => api.find({ who, git }), {
+export const useFind = () =>
+  useQuestion(api.find, {
     doing: "Looking for them…",
     failed: "Could not look for them.",
     done: "Looked for them.",
   });
-}
 export const useTroubleshoot = () =>
   useQuestion(api.troubleshoot, {
     doing: "Testing what fetching needs…",
@@ -112,29 +109,22 @@ export const useTroubleshoot = () =>
     done: "Tested what fetching needs.",
   });
 
-export function useConnect() {
-  const [git] = useGitMode();
-  return useChange(
-    CONNECTIONS,
-    (request: { location: string; alias?: string; key?: string }) => api.connect({ ...request, git }),
-    {
-      doing: "Adding the connection…",
-      failed: "Could not add the connection.",
-      done: "Added the connection.",
-    },
-  );
-}
+export const useConnect = () =>
+  useChange(CONNECTIONS, api.connect, {
+    doing: "Adding the connection…",
+    failed: "Could not add the connection.",
+    done: "Added the connection.",
+  });
 export const useDisconnect = () =>
   useChange(CONNECTIONS, api.disconnect, {
     doing: "Disconnecting…",
     failed: "Could not disconnect.",
     done: "Disconnected.",
   });
-export function useFetchAll() {
-  const [git] = useGitMode();
-  return useChange(
+export const useFetchAll = () =>
+  useChange(
     CONNECTIONS,
-    () => api.refresh({ git }),
+    api.refresh,
     {
       doing: "Fetching from your connections…",
       failed: "Could not fetch.",
@@ -143,7 +133,6 @@ export function useFetchAll() {
     },
     FETCH,
   );
-}
 /** Whether a change to the connections is running. */
 export const useConnectionsBusy = () => useIsMutating({ mutationKey: CONNECTIONS }) > 0;
 

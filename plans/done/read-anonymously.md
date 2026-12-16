@@ -169,3 +169,34 @@ two places that git has for them.
 3. With `gh` set to use SSH, "Copy my connection info" gives an `https://`
    address, and publishing goes over SSH.
 4. `npm run check` passes.
+
+## Result
+
+Built as planned. `anonymousEnv` and `readFrom` in `src/git.ts` do all the
+reading, `ownAddresses` and `publicAddress` in `src/githubaddress.ts` work out
+the two addresses, and `test/reading.test.ts` takes the place of
+`test/gitmode.test.ts`. These differ from the plan or add to it:
+
+1. The rule that reads an address on GitHub over HTTPS names the whole address,
+   and not the start that all of them share. Every other address has such a rule
+   too, for itself. Otherwise a user's own `insteadOf` rule, which people who
+   use SSH often have, turned an HTTPS address into an SSH one.
+2. An SSH address on a host other than GitHub is tried with
+   `PreferredAuthentications=none`, so that a key is not used either. It can be
+   read only if the host lets anyone in.
+3. `publicAddress` takes a user name and a password out of an HTTPS address. A
+   `me/` cloned by hand with a token in its address would otherwise have given
+   the token to everyone through "Copy my connection info".
+4. `Status` has `unreadableOrigin`, the SSH address that gives no `location`.
+   The profile page needs it for the two commands, and `identity show` prints
+   them too.
+5. `onlyFields` in `src/verbs/input.ts` refuses a field that a verb does not
+   know. `connection find`, `connection create` and `connection pull` use it.
+   Other verbs still ignore such a field.
+6. A choice of git mode that a browser kept stays in it, and nothing reads it.
+
+It was tried against GitHub with no SSH key, no token, and stand-ins for `gh`
+and `ssh` that were never run: finding, adding, fetching and troubleshooting
+philLapsley by the `git@github.com:` address, and setting up from that address.
+Publishing over SSH with `gh` set to use SSH, and `npm run walkthrough`, have
+not been tried, because both publish.

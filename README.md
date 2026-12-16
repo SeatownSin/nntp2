@@ -87,9 +87,11 @@ you: its address is in their profiles, and renaming it changes that.
 
 The app makes the repository with `gh`, which the script installs. You can
 make it yourself instead, on GitHub or any other git host: public, with
-nothing in it. Then paste its git URL under "Use a repository you made
-yourself". The tools reach it through git, so anything that signs git in
-works: `gh auth login`, an SSH key, or [a token](#a-github-token).
+nothing in it. Then paste its `https://` address under "Use a repository you
+made yourself". That is where people read you, with no sign-in. Only publishing
+needs one, and it goes through git, so anything that signs git in works:
+`gh auth login`, an SSH key, or [a token](#a-github-token). With an SSH key,
+give the SSH address too, as the address to push to.
 
 ### Following someone
 
@@ -279,7 +281,7 @@ src/connectionline.ts a connection line as text to copy, paste and edit
 src/contrast.ts  how well one colour stands out on another, for the themes and their tests
 src/image.ts     images: their names and limits, and removing what a camera wrote in them
 src/ref.ts       references
-src/githubaddress.ts the addresses of repositories on GitHub, and what someone types to find one
+src/githubaddress.ts the addresses of repositories on GitHub, your own two, and what someone types to find one
 src/config.ts    configuration, and the secrets in .env (command-line tool only)
 src/github.ts    what only GitHub can do: making your content repository, listing an account's (Node only)
 src/git.ts       git: is the key file ignored, commit, push, clone, fetch (Node only)
@@ -335,18 +337,19 @@ nntp2 identity show                            show who you are, and the next st
 nntp2 identity set [--handle <h>] [--bio <text>]
                                                change your handle or your bio, and sign your profile
 nntp2 repository create <name>                 make your content repository on GitHub, and clone it into me/
-nntp2 repository init <git-url>                clone a content repository that you made yourself into me/
+nntp2 repository init <git-url> [--push <git-url>]
+                                               clone a content repository that you made yourself into me/
 nntp2 repository verify                        check every file in your tree and every copy
 nntp2 repository changes                       list what is not published yet
 nntp2 repository upgrade                       sign your older files again in the newest format
 nntp2 repository publish [--yes]               verify, commit and push me/
 nntp2 connection list                          list your connections and their copies
-nntp2 connection find <GitHub username or address> [--git https|cli]
+nntp2 connection find <GitHub username or address>
                                                see whose profile is there, and add nothing
-nntp2 connection create <location> [--alias <a>] [--key <public key>] [--git https|cli]
+nntp2 connection create <location> [--alias <a>] [--key <public key>]
                                                add a pull connection and copy their repository
 nntp2 connection remove <name or public key>   remove a connection and its copy
-nntp2 connection pull [--git https|cli]        fetch every connection, resetting each copy to theirs
+nntp2 connection pull                          fetch every connection, resetting each copy to theirs
 nntp2 connection troubleshoot <name, public key or address>
                                                test what fetching needs, and say what to do
 nntp2 feed show                                show what you and your connections wrote
@@ -386,6 +389,16 @@ and 1 when it fails. `file get` prints the bytes of the image either way.
    name starts with `.incoming-`, and moves it to `me/` when it is complete,
    so a clone that fails never touches what is in `me/`. It also refuses when `me/` is already a
    repository or holds anything. It does not commit the `.gitignore` change.
+
+   `<git-url>` is where people read you, and it is cloned with no sign-in, so
+   a repository that nobody could read is found now. `--push` is the address to
+   publish to, when it is another one. An SSH address on GitHub can be given
+   alone: people get the `https://` one, and you push to the one you gave, as
+   `repository create` also does when `gh` uses SSH. An SSH address on any other
+   host does not say where people read you, so it is refused alone. So is an
+   address with a password in it. The two are git's own `remote.origin.url` and
+   `remote.origin.pushurl` in `me/`. For a `me/` that you cloned by hand from an
+   SSH address, `identity show` says what to run if people cannot be given one.
 2. `identity create` makes the key file. It never overwrites one. Before it
    writes the key, it adds the key file to the content repository's
    `.gitignore` if git does not already ignore it, then checks that git
@@ -485,13 +498,11 @@ and 1 when it fails. `file get` prints the bytes of the image either way.
     cannot reach is a warning, and `connection pull` still succeeds.
     `connection list` gives the same list without fetching.
 
-    `--git` is the **git mode**: what to try first for an address on GitHub.
-    `https`, the default, goes over HTTPS with the sign-in that git has, if
-    any. `cli` has git sign in with GitHub's command-line tool, `gh`. When the
-    first fails, the other is tried, and SSH, so an SSH address can be read
-    without an SSH key. The address in your profile stays as it is.
-    `connection create` and `connection find` take it too. An address on
-    another host is used only as it is written, and so is your own repository.
+    It reads with no sign-in, not even one that git on your computer has, and
+    so do `connection create`, `connection find` and `connection troubleshoot`.
+    An SSH address on GitHub is read over HTTPS, and the address in your profile
+    stays as it is. An address on another host is read as it is written. A
+    repository that asks for a sign-in fails at once.
 13. `repository verify` checks every file in your tree and in each
     connection's copy, without fetching, and lists each one that fails and
     why. It exits 1 if any file fails or anything would stop a publish.
@@ -508,14 +519,16 @@ and 1 when it fails. `file get` prints the bytes of the image either way.
     profile there. For a GitHub username, it lists the account's repositories
     whose names end in `-nntp2`, and reads the profile in up to 12 of them. It
     checks each profile's signature, says why one cannot be added, and keeps
-    and changes nothing. GitHub sees which account you ask about. A repository
-    with another name is found only by its address.
+    and changes nothing. GitHub sees which account you ask about, and answers
+    only so many questions an hour from one network. When it stops, the command
+    says when to try again, and an address still works. A repository with another
+    name is found only by its address.
 16. `connection troubleshoot` tests, one at a time, what fetching from a
-    connection or an address needs: git, the network, `gh`, the token if you
-    have one, each way of reading the address, the profile there and the copy
-    here. It says what to do about each that fails. One that fails while
-    another way works is marked as a note. It exits 1 if something stops a
-    fetch, and changes nothing.
+    connection or an address needs: git, whether GitHub can be reached for an
+    address there, whether the address can be read without a sign-in, the
+    profile there and the copy here. It says what to do about each that fails.
+    One that does not stop a fetch is marked as a note. It exits 1 if something
+    stops a fetch, and changes nothing.
 17. `file get` gives one image from your tree or a connection's, after
     checking that it is what its name says.
 
@@ -541,8 +554,8 @@ the Preferences page can be opened before then:
 1. **No content repository.** `me/` is missing or is not a git repository.
    The app asks for a handle, and "Make my repository" runs the same code as
    `nntp2 repository create <handle>-nntp2`. "Use a repository you made
-   yourself" takes a git URL instead, and "Clone" runs the same code as
-   `nntp2 repository init`. It also
+   yourself" takes a git URL instead, and the address to push to if it is
+   another one. "Clone" then runs the same code as `nntp2 repository init`. It also
    shows the `git clone` command, with "Check again", for a user who would
    rather clone by hand.
 2. **No key.** `me/` exists but `identity.key` does not. The app offers two
@@ -556,6 +569,9 @@ the Preferences page can be opened before then:
    "Edit". "Copy my connection info" copies the `connection` line for you,
    exactly as it will stand in the profile of someone who adds you. They
    paste it into "Add connection". It works once your profile is published.
+   Its address is always one they can read with no sign-in, whichever you push
+   to. If `me/` has only an SSH address that says nothing about that one, the
+   page shows the commands that add it.
    From then on the app opens on the feed. If your content repository also
    has a profile for another public key, no one can connect to it, so the
    page warns you and shows the commands that remove it. When the format has
@@ -566,9 +582,7 @@ the Preferences page can be opened before then:
 The page has three parts:
 
 1. **The top** has your name, which is a link to your profile page, and at the
-   right the switch for the git mode, HTTPS or CLI, and "Preferences". The git
-   mode is kept in the browser and goes with everything there that reads from
-   GitHub.
+   right "Preferences".
 2. **The left column** has your connections, with "Add" below them. At its
    foot is the branch you publish to, when it is not the default one, and a
    box that says what the app is doing now and how the last three things
@@ -889,8 +903,8 @@ values that differ. Git ignores it.
 
 #### A GitHub token
 
-On a machine where git is not signed in to GitHub, put a personal access
-token in `.env`, at the root of this repository:
+On a machine where git is not signed in to GitHub, publishing needs a personal
+access token in `.env`, at the root of this repository. Reading never needs one:
 
 ```
 cp .env.example .env
@@ -900,12 +914,12 @@ cp .env.example .env
    do. Git ignores `.env`. Keep the token out of `config/`.
 2. Restart the app after changing `.env`. `NNTP2_GITHUB_TOKEN` in the
    environment wins over the file.
-3. With a token, the tools reach github.com over HTTPS and use the token
-   instead of your SSH key or `gh`. Reading a connection goes on to those if
-   the token fails, and starts with `gh` when the git mode is `cli`.
-   `git@github.com:` addresses still work, and nothing in your repository or your profile changes. Other hosts are
-   never given the token.
-4. Only the tools use it, for git and for testing whether GitHub takes it. A `git` command you run yourself
+3. With a token, `repository publish` pushes to github.com over HTTPS and uses
+   the token instead of your SSH key or `gh`, also when the address to push to
+   is a `git@github.com:` one. If the token fails, nothing else is tried. The
+   token is used for nothing but changing your own repository, and other hosts
+   are never given it.
+4. Only the tools use it. A `git` command you run yourself
    does not, and `repository create` needs `gh auth login`.
 5. Every user run from this checkout uses the same token, so for simulated
    users it must cover each of their repositories. A worktree needs a

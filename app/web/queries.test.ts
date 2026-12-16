@@ -44,7 +44,6 @@ import {
   TUESDAY,
   unpublished,
 } from "./testing.tsx";
-import { useGitMode } from "./useGitMode.ts";
 
 vi.mock("./api.ts");
 
@@ -116,14 +115,12 @@ function change<Input, Sent, Answer, Key extends keyof Disk>(
   input: Input,
   own: Key,
   answer: unknown = after[own],
-  /** What is sent, when the hook adds to the input. */
-  sent: unknown = input,
 ) {
   const mock = vi.mocked(call);
   return {
     name,
     own,
-    sent,
+    sent: input,
     call: mock,
     works: () => mock.mockResolvedValue(answer as Awaited<Answer>),
     fails: () => mock.mockRejectedValue(new Error("refused")),
@@ -142,15 +139,12 @@ const PHILS = "https://example.com/phil.git";
 
 const CHANGES = [
   change("useCreateRepository", useCreateRepository, api.createRepository, "facetcounter-test-nntp2", "status"),
-  change("useInit", useInit, api.init, "git@example.com:me.git", "status"),
+  change("useInit", useInit, api.init, { location: PHILS }, "status"),
   change("useKeygen", useKeygen, api.keygen, undefined, "status"),
   change("useSetProfile", useSetProfile, api.profile, { handle: "facetcounter-test", bio: "" }, "status"),
-  change("useConnect", useConnect, api.connect, { location: PHILS }, "connections", after.connections, {
-    location: PHILS,
-    git: "https",
-  }),
+  change("useConnect", useConnect, api.connect, { location: PHILS }, "connections"),
   change("useDisconnect", useDisconnect, api.disconnect, BRIAN, "connections"),
-  change("useFetchAll", useFetchAll, api.refresh, undefined, "connections", after.connections, { git: "https" }),
+  change("useFetchAll", useFetchAll, api.refresh, undefined, "connections"),
   change("usePost", usePost, api.post, { title: "Hello", text: "All", images: [] }, "feed", SIGNED),
   change("useReply", useReply, api.reply, { ref: `${BRIAN}/1/1`, text: "Yes" }, "feed", SIGNED),
   change("useReact", useReact, api.react, { ref: `${BRIAN}/1/1`, emoji: "👍" }, "feed", SIGNED),
@@ -244,8 +238,7 @@ test("a post's images are sent in base64, each with its description", async () =
 });
 
 function useAsking() {
-  const [, setMode] = useGitMode();
-  return { setMode, find: useFind(), troubleshoot: useTroubleshoot(), connect: useConnect(), fetchAll: useFetchAll() };
+  return { find: useFind(), troubleshoot: useTroubleshoot() };
 }
 
 test("a question gives its answer or its error, and nothing is read again for it", async () => {
@@ -262,23 +255,6 @@ test("a question gives its answer or its error, and nothing is read again for it
   await waitFor(() => expect(result.current.find.error).toEqual(new Error("no such account")));
   expect(api.troubleshoot).toHaveBeenCalledWith(PHIL);
   expect(reads()).toEqual(once);
-});
-
-test("the git mode goes with everything that reaches GitHub", async () => {
-  vi.mocked(api.find).mockResolvedValue({ found: [] });
-  vi.mocked(api.connect).mockResolvedValue(after.connections);
-  vi.mocked(api.refresh).mockResolvedValue(after.connections);
-  const { result } = run(useAsking);
-  act(() => result.current.setMode("cli"));
-  act(() => {
-    result.current.find.mutate("philLapsley");
-    result.current.connect.mutate({ location: PHILS });
-    result.current.fetchAll.mutate();
-  });
-  await waitFor(() => expect(result.current.fetchAll.isSuccess).toBe(true));
-  expect(api.find).toHaveBeenCalledWith({ who: "philLapsley", git: "cli" });
-  expect(api.connect).toHaveBeenCalledWith({ location: PHILS, git: "cli" });
-  expect(api.refresh).toHaveBeenCalledWith({ git: "cli" });
 });
 
 function useFetching() {

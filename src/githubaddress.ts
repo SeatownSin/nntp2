@@ -1,6 +1,7 @@
 /**
- * The addresses of repositories on GitHub, in the forms people copy them in,
- * and what someone may type to say whom they want to read. Runs in a browser.
+ * The addresses of repositories: those on GitHub in the forms people copy them
+ * in, the one people read you at and the one you push to, and what someone may
+ * type to say whom they want to read. Runs in a browser.
  */
 
 export interface GitHubRepository {
@@ -29,7 +30,6 @@ export function githubRepository(address: string): GitHubRepository | undefined 
 }
 
 export const httpsAddress = ({ account, name }: GitHubRepository) => `https://github.com/${account}/${name}.git`;
-export const sshAddress = ({ account, name }: GitHubRepository) => `git@github.com:${account}/${name}.git`;
 
 /**
  * The address to give git for `address`. The address of a page on GitHub
@@ -38,6 +38,57 @@ export const sshAddress = ({ account, name }: GitHubRepository) => `git@github.c
 export function gitAddress(address: string): string {
   const found = repository(WEB.exec(address));
   return found === undefined ? address : httpsAddress(found);
+}
+
+/** Whether git reaches `address` over SSH: `ssh://…`, or `<user>@<host>:<path>` with or without the user. */
+function isSsh(address: string): boolean {
+  if (/^[a-z][a-z0-9+.-]*:\/\//i.test(address)) return /^(git\+)?ssh(\+git)?:/i.test(address);
+  // Not `C:\`, a path on Windows, or `<helper>::<address>`.
+  return /^[^/:]+:(?!:)/.test(address) && !/^[a-z]:[\\/]/i.test(address);
+}
+
+/**
+ * The address people read, with no sign-in, for a repository that you reach at
+ * `address`. Undefined for an SSH address on a host other than GitHub, because
+ * the public one cannot be known from it. Never holds a user name or a password.
+ */
+export function publicAddress(address: string): string | undefined {
+  const bare = address.replace(/^(https?:\/\/)[^/?#]*@/i, "$1");
+  const found = githubRepository(bare);
+  if (found !== undefined) return httpsAddress(found);
+  return isSsh(bare) ? undefined : bare;
+}
+
+/** The two addresses of your own repository. */
+export interface OwnAddresses {
+  /** Where people read you. */
+  readonly location: string;
+  /** Where this computer pushes, when it is another one. */
+  readonly push?: string;
+}
+
+/**
+ * Works out the two addresses from the one the user gave, and from `push` if
+ * they gave the one to push to as well. Throws when people could not be given
+ * the first. The message says what to do.
+ */
+export function ownAddresses(given: string, push?: string): OwnAddresses {
+  for (const address of [given, push ?? ""]) {
+    if (/^[a-z][a-z0-9+.-]*:\/\/[^/?#]*:[^/?#]*@/i.test(address)) {
+      throw new Error("That address has a password in it. Give it without one, and sign in to the host with git.");
+    }
+  }
+  const location = publicAddress(given);
+  if (location === undefined) {
+    throw new Error("People read you over HTTPS. Give that address, and this one as the address to push to.");
+  }
+  const to = gitAddress(push ?? given);
+  return { location, ...(to === location ? {} : { push: to }) };
+}
+
+/** The commands that give the clone at `meDir`, whose `origin` is the SSH address `origin`, an address to be read at. */
+export function separateAddresses(meDir: string, origin: string): string {
+  return `cd ${meDir}\ngit remote set-url --push origin ${origin}\ngit remote set-url origin <the HTTPS address>`;
 }
 
 /** Whom someone wants to read: an account on GitHub, or the git address of a repository anywhere. */

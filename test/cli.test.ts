@@ -172,6 +172,38 @@ test("repository init needs exactly one URL", () => {
   assert.ok(!fs.existsSync(me));
 });
 
+test("repository init --push publishes to another address than the one people read", () => {
+  const [url, push] = [bare(), bare()];
+  const me = newMe();
+  const run = nntp2(me, "repository", "init", url, "--push", push);
+  assert.equal(run.status, 0, run.err);
+  assert.equal(git(me, "remote", "get-url", "origin").stdout.trim(), url);
+  assert.equal(git(me, "remote", "get-url", "--push", "origin").stdout.trim(), push);
+});
+
+test("repository init refuses an SSH address that people could not read, and makes nothing", () => {
+  const me = newMe();
+  const run = nntp2(me, "repository", "init", "git@gitlab.com:brianKantor/brianKantor-nntp2.git");
+  assert.equal(run.status, 2);
+  assert.match(run.err, /People read you over HTTPS/);
+  assert.deepEqual(fs.readdirSync(path.dirname(me)), []);
+});
+
+test("identity show says how to give people an address when there is only an SSH one", () => {
+  const me = repo();
+  git(me, "remote", "add", "origin", "git@gitlab.com:a/b.git");
+  const { out } = nntp2(me, "identity", "show");
+  assert.match(out, /git remote set-url --push origin git@gitlab\.com:a\/b\.git\ngit remote set-url origin </);
+});
+
+test("no command takes a git mode", () => {
+  for (const args of [["pull"], ["find", "x"], ["create", "x"]]) {
+    const run = nntp2(repo(), "connection", ...args, "--git", "cli");
+    assert.equal(run.status, 2);
+    assert.match(run.err, /Unknown option '--git'/);
+  }
+});
+
 test("identity create ignores the key file in git, then writes it for its owner only", () => {
   const me = repo();
   const run = nntp2(me, "identity", "create");

@@ -5,8 +5,8 @@
 import fs from "node:fs/promises";
 import path from "node:path";
 import { profileAt } from "./connections.ts";
-import { gitVersion, isRepository, readProblem, type Way } from "./git.ts";
-import { signedInAs, takesToken, unreachable } from "./github.ts";
+import { gitVersion, isRepository, readProblem } from "./git.ts";
+import { unreachable } from "./github.ts";
 import { githubRepository } from "./githubaddress.ts";
 import { type Connection, dirName } from "./profile.ts";
 import type { Check, Troubleshooting } from "./views.ts";
@@ -21,15 +21,16 @@ export async function troubleshoot(
   connection?: Connection,
   branch?: string,
 ): Promise<Troubleshooting> {
-  const onGitHub = githubRepository(location) !== undefined;
-  const [git, here, reading] = await Promise.all([
+  const reading = readProblem(location);
+  const [git, here, gitHub, problem] = await Promise.all([
     checkGit(),
     checkCopy(dir, connection),
-    onGitHub ? checkGitHub(location) : checkAddress(location),
+    githubRepository(location) === undefined ? undefined : checkGitHub(reading),
+    reading,
   ]);
-  const checks = [git, ...reading.checks];
-  // Without a way to read it, this would only fail again.
-  if (reading.works) checks.push(await checkProfile(location, connection, branch));
+  const checks = [git, ...(gitHub === undefined ? [] : [gitHub]), checkReading(problem)];
+  // When it cannot be read, this would only fail again.
+  if (problem === undefined) checks.push(await checkProfile(location, connection, branch));
   // The same advice once, under the first test that calls for it.
   const given = new Set<string>();
   const once = [...checks, here].map(({ fix, ...check }): Check => {
@@ -49,79 +50,25 @@ async function checkGit(): Promise<Check> {
   }
 }
 
-/** What was found about reading an address, and whether any way of reading it works. */
-interface Reading {
-  readonly works: boolean;
-  readonly checks: readonly Check[];
+/** `reading` is what stops git reading the address. */
+async function checkGitHub(reading: Promise<string | undefined>): Promise<Check> {
+  const name = "GitHub can be reached";
+  const [offline, problem] = await Promise.all([unreachable(), reading]);
+  if (offline === undefined) return { name, result: "ok", detail: "GitHub answered this computer." };
+  return {
+    name,
+    // Only its API did not answer, which a fetch does not need.
+    result: problem === undefined ? "note" : "problem",
+    detail: offline,
+    fix: "Check that you are online, and open https://github.com in a browser. A VPN, a proxy or a firewall can block it. https://www.githubstatus.com says whether GitHub itself is down.",
+  };
 }
 
-/** An address that is not on GitHub has one way to be read. */
-async function checkAddress(location: string): Promise<Reading> {
-  const problem = await readProblem(location);
-  return { works: problem === undefined, checks: [readCheck("Git can read the address", problem, true)] };
-}
-
-const WAY_CHECKS: readonly (readonly [Way, string])[] = [
-  ["https", "Git can read it over HTTPS"],
-  ["cli", "Git can read it with the GitHub CLI"],
-  ["ssh", "Git can read it over SSH"],
-];
-
-async function checkGitHub(location: string): Promise<Reading> {
-  const token = process.env["NNTP2_GITHUB_TOKEN"];
-  const [offline, gh, taken, ...problems] = await Promise.all([
-    unreachable(),
-    signedInAs().then(
-      (account) => ({ account, problem: undefined }),
-      (e: unknown) => ({ account: undefined, problem: message(e) }),
-    ),
-    token ? takesToken(token) : undefined,
-    ...WAY_CHECKS.map(([way]) => readProblem(location, way)),
-  ]);
-  const works = problems.includes(undefined);
-  // What does not work only matters when nothing does.
-  const failed = works ? "note" : "problem";
-
-  const checks: Check[] = [
-    offline === undefined
-      ? { name: "GitHub can be reached", result: "ok", detail: "GitHub answered this computer." }
-      : {
-          name: "GitHub can be reached",
-          result: failed,
-          detail: offline,
-          fix: "Check that you are online, and open https://github.com in a browser. A VPN, a proxy or a firewall can block it. https://www.githubstatus.com says whether GitHub itself is down.",
-        },
-    gh.problem === undefined
-      ? { name: "The GitHub CLI is signed in", result: "ok", detail: `Signed in as ${gh.account}.` }
-      : {
-          name: "The GitHub CLI is signed in",
-          result: "note",
-          detail: gh.problem,
-          fix: "Only a private repository needs this, and looking up more people than GitHub allows without it.",
-        },
-  ];
-  if (token) {
-    const name = "GitHub takes the token in NNTP2_GITHUB_TOKEN";
-    checks.push(
-      taken === false
-        ? {
-            name,
-            result: failed,
-            detail: "GitHub says that the token is wrong or has expired.",
-            fix: "Make a new one as .env.example says, or take it out of .env. Then restart the app.",
-          }
-        : { name, result: "ok", detail: taken ? "GitHub took it." : "GitHub did not say." },
-    );
-  }
-  WAY_CHECKS.forEach(([, name], i) => checks.push(readCheck(name, problems[i], !works)));
-  return { works, checks };
-}
-
-/** One way of reading an address. It is a problem to fix only when it is `needed`. */
-function readCheck(name: string, problem: string | undefined, needed: boolean): Check {
+function checkReading(problem: string | undefined): Check {
+  const name = "The address can be read without a sign-in";
   if (problem === undefined) return { name, result: "ok", detail: "It can be read." };
   const fix = fixFor(problem);
-  return { name, result: needed ? "problem" : "note", detail: problem, ...(fix === undefined ? {} : { fix }) };
+  return { name, result: "problem", detail: problem, ...(fix === undefined ? {} : { fix }) };
 }
 
 /** What to do about what git said, for the failures that people meet. */
@@ -130,29 +77,18 @@ const FIXES: readonly (readonly [RegExp, string])[] = [
     /Could not resolve host/i,
     "This computer cannot find the host. Check that you are online, and the spelling of the address.",
   ],
-  [
-    /Host key verification failed/i,
-    'Run "ssh -T git@github.com" in a terminal, and check the fingerprint it shows against the ones that GitHub lists in its documentation before you answer yes.',
-  ],
-  [
-    /Permission denied \(publickey/i,
-    "The host does not know an SSH key of this computer. Add one at https://github.com/settings/keys, or use HTTPS.",
-  ],
+  [/Host key verification failed/i, "This is an SSH address. Ask its owner for the one over HTTPS."],
   [
     /timed out|timeout|Connection refused|Failed to connect|Couldn't connect/i,
-    "Something stops the connection, such as a firewall, a VPN or a proxy. Try another network, or another git mode.",
+    "Something stops the connection, such as a firewall, a VPN or a proxy. Try another network.",
   ],
   [
     /certificate|SSL/i,
     "The connection is not trusted. Check the date and time of this computer, and whether a proxy or security software is in between.",
   ],
   [
-    /Authentication failed|Invalid username|error: 403/i,
-    'The sign-in that git has is refused. Run "gh auth login" in a terminal, and choose HTTPS.',
-  ],
-  [
-    /not found|could not read Username|does not exist|does not appear to be a git repository/i,
-    "Open the address in a browser. If nothing is there, it is wrong, or was renamed, or is private: ask its owner for the address.",
+    /asks for a sign-in|error: 403|not found|does not exist|does not appear to be a git repository/i,
+    "Open the address in a browser while signed out. If nothing is there, the address is wrong, or the repository was renamed or is private. Content repositories must be public: ask its owner.",
   ],
 ];
 
