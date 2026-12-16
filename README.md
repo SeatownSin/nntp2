@@ -247,22 +247,24 @@ There are three separate questions, and they have different answers.
 1. **Did this key write this?** The signature answers it. No trust is needed.
 2. **Is this the key I meant to connect to?** Only you can answer it. You
    get someone's location or public key from them directly, once. Your
-   connection records the public key, and the tool warns you if that
-   location ever shows a different one.
+   connection records the public key, and the reader reads only what that
+   key signed. If the location later holds another key's profile,
+   `nntp2 connection troubleshoot` says so.
 3. **Do I want to see what this key writes?** Your connections answer it.
-   You can read any public repository, but by default the reader shows
-   content from your connections and from their connections, and hides
-   strangers.
+   The reader shows your own content and your connections' content, and
+   nothing else. It does not fetch the connections of your connections, so
+   a reply from someone you do not follow never shows, even when it answers
+   someone you do. When someone you follow answers or refers to content
+   you do not have, the reader shows a placeholder for it.
 
 A connection is public: anyone who reads your profile sees whom you pull
-from. Two users who each have a connection to the other are connected both
-ways, which the reader checks by reading both profiles.
+from.
 
-Names come from connections, never from what a stranger claims. The reader
-shows a connection by your alias for them, else by the handle your
-connection recorded. It shows a connection of a connection as "brianKantor
-calls this key phil". A stranger who takes someone's handle appears in nobody's
-connections, so the reader has no name to show for them.
+Names come from your own connections, never from what anyone else claims.
+The reader shows a connection by your alias for them, else by the handle
+your connection recorded. Anyone else, such as the author of a placeholder,
+has no name, and is shown by the start of their public key. A stranger who
+takes someone's handle gains nothing by it.
 
 ### The reader
 
@@ -978,8 +980,7 @@ through `src/config.ts`. The rest of the code takes paths as arguments, so it ca
 Questions about the file format are at the end of [docs/format.md](docs/format.md).
 These are about the tools.
 
-1. **Two connections with the same name.** You can give an alias to tell
-   your own connections apart. Two connections of connections can still
-   share a name, and the reader has to show them apart.
+1. **Two connections with the same name.** Two of your connections can
+   record the same handle. You can give an alias to tell them apart.
 2. **Keys in the browser.** Writing from a web page means holding a private
    key in the browser and a token that can push to GitHub.
