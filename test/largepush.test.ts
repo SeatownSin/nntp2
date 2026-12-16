@@ -57,6 +57,6 @@ test("a push with images in it reaches a server that refuses a request sent in c
   fs.writeFileSync(path.join(user.me, "large"), randomBytes(6_000_000));
   git(user.me, "add", "large");
   git(user.me, "commit", "-qm", "large");
-  await push(user.me);
+  await push(user.me, git(user.me, "rev-parse", "HEAD").trim());
   assert.equal(git(user.url, "rev-parse", "main"), git(user.me, "rev-parse", "HEAD"));
 });

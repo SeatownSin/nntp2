@@ -210,7 +210,7 @@ test("identity create refuses while git still tracks a key file", () => {
 
   const run = nntp2(me, "identity", "create");
   assert.equal(run.status, 1);
-  assert.match(run.err, /git tracks/);
+  assert.match(run.err, /Git tracks/);
   assert.ok(!fs.existsSync(path.join(me, "identity.key")));
 });
 
@@ -340,7 +340,7 @@ test("repository publish refuses while git tracks the key file", async () => {
   git(user.me, "add", "-f", "identity.key");
   const run = nntp2(user.me, "repository", "publish", "--yes");
   assert.equal(run.status, 1);
-  assert.match(run.err, /git tracks/);
+  assert.match(run.err, /Git tracks/);
   assert.equal(commits(user.me), 0);
 });
 

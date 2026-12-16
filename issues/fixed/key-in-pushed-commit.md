@@ -2,7 +2,7 @@
 
 Level: high
 Plan: key-in-commits
-Confirmed: no
+Confirmed: yes
 
 ## Where
 
@@ -26,3 +26,13 @@ help.
 
 A publish refuses while any commit it would push holds the key, and says how
 to take it out.
+
+## Result
+
+A publish looks through every commit that it would push, and refuses while one
+holds the key, under any name. It gives one command that undoes those commits
+and keeps every file. It looks again just before the push, and pushes the
+commit that it checked. A key that was published already gives a warning.
+Changed in `src/own/keyfile.ts`, `src/own/publish.ts` and `src/git.ts`, with
+tests in `test/keyincommits.test.ts`. What differs from the plan is in
+[key-in-commits](../../plans/done/key-in-commits.md).
