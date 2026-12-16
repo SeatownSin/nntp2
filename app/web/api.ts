@@ -1,11 +1,13 @@
 /** Calls the local app's server. Every call returns parsed JSON or throws. */
 import type {
   ApiError,
+  AppState,
   Connections,
   Feed,
   FoundConnections,
   PublishState,
   Reacted,
+  ServerState,
   Signed,
   Status,
   Troubleshooting,
@@ -67,4 +69,12 @@ export const api = {
   /** Signs your files in an older format again, in the newest. Publishes nothing. */
   upgrade: () => call<PublishState>("POST", "repository/upgrade"),
   publish: () => call<PublishState>("POST", "repository/publish", { confirm: true }),
+  /** Which version of nntp2 this is, and what is new as far as it knows. */
+  app: () => call<AppState>("GET", "app/show"),
+  /** Asks where nntp2 came from whether there is anything new. */
+  checkApp: () => call<AppState>("POST", "app/check"),
+  /** Gets the new version. The server restarts once it has answered, with the state from before that. */
+  updateApp: (commit: string) => call<AppState>("POST", "app/update", { commit }),
+  /** The one route that is no verb: about the server that answers. */
+  server: () => call<ServerState>("GET", "server"),
 };

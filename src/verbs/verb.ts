@@ -20,6 +20,8 @@ export interface Paths {
   readonly connectionsDir: string;
   /** The branch to publish to and read from. Absent: the default branch. */
   readonly branch?: string;
+  /** The checkout of the code that runs. Only the verbs of `app` use it, and they need it. */
+  readonly root?: string;
 }
 
 /** Something the user can fix. The message says what. */

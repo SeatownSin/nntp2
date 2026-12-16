@@ -12,7 +12,7 @@ Confirmed: yes
 Each of these checks works today. With all of them removed at once, `npm test`
 still passes, so a later change could lose one unseen.
 
-1. A publish stops when git does not ignore the key file (`checkKeyIgnored` in
+1. A publish stops when git does not ignore the key file (`keyState` in
    `keyfile.ts`). Only "git tracks it" is tested.
 2. `wx` for the key file (`createKeyFile` in `keyfile.ts`). Without it, two
    `identity create` at once both succeed, and one key replaces the other.

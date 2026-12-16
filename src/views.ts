@@ -282,3 +282,39 @@ export type Reacted = Partial<Pick<Signed, "key">> & Pick<Signed, "feed" | "note
 export interface Unreacted extends Feed {
   readonly removed: number;
 }
+
+/** A commit of the code that this copy does not have yet. */
+export interface UpdateView {
+  readonly commit: string;
+  /** The first line of what its author wrote about it. */
+  readonly subject: string;
+  readonly date: string;
+}
+
+/** This copy of the code, and what is new at `origin`, as last fetched. */
+export interface AppState {
+  /** The checkout, for the commands that are shown. */
+  readonly root: string;
+  /** Where updates come from, without any password in it. */
+  readonly origin?: string;
+  /** What is checked out, and when that was committed. Absent when the code is not in a git repository. */
+  readonly commit?: string;
+  readonly date?: string;
+  /** When `origin` was last asked. */
+  readonly checkedAt?: string;
+  /** The commits to come, newest first, without merge commits. */
+  readonly updates: readonly UpdateView[];
+  /** The commit to give `app update`. Absent when there is nothing new. */
+  readonly target?: string;
+  /** Why the app cannot update this copy, in a sentence or two. */
+  readonly blocked?: string;
+  /** What to run in a terminal instead, starting with `cd`. Empty when no command would put it right. */
+  readonly commands: readonly string[];
+}
+
+/** The server that answers, and not the copy of the code it runs from. */
+export interface ServerState {
+  readonly startedAt: string;
+  /** Whether the code on disk is no longer what this server started from. */
+  readonly stale: boolean;
+}

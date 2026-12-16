@@ -7,13 +7,13 @@ import type { AddressInfo } from "node:net";
 import path from "node:path";
 import { test, type TestContext } from "node:test";
 import { connect, findConnections, profileAt, refreshConnections } from "../src/connections.ts";
-import { anonymousEnv, clone, quietEnv, readProblem } from "../src/git.ts";
+import { anonymousEnv, clone, fetchMain, ORIGIN_MAIN, quietEnv, readProblem } from "../src/git.ts";
 import { readOwnProfile } from "../src/own/profile.ts";
 import { troubleshoot } from "../src/troubleshoot.ts";
 import type { Troubleshooting } from "../src/views.ts";
 import { connectionCreate, connectionFind, connectionPull, connectionTroubleshoot } from "../src/verbs/connection.ts";
 import { Refused } from "../src/verbs/verb.ts";
-import { newUser, publishedUser, publishProfile, type RemoteUser, tempDir } from "./helpers.ts";
+import { codeFrom, git, newUser, publishedUser, publishProfile, type RemoteUser, tempDir } from "./helpers.ts";
 
 const HTTPS = "https://github.com/philLapsley/philLapsley-nntp2.git";
 const SSH = "git@github.com:philLapsley/philLapsley-nntp2.git";
@@ -148,7 +148,7 @@ function computer(t: TestContext) {
         .split("\n")
         .filter((l) => l !== ""),
     /** Puts `user` on this GitHub as one of `philLapsley`'s repositories. */
-    host: (user: RemoteUser, name: string) => {
+    host: (user: Pick<RemoteUser, "url">, name: string) => {
       fs.mkdirSync(path.join(github, "philLapsley"), { recursive: true });
       fs.symlinkSync(user.url, path.join(github, "philLapsley", `${name}.git`));
     },
@@ -188,6 +188,18 @@ test("an SSH address on GitHub is found, copied and fetched with no sign-in, and
   assert.ok(calls().length >= 3);
   // No token, and neither gh, ssh nor the helper.
   assert.deepEqual(new Set(calls()), new Set([`https ${HTTPS} token=`]));
+});
+
+test("looking for a new version of nntp2 does not use the token", async (t) => {
+  const code = codeFrom((dir) => fs.writeFileSync(path.join(dir, "main.ts"), "one"));
+  const { host, calls } = computer(t);
+  host(code, "nntp2");
+  const address = "https://github.com/philLapsley/nntp2.git";
+  git(code.root, "remote", "set-url", "origin", address);
+  const commit = code.push("The next version", { "main.ts": "two" });
+  await fetchMain(code.root);
+  assert.equal(git(code.root, "rev-parse", ORIGIN_MAIN).trim(), commit);
+  assert.deepEqual(new Set(calls()), new Set([`https ${address} token=`]));
 });
 
 test("an SSH address on another host is tried as it is written, and with no key", async (t) => {

@@ -4,6 +4,7 @@
  * reads the disk for each request, and this is the only cache.
  */
 import {
+  type QueryClient,
   type QueryKey,
   useIsMutating,
   useMutation,
@@ -11,7 +12,7 @@ import {
   useQuery,
   useQueryClient,
 } from "@tanstack/react-query";
-import type { Connections, Feed } from "../types.ts";
+import type { AppState, Connections, Feed } from "../types.ts";
 import { api } from "./api.ts";
 import { fetchResult, withFetchWarnings } from "./fetches.ts";
 import { toBase64 } from "./chosenImage.ts";
@@ -23,10 +24,22 @@ const CONNECTIONS = ["connections"];
 const FETCH = [...CONNECTIONS, "fetch"];
 const FEED = ["feed"];
 const PUBLISH = ["publish"];
+const APP = ["app"];
+const SERVER = ["server"];
 
 export const useStatus = () => useQuery({ queryKey: STATUS, queryFn: api.status });
 export const useFeed = () => useQuery({ queryKey: FEED, queryFn: api.feed });
 export const usePublishState = () => useQuery({ queryKey: PUBLISH, queryFn: api.publishState });
+export const useAppState = () => useQuery({ queryKey: APP, queryFn: api.app });
+
+/** The server that answers. With `poll`, it is asked again and again, also while the user looks at something else. */
+export const useServer = (poll = false) =>
+  useQuery({
+    queryKey: SERVER,
+    queryFn: api.server,
+    refetchInterval: poll ? 500 : false,
+    refetchIntervalInBackground: true,
+  });
 
 /** Your connections, with what the last fetch warned about. */
 export function useConnections() {
@@ -41,7 +54,8 @@ export function useConnections() {
 /**
  * A change whose route returns the new state of `key`. The state goes into
  * the cache, and everything else is read again, since one change on disk can
- * show in several places. `words` is what `Operations` says about it.
+ * show in several places. Only the code of nntp2 is not: no change to what the
+ * user has can change it. `words` is what `Operations` says about it.
  */
 function useChange<Result, Input = void>(
   key: QueryKey,
@@ -55,12 +69,18 @@ function useChange<Result, Input = void>(
     meta: { ...words },
     mutationFn: (input: Input) => call(input),
     onSuccess: async (result) => {
-      // A read that started before the change would put the old state back.
-      await client.cancelQueries({ queryKey: key });
-      client.setQueryData(key, result);
-      void client.invalidateQueries({ predicate: (query) => query.queryKey[0] !== key[0] });
+      await replace(client, key, result);
+      const apart = [key[0], APP[0], SERVER[0]];
+      void client.invalidateQueries({ predicate: (query) => !apart.includes(query.queryKey[0]) });
     },
   });
+}
+
+/** Puts a new state in the cache. */
+async function replace(client: QueryClient, key: QueryKey, state: unknown): Promise<void> {
+  // A read that started before the change would put the old state back.
+  await client.cancelQueries({ queryKey: key });
+  client.setQueryData(key, state);
 }
 
 export const useCreateRepository = () =>
@@ -121,10 +141,18 @@ export const useDisconnect = () =>
     failed: "Could not disconnect.",
     done: "Disconnected.",
   });
-export const useFetchAll = () =>
-  useChange(
+/**
+ * Fetches from your connections, and on the side looks for a new version of
+ * nntp2, so that people hear of one without asking.
+ */
+export function useFetchAll() {
+  const client = useQueryClient();
+  return useChange(
     CONNECTIONS,
-    api.refresh,
+    () => {
+      void checkQuietly(client);
+      return api.refresh();
+    },
     {
       doing: "Fetching from your connections…",
       failed: "Could not fetch.",
@@ -133,6 +161,57 @@ export const useFetchAll = () =>
     },
     FETCH,
   );
+}
+
+/** Looks for a new version. One that fails is no error of the fetch that it came with, and changes nothing. */
+async function checkQuietly(client: QueryClient): Promise<void> {
+  try {
+    await replace(client, APP, await api.checkApp());
+  } catch {
+    // "Check for updates" says what is wrong.
+  }
+}
+
+/** Looks for a new version because the user asked. */
+export function useCheckForUpdate() {
+  const client = useQueryClient();
+  const words: Words<AppState> = {
+    doing: "Looking for a new version of nntp2…",
+    failed: "Could not look for a new version of nntp2.",
+    done: (state) =>
+      state.target === undefined ? "This is the newest version of nntp2." : "A new version of nntp2 is available.",
+  };
+  return useMutation({
+    meta: { ...words },
+    mutationFn: api.checkApp,
+    onSuccess: (state) => replace(client, APP, state),
+  });
+}
+
+/**
+ * Gets the new version. Its result is when the server that is about to go
+ * away started, by which `useRestart` knows the next one. Nothing is read
+ * again after it, because there is no server to read from.
+ */
+export function useUpdateApp() {
+  const client = useQueryClient();
+  const words: Words<string> = {
+    doing: "Getting the new version of nntp2…",
+    failed: "Could not update nntp2.",
+    done: "Got the new version of nntp2. Restarting…",
+  };
+  return useMutation({
+    meta: { ...words },
+    mutationFn: async (commit: string) => {
+      const { startedAt } = await api.server();
+      await api.updateApp(commit);
+      return startedAt;
+    },
+    // It can be refused because something newer is known by now.
+    onError: () => client.invalidateQueries({ queryKey: APP }),
+  });
+}
+
 /** Whether a change to the connections is running. */
 export const useConnectionsBusy = () => useIsMutating({ mutationKey: CONNECTIONS }) > 0;
 

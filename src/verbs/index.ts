@@ -1,4 +1,5 @@
 /** Every verb: the whole of what nntp2 does for a user. */
+import { appCheck, appShow, appUpdate } from "./app.ts";
 import {
   connectionCreate,
   connectionFind,
@@ -48,4 +49,7 @@ export const VERBS: readonly Verb[] = [
   itemEdit,
   itemRemove,
   fileGet,
+  appShow,
+  appCheck,
+  appUpdate,
 ];

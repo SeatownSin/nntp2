@@ -150,4 +150,19 @@ export const VERBS: readonly Verb[] = [
     context: "reading",
     does: "Reads an image from someone's tree, after checking that it is the file its author's post names.",
   },
+  {
+    name: "app show",
+    changes: false,
+    does: "Shows which version of nntp2 you run, and what is new in the one you could have, as far as the last check knows.",
+  },
+  {
+    name: "app check",
+    changes: true,
+    does: "Asks the place you got nntp2 from whether there is a new version. It changes none of your files.",
+  },
+  {
+    name: "app update",
+    changes: true,
+    does: "Gets the new version after showing you what changed, and nothing newer than what you saw. Your content and your key are not touched.",
+  },
 ];

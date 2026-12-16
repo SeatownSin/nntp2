@@ -69,6 +69,22 @@ the line. To read the script before you run it, it is
 [install/get.sh](install/get.sh). You can also clone this repository yourself
 and run `install/install.sh` in it, which is all that the line does.
 
+### Updating
+
+"Fetch" also looks for a new version of nntp2. When there is one, the app
+says so at the bottom left, and "Update" lists what changed and where it comes
+from. "Update now" gets it, installs what it needs and starts the app again.
+Your posts, your key and your connections are not touched. "Check for updates"
+looks without a fetch.
+
+The app updates only a copy that is on `main` with nothing changed in it, and
+only ever forward. Otherwise it says why it will not, and has "How to update"
+in place of "Update". A version that needs other tools, such as a newer Node,
+is one that you get in a terminal, and the app shows the commands.
+
+In a terminal, `nntp2 app check` looks for a new version and
+`nntp2 app update` gets it. Stop the app and start it again after that.
+
 ### The names you will meet
 
 | Name | What it is | Can it change? |
@@ -298,6 +314,7 @@ src/tree.ts      reads and verifies one user's tree, or yours and your connectio
 src/feed.ts      builds the feed from verified items: threads, placeholders, reactions, names
 src/connections.ts copies of your connections: find, connect, disconnect, list, clone, fetch, verify (Node only)
 src/troubleshoot.ts tests what fetching one connection needs, and says what to do (Node only)
+src/update.ts    bringing this copy of the code up to date, and why it cannot be (Node only)
 src/views.ts     shapes of what the tool reports, shared with app/web
 src/verbs/       everything a user can do: one file for each thing, each verb defined once (Node only)
 src/cli.ts       the nntp2 command: how each verb reads its arguments and prints its result
@@ -365,6 +382,9 @@ nntp2 item edit <content> [--title <t>] [-m <text>] [--leave-out]
 nntp2 item remove <content>[/<version>]        delete your own content, or one version of it
 nntp2 file get <public key> <name> [--out <path>]
                                                write an image from a post to stdout, or to a file
+nntp2 app show                                 show which version of nntp2 this is, and what is new
+nntp2 app check                                ask where nntp2 came from for a new version
+nntp2 app update [--yes]                       get the new version that app show lists
 ```
 
 Every command takes `--json`. It then prints the verb's result as JSON, the
@@ -410,7 +430,10 @@ and 1 when it fails. `file get` prints the bytes of the image either way.
    handle and the bio you did not give, and any headers it does not know. It
    does not commit or push: run `repository publish` for that.
 4. `repository publish` checks that git ignores the key file and does not
-   track it, then verifies every file in `<public key>/` and refuses if any
+   track it, and that no commit it would push holds your key, even one that a
+   later commit removed it from. If one does, it publishes nothing and gives
+   the command that puts it right. If your key was published before, it warns
+   you that others can sign as you. It then verifies every file in `<public key>/` and refuses if any
    has a problem. It commits `<public key>/` and `.gitignore`, and nothing
    else in `me/`, then pushes to `origin`. The commit is by your handle, with
    the address `<public key>@nntp2.invalid`, so your own git name and email
@@ -531,6 +554,15 @@ and 1 when it fails. `file get` prints the bytes of the image either way.
     stops a fetch, and changes nothing.
 17. `file get` gives one image from your tree or a connection's, after
     checking that it is what its name says.
+18. `app show` says which commit of nntp2 is checked out and which are new at
+    its `origin`, as far as the last check knows. It uses no network.
+    `app check` fetches `main` from `origin`, and changes no file.
+    `app update` lists the new commits, asks, and moves `main` forward to the
+    newest of those it listed, and to nothing newer. With `--yes` it does not
+    ask, and with no terminal and no `--yes` it exits with 2. If
+    `package-lock.json` changed, it first installs the packages in `.update/`,
+    so a failed download changes nothing. The three work before you are set up,
+    and never read or write `me/` or `connections/`.
 
 ### The local app
 
@@ -544,7 +576,8 @@ npm start                   serves http://localhost:4000
 ```
 
 `npm start` runs one Node process. It serves the JSON API under `/api/`,
-with each verb at `/api/<thing>/<action>`, and
+with each verb at `/api/<thing>/<action>` and what is true of the process
+itself at `/api/server`, and
 the React front end, built by Vite, with live reload while you edit.
 
 When it opens, the app works out who you are. Until you are set up it opens
@@ -586,7 +619,10 @@ The page has three parts:
 2. **The left column** has your connections, with "Add" below them. At its
    foot is the branch you publish to, when it is not the default one, and a
    box that says what the app is doing now and how the last three things
-   you did came out, such as "Fetched. Could not reach brian."
+   you did came out, such as "Fetched. Could not reach brian." Under that is
+   a box with the date of the version of nntp2 that runs and "Check for
+   updates", or, when there is a new version, "Update". "Fetch" looks for one
+   too. Until you are set up, that box is under the step you are on.
 3. **The main column** starts with a bar that stays in view as you scroll:
    "Fetch and publish", "Fetch" and "Publish". "Publish" shows each file
    that is not published, what it is and whether it is new, changed or
@@ -706,6 +742,13 @@ Rules for the app:
 4. The front end imports the format code (`src/keys.ts`, `src/profile.ts`
    and the rest) only for display and checks. Anything that touches files or
    git goes through the server.
+
+"Update now" installs what the new version needs while the app still runs.
+The app then answers the page, finishes what it is doing, puts the new code in
+place and starts again in the same terminal and on the same port. The page
+waits for it and loads itself again. If the code changed in some other way,
+such as a `git pull` in a terminal, every page says to stop the app and run
+`npm start`.
 
 What to build next is in [plans/](plans/): stubs in `plans/todo/`,
 implementable plans in `plans/ready/`, finished work in `plans/done/`.

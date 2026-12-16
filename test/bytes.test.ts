@@ -19,7 +19,7 @@ import { publish, publishState } from "../src/own/publish.ts";
 import { initRepository } from "../src/own/repository.ts";
 import { readTree } from "../src/tree.ts";
 import { FORMAT } from "../src/signed.ts";
-import { git, newUser, type NewUser, publishedUser, signedAt, tempDir } from "./helpers.ts";
+import { git, newUser, type NewUser, publishedUser, running, signedAt, tempDir } from "./helpers.ts";
 import { IMAGES } from "./images.ts";
 
 const settings = tempDir("settings");
@@ -207,7 +207,7 @@ test("the app repairs me/ on a POST, and a GET only reads", async () => {
   const user = await poster("facetcounter");
   const { me, keyFile } = secondComputer(user);
   const paths = { meDir: me, keyFile, connectionsDir: tempDir("connections") };
-  const server = http.createServer((req, res) => void handleApi(req, res, paths));
+  const server = http.createServer((req, res) => void handleApi(req, res, paths, running()));
   await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
   const api = `http://127.0.0.1:${(server.address() as AddressInfo).port}/api`;
   try {

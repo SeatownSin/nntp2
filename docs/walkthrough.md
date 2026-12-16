@@ -551,6 +551,9 @@ says how to choose.
 | The feed | `feed show` |
 | The connections | `connection list` |
 | The list of what is not published | `repository changes` |
+| "Check for updates" | `app check` |
+| "Update" | `app update` |
+| The version, at the bottom left | `app show` |
 
 Three things are only there:
 
@@ -577,7 +580,9 @@ Three things are only there:
 | A connection with an old "fetched" time and a warning | Their repository could not be reached. You still see the last copy. Press "Troubleshoot" beside it |
 | "No one can add you as a connection" on your profile page | Your repository also holds someone else's profile. Run the commands shown there, then press "Check again" |
 | "no post of yours uses this image" in the list at the top | Delete the file it names |
-| "They publish with a newer version of nntp2" beside a connection | Update nntp2. What you can read of theirs still shows |
+| "The code of nntp2 has changed since this app started" | Stop the app in its terminal with Ctrl-C, and run `npm start` there |
+| "How to update" in place of "Update" | Press it. It says why the app cannot update itself, and what to do |
+| "They publish with a newer version of nntp2" beside a connection | Update nntp2, with "Check for updates" at the bottom left. What you can read of theirs still shows |
 | "Cannot be chosen yet" beside someone in a private post | Ask them to update nntp2, press "Sign my profile again" on their profile page and publish. Then press "Fetch" |
 | "Does not have you as a connection" beside someone in a private post | Ask them to add you. They see the post after that |
 | "No one can write to you privately yet" on your profile page | Press "Sign my profile again", then publish |

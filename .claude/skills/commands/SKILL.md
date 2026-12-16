@@ -1,6 +1,6 @@
 ---
 name: commands
-description: Read this when you change `src/cli.ts`, `src/own/`, `src/tree.ts` or `src/git.ts`, or how the `nntp2` tool writes, publishes or removes content.
+description: Read this when you change `src/cli.ts`, `src/own/`, `src/tree.ts`, `src/update.ts` or `src/git.ts`, or how the `nntp2` tool writes, publishes or removes content.
 ---
 
 # Commands
@@ -62,6 +62,8 @@ What a command is called, what it takes and how it prints are in the
 9. Read with `readFrom` in `src/git.ts`, which has no sign-in, and use
    `quietEnv`, which has the token and the sign-in that git has, only to change
    the user's own repository. A push goes one way, and nothing tries a second.
+   `fetchMain` reads this code and no content. It has the sign-in that git has,
+   because a fork can be private, and never the token.
 10. Keep the two addresses of `me/` apart. `remote.origin.url` is the one that
    people read, and `remote.origin.pushurl` is there only when this computer
    pushes to another. Take both from `ownAddresses` in `src/githubaddress.ts`.
@@ -76,8 +78,23 @@ What a command is called, what it takes and how it prints are in the
 12. Put any shape that the local app's front end also needs in
    `src/views.ts`, as types only. The front end cannot load a file that
    imports Node modules, even for its types.
-13. Only `src/cli.ts`, `src/verbs/`, `src/own/`, `src/files.ts`, `src/connections.ts`, `src/tree.ts`,
-   `src/troubleshoot.ts`, `src/github.ts` and `src/git.ts` use Node modules. The format code, and `src/feed.ts`, which
+13. `src/update.ts` brings this copy of the code up to date. It takes the root
+   of the checkout as an argument and never imports `src/config.ts`, and it
+   never reads or writes the user's content. A test points it at a temp clone
+   from `codeFrom` or `ownCode` in `test/helpers.ts`. Never run
+   `app update` on the checkout that the tests are in: it would change the code
+   under them.
+14. An update only moves `main` forward, with `fastForward` in `src/git.ts`.
+   Never make it merge, rebase, reset, stash or switch branch, and never let it
+   write over a file that git does not track. Someone may be working in the
+   checkout, and an update that can only go forward cannot lose what they did.
+   Anything else is a reason in `blocked`, with what to do about it.
+15. Do all of an update that can fail for an ordinary reason in
+   `prepareUpdate`, which changes nothing that runs. `applyUpdate` puts the
+   packages in place before it moves the commit, and puts the old ones back if
+   that fails, so that one cut short is still on offer.
+16. Only `src/cli.ts`, `src/verbs/`, `src/own/`, `src/files.ts`, `src/connections.ts`, `src/tree.ts`,
+   `src/troubleshoot.ts`, `src/update.ts`, `src/github.ts` and `src/git.ts` use Node modules. The format code, and `src/feed.ts`, which
    builds the feed from items already read, must still run in a browser. See the
    [structure skill](../structure/SKILL.md).
 
@@ -187,8 +204,9 @@ What a command is called, what it takes and how it prints are in the
 1. Stage only `<public key>/` and `.gitignore`, by path. Never `git add -A`
    on the whole content repository: a stray file there, such as notes or a
    copied key, would be published, and publishing is permanent.
-2. Call `checkKeyIgnored` and verify the whole tree with `readTree` before
-   any commit. One problem in the tree stops the publish, and nothing is
+2. Call `keyState` and verify the whole tree with `readTree` before
+   any commit, and `keyInUnpushed` again before the push, as "The secret" in
+   the [keys-and-encryption skill](../keys-and-encryption/SKILL.md) says. One problem in the tree stops the publish, and nothing is
    committed, so a broken or foreign file is never published.
 3. Commit as the handle with the address `<public key>@nntp2.invalid`, set
    in git's author and committer variables. The user's own git name and

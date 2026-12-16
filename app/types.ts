@@ -3,6 +3,7 @@
  * end, so it imports types only, never Node code.
  */
 import type {
+  AppState,
   Change,
   Check,
   Connections,
@@ -17,13 +18,16 @@ import type {
   Reacted,
   ReactionView,
   ReaderView,
+  ServerState,
   Signed,
   Status,
   ThreadView,
   Troubleshooting,
+  UpdateView,
 } from "../src/views.ts";
 
 export type {
+  AppState,
   Change,
   Check,
   Connections,
@@ -38,10 +42,12 @@ export type {
   Reacted,
   ReactionView,
   ReaderView,
+  ServerState,
   Signed,
   Status,
   ThreadView,
   Troubleshooting,
+  UpdateView,
 };
 
 export interface ApiError {

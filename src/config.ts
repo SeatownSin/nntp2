@@ -13,6 +13,13 @@ import { parseEnv } from "node:util";
 /** The root of the code repository. Relative paths in config start here. */
 export const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 
+/**
+ * The environment as this process was given it, before anything here adds to
+ * it. The app starts again with this one: a secret from `.env` would otherwise
+ * win over the file after the user changed it.
+ */
+export const startEnv: Readonly<NodeJS.ProcessEnv> = { ...process.env };
+
 // The config module looks in ./config under the current directory unless told
 // otherwise, which would tie the tool to being run from the repository root.
 process.env["NODE_CONFIG_DIR"] ??= path.join(root, "config");

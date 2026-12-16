@@ -168,6 +168,27 @@ header .preferences {
 .operations .detail {
   color: var(--err);
 }
+/* Which version runs, under the box above. */
+.update {
+  margin-top: 8px;
+  padding: 8px 10px;
+  border: 1px solid var(--raised);
+  border-radius: 8px;
+  background: var(--card);
+}
+.update > div > p {
+  margin: 0 0 6px;
+}
+/* Every change that an update brings. There can be many. */
+.updates {
+  margin: 8px 0;
+  padding-left: 20px;
+  max-height: 40vh;
+  overflow-y: auto;
+}
+.stale p {
+  margin: 12px 20px 0;
+}
 /* What is public and what is private, apart, where something is published. */
 .publish-section {
   margin-top: 16px;

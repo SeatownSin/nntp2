@@ -242,7 +242,7 @@ test("identity create refuses while git still tracks a key file", () => {
 
   const run = nntp2(me, "identity", "create");
   assert.equal(run.status, 1);
-  assert.match(run.err, /git tracks/);
+  assert.match(run.err, /Git tracks/);
   assert.ok(!fs.existsSync(path.join(me, "identity.key")));
 });
 
@@ -372,7 +372,7 @@ test("repository publish refuses while git tracks the key file", async () => {
   git(user.me, "add", "-f", "identity.key");
   const run = nntp2(user.me, "repository", "publish", "--yes");
   assert.equal(run.status, 1);
-  assert.match(run.err, /git tracks/);
+  assert.match(run.err, /Git tracks/);
   assert.equal(commits(user.me), 0);
 });
 
@@ -717,4 +717,41 @@ test("post create --image cleans the image and needs a description for each", as
   const saved = fs.readFileSync(path.join(user.me, user.identity.publicKey, "files", item.files[0]!));
   assert.equal(saved.includes(SECRET), false);
   assert.equal(nntp2(user.me, "repository", "publish", "--yes").status, 0);
+});
+
+test("app update lists what is new and asks, and without a terminal or --yes it changes nothing", () => {
+  const code = helpers.ownCode();
+  const app = (...args: string[]) =>
+    spawnSync(process.execPath, [path.join(code.root, "src/cli.ts"), "app", ...args], {
+      env: { PATH: process.env["PATH"] ?? "", NNTP2_ME_DIR: "/nowhere", NNTP2_CONNECTIONS_DIR: "/nowhere" },
+      encoding: "utf8",
+      input: "",
+    });
+  const head = () => git(code.root, "rev-parse", "HEAD").stdout.trim();
+  const from = head();
+  const none = app("update");
+  assert.equal(none.status, 0, none.stderr);
+  assert.match(none.stdout, /Nothing new/);
+
+  const commit = code.push("Faster \u001b[2Jfeed", { "src/new.ts": "export {};\n" });
+  assert.match(app("check").stdout, /A new version of nntp2 is available/);
+  const asked = app("update");
+  assert.equal(asked.status, 2);
+  assert.match(asked.stdout, /Faster .*feed/);
+  assert.ok(!asked.stdout.includes("\u001b"), "what an author wrote cannot control the terminal");
+  assert.match(asked.stderr, /--yes/);
+  assert.equal(app("update", "--json").status, 2);
+  assert.equal(head(), from);
+
+  git(code.root, "checkout", "-q", "-b", "try-1");
+  const blocked = app("update", "--yes");
+  assert.equal(blocked.status, 1);
+  assert.match(blocked.stdout, /on the branch try-1/);
+  assert.equal(head(), from);
+
+  git(code.root, "checkout", "-q", "main");
+  const done = app("update", "--yes");
+  assert.equal(done.status, 0, done.stderr);
+  assert.equal(head(), commit);
+  assert.match(done.stdout, /stop it and run "npm start"/);
 });

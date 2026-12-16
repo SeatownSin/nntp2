@@ -49,7 +49,8 @@ There are three places for state. Choose by where the state comes from.
    cache with `setQueryData`, then invalidate every other query. A change to
    the profile changes the feed and the publish bar too, and a `GET` reads
    only from disk, so reading again is cheap and a missed invalidation is
-   not.
+   not. Leave out the state of nntp2's own code, which no such change touches
+   and which takes git many questions to read.
 5. Take "working" and the error from the query or the mutation. Do not keep
    flags of your own for them. Give each change its words in
    `app/web/queries.ts`. `Operations`, at the foot of the left column, shows

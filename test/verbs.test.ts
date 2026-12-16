@@ -9,6 +9,7 @@ import { test } from "node:test";
 import { handleApi } from "../app/api.ts";
 import { api } from "../app/web/api.ts";
 import { root } from "../src/config.ts";
+import { appCheck, appShow, appUpdate } from "../src/verbs/app.ts";
 import {
   connectionCreate,
   connectionFind,
@@ -36,7 +37,7 @@ import {
 } from "../src/verbs/repository.ts";
 import { methodOf, NotFound, type Paths, Refused, type Verb } from "../src/verbs/verb.ts";
 import { FORMAT } from "../src/signed.ts";
-import { emptyRepo, git, newUser, publishedUser, remoteFiles, signedAt, tempDir } from "./helpers.ts";
+import { emptyRepo, git, newUser, ownCode, publishedUser, remoteFiles, running, signedAt, tempDir } from "./helpers.ts";
 import { IMAGES, SVG } from "./images.ts";
 
 /** Checks `given` and runs the verb on it, as a command and a route do. */
@@ -320,9 +321,9 @@ test("an image is cleaned into a post, and file get gives its bytes", async () =
   await assert.rejects(run(fileGet, paths, { author: "a".repeat(64), name }), NotFound);
 });
 
-/** Runs the nntp2 command as the user at `paths`. */
+/** Runs the nntp2 command as the user at `paths`, with the code at `paths.root` if it names one. */
 function nntp2(paths: Paths, ...args: string[]) {
-  const result = spawnSync(process.execPath, [path.join(root, "src/cli.ts"), ...args], {
+  const result = spawnSync(process.execPath, [path.join(paths.root ?? root, "src/cli.ts"), ...args], {
     env: {
       PATH: process.env["PATH"] ?? "",
       NNTP2_ME_DIR: paths.meDir,
@@ -338,12 +339,13 @@ function nntp2(paths: Paths, ...args: string[]) {
 async function withApi(
   paths: Paths,
   use: (call: (method: string, route: string, body?: unknown) => Promise<Response>) => Promise<void>,
+  app = running(),
 ): Promise<void> {
   const server = http.createServer((req, res) => {
     // `nntp2` above blocks this process, and with it this server. An open connection could reach the end of its
     // time during a slow command, and the next request would then be sent on it just as it closes.
     res.setHeader("connection", "close");
-    void handleApi(req, res, paths);
+    void handleApi(req, res, paths, app);
   });
   await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
   const { port } = server.address() as AddressInfo;
@@ -393,7 +395,8 @@ test("every call that the front end makes is a verb's route, with the right meth
     return Promise.resolve(Response.json({}));
   });
   for (const call of Object.values(api) as ((input: object) => Promise<unknown>)[]) await call({});
-  const routes = VERBS.map((v) => `${methodOf(v)} /api/${v.thing}/${v.action}`);
+  // The one route that is no verb: it is about the process that answers.
+  const routes = ["GET /api/server", ...VERBS.map((v) => `${methodOf(v)} /api/${v.thing}/${v.action}`)];
   assert.equal(called.length, Object.keys(api).length);
   for (const call of called) assert.ok(routes.includes(call), call);
 });
@@ -478,8 +481,9 @@ test("a command with --json prints what its route sends", async () => {
       reads: connectionList,
     },
   ];
-  // `repository create` needs GitHub, and has a test of its own. So have the two that give no state.
-  const apart = [fileGet, repositoryCreate, connectionFind, connectionTroubleshoot];
+  // `repository create` needs GitHub, and has a test of its own. So have the two that give no state, and the ones that
+  // are about the code and not about what the user wrote.
+  const apart = [fileGet, repositoryCreate, connectionFind, connectionTroubleshoot, appShow, appCheck, appUpdate];
   const done = new Set<unknown>([...steps(url).map((s) => s.verb), ...apart]);
   assert.deepEqual(
     VERBS.filter((v) => !done.has(v)).map((v) => `${v.thing} ${v.action}`),
@@ -556,6 +560,43 @@ test("connection find and connection troubleshoot print what their routes send, 
     }
   });
   assert.deepEqual(await run(connectionList, paths), { connections: [], strays: [] });
+});
+
+test("app show, app check and app update give the same by command and by route, for someone with nothing set up", async () => {
+  refusesInputs(appUpdate, {}, { commit: "main" }, { commit: "abc1234" }, { commit: 1 });
+  const code = ownCode();
+  const paths = { meDir: "/nowhere", keyFile: "/nowhere", connectionsDir: "/nowhere", root: code.root };
+  const commit = code.push("Something new", { "src/new.ts": "export {};\n" });
+  const printed = (action: string, ...args: string[]) => {
+    const { status, out, err } = nntp2(paths, "app", action, ...args, "--json");
+    assert.equal(status, 0, err);
+    return out;
+  };
+  const restarts: string[] = [];
+  await withApi(
+    paths,
+    async (call) => {
+      const sent = async (method: string, action: string, body?: unknown) => {
+        const res = await call(method, `app/${action}`, body);
+        const text = await res.text();
+        assert.equal(res.status, 200, text);
+        return `${text}\n`;
+      };
+      assert.equal(await sent("GET", "show"), printed("show"));
+      const checked = JSON.parse(await sent("POST", "check")) as { target: string; checkedAt: string };
+      assert.equal(checked.target, commit);
+      const byCommand = JSON.parse(printed("check")) as { checkedAt: string };
+      assert.deepEqual(byCommand, { ...checked, checkedAt: byCommand.checkedAt });
+
+      assert.equal(await sent("POST", "update", { commit }), printed("show"), "the route answers before the switch");
+      assert.deepEqual(restarts, [commit]);
+      const updated = printed("update", "--yes");
+      assert.equal(updated, printed("show"));
+      assert.equal((JSON.parse(updated) as { commit: string }).commit, commit);
+    },
+    running({ root: code.root, restart: (to) => restarts.push(to) }),
+  );
+  assert.equal(nntp2(paths, "app", "update", "--yes", "--json").status, 1, "nothing is new");
 });
 
 test("file get writes the same bytes as its route, to standard output or to a file", async () => {
