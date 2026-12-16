@@ -21,6 +21,10 @@ are about 60 MB, every member fetches all of it, and git keeps it for good.
    reader who stops following stays a reader until the author chooses
    otherwise, and the app does not leave them out or suggest it. They can
    open the messages if they follow the author again.
+4. A [group message](group-messages.md) is different: its list of people is
+   fixed and everyone in it has the same one. So one key for each author in
+   each group is enough, and it is never replaced because people change:
+   other people are another group.
 
 ## Where it could start
 

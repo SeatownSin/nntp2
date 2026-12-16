@@ -106,6 +106,29 @@ test("the newest commit is first", async () => {
   );
 });
 
+test("the date of a commit is in UTC, whatever offset its author's computer had", async () => {
+  const c = code();
+  fs.writeFileSync(path.join(c.work, "main.ts"), "late");
+  git(c.work, "commit", "-qam", "Late");
+  const tree = git(c.work, "rev-parse", "HEAD^{tree}").trim();
+  const parent = git(c.work, "rev-parse", "HEAD~1").trim();
+  const raw = [
+    `tree ${tree}`,
+    `parent ${parent}`,
+    "author Brian <b@example.com> 1767366000 -0800",
+    "committer Brian <b@example.com> 1767366000 -0800",
+    "",
+    "Late",
+    "",
+  ].join("\n");
+  const file = path.join(tempDir("commit"), "commit");
+  fs.writeFileSync(file, raw);
+  const commit = git(c.work, "hash-object", "-t", "commit", "-w", file).trim();
+  git(c.work, "reset", "-q", "--hard", commit);
+  git(c.work, "push", "-q", "origin", "main");
+  assert.equal((await checkForUpdate(c.root)).updates[0]!.date, "2026-01-02T15:00:00.000Z");
+});
+
 test("a check that cannot reach origin says so, and a token in its address is not shown", async () => {
   const c = code();
   git(c.root, "remote", "set-url", "origin", path.join(c.url, "gone"));

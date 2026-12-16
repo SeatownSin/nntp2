@@ -93,12 +93,16 @@ async function webJson(path: string): Promise<unknown> {
   return answer.json();
 }
 
-/** When GitHub's hourly limit ends, as a sentence that says what to do. */
+/**
+ * When GitHub's hourly limit ends, as a sentence that says what to do. It says
+ * how long and not a clock time, because the user's time zone is not known here.
+ */
 function tryAgain(answer: Response): string {
   // In seconds since 1970, as GitHub gives it.
-  const reset = new Date(Number(answer.headers.get("x-ratelimit-reset") ?? NaN) * 1000);
-  if (Number.isNaN(reset.getTime())) return "Try again in an hour.";
-  return `Try again after ${reset.toLocaleTimeString(undefined, { hour: "2-digit", minute: "2-digit" })}.`;
+  const reset = Number(answer.headers.get("x-ratelimit-reset") ?? NaN) * 1000;
+  if (Number.isNaN(reset)) return "Try again in an hour.";
+  const minutes = Math.max(1, Math.ceil((reset - Date.now()) / 60_000));
+  return minutes === 1 ? "Try again in 1 minute." : `Try again in ${minutes} minutes.`;
 }
 
 const PAGE = 100;

@@ -6,7 +6,7 @@
     <meta name="color-scheme" content="dark" />
     <meta
       name="description"
-      content="How nntp2 plans to support groups with no server to hold one: group conversations, votes, reputation and shared authority."
+      content="How nntp2 plans to support groups with no server to hold one: group messages, votes, reputation and shared authority."
     />
     <title>Groups and community · nntp2</title>
     <link rel="icon" href="./favicon.svg" />
@@ -64,7 +64,7 @@
           Every member's reader reads the same three signed files and works out the same result.
         </p>
         <p class="prose-wide" style="margin-top: 1.5rem">
-          The same shape serves a conversation, a reaction count or a list of who is coming to an event. Three rules
+          The same shape serves a group's messages, a reaction count or a list of who is coming to an event. Three rules
           that hold for everything in nntp2 hold here too, and they are what makes groups hard:
         </p>
         <ol class="prose-wide">
@@ -80,7 +80,7 @@
       </section>
 
       <section aria-labelledby="conversations">
-        <h2 id="conversations">Group posts and conversations</h2>
+        <h2 id="conversations">Group posts and messages</h2>
         <div class="prose-wide">
           <p>
             A post for a group starts with a post that only some people can read.
@@ -92,28 +92,22 @@
           </p>
           <p>
             A
-            <a data-plan="conversation-view" href="https://github.com/facetcounter/nntp2/tree/main/plans"
-              >conversation</a
-            >
-            is a way of reading a thread: its messages in one flat list, as a chat shows them, each marked with the one
-            it answers. Over a thread of private posts, that is a private message or a group message. It needs no new
-            kind of content.
+            <a data-plan="group-messages" href="https://github.com/facetcounter/nntp2/tree/main/plans">group message</a>
+            will be a private item sent to a fixed list of people. With one other person it is a chat, and with more it
+            is a group. The reader will show the messages among exactly those people in one list, in the order of their
+            times, apart from the feed.
           </p>
         </div>
         <div class="two">
           <div>
             <h3>Decided so far</h3>
             <ul class="decided">
+              <li>A group is its list of people and nothing more. Another list is another group, with no history.</li>
+              <li>Messages are not replies and have no threads. They are shown in the order of their times.</li>
               <li>
-                A conversation is a thread underneath. Each member may hold a different set of its messages at any
-                moment, because each fetches at a different time, so the reader shows a placeholder for a message it
-                lacks.
+                People in a group need not follow each other. Each message says, sealed, where everyone in the group
+                publishes, and the reader fetches from all of them.
               </li>
-              <li>
-                To take part, a member pulls every other member. The app does not let you write until you do, so that
-                nobody is left out for want of a key.
-              </li>
-              <li>Every message has the same readers. A change of members is a new conversation.</li>
               <li>
                 Nothing pads the picture for onlookers: they can see that a few people publish private items in turn.
               </li>
@@ -122,7 +116,10 @@
           <div>
             <h3>Still open</h3>
             <ul class="open">
-              <li>Whether the feed shows a public conversation as one entry or as every message.</li>
+              <li>
+                How a first message from a stranger arrives. A reader finds a group only through someone it already
+                fetches from.
+              </li>
               <li>
                 How much of who talks to whom should be hidden, and at what cost:
                 <a data-plan="signal" href="https://github.com/facetcounter/nntp2/tree/main/plans">signal</a>.
