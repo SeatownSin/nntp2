@@ -3,6 +3,8 @@ import { act, waitFor } from "@testing-library/react";
 import { beforeEach, describe, expect, test, vi } from "vitest";
 import { api } from "./api.ts";
 import {
+  useAppState,
+  useCheckForUpdate,
   useConnect,
   useConnections,
   useConnectionsBusy,
@@ -25,9 +27,11 @@ import {
   useStatus,
   useTroubleshoot,
   useUnreact,
+  useUpdateApp,
   useUpgrade,
 } from "./queries.ts";
 import {
+  appState,
   BRIAN,
   connection,
   connections,
@@ -36,9 +40,11 @@ import {
   item,
   ME,
   MONDAY,
+  outdated,
   PHIL,
   run,
   serve,
+  server,
   status,
   thread,
   TUESDAY,
@@ -304,4 +310,80 @@ test("what a fetch warned about stays through later reads, until that person is 
   vi.mocked(api.refresh).mockResolvedValue(connections([connection(BRIAN, "brian", { fetchedAt: TUESDAY })]));
   act(() => result.current.fetchAll.mutate());
   await waitFor(() => expect(warnings(result.current.list)).toEqual([[]]));
+});
+
+describe("a new version of nntp2", () => {
+  const use = () => ({
+    app: useAppState(),
+    connections: useConnections(),
+    fetchAll: useFetchAll(),
+    check: useCheckForUpdate(),
+    update: useUpdateApp(),
+    reply: useReply(),
+  });
+  async function ready() {
+    const { result } = run(use);
+    await waitFor(() => expect(result.current.app.data).toEqual(appState()));
+    await waitFor(() => expect(result.current.connections.data).toBeDefined());
+    return result;
+  }
+
+  test("a fetch also looks for one", async () => {
+    const result = await ready();
+    vi.mocked(api.refresh).mockResolvedValue(after.connections);
+    vi.mocked(api.checkApp).mockResolvedValue(outdated());
+    act(() => result.current.fetchAll.mutate());
+    await waitFor(() => expect(result.current.app.data).toEqual(outdated()));
+    expect(api.checkApp).toHaveBeenCalledTimes(1);
+  });
+
+  test("one that cannot look is no error of the fetch, and leaves what is known", async () => {
+    const result = await ready();
+    vi.mocked(api.refresh).mockResolvedValue(after.connections);
+    vi.mocked(api.checkApp).mockRejectedValue(new Error("no answer"));
+    act(() => result.current.fetchAll.mutate());
+    await waitFor(() => expect(result.current.fetchAll.isSuccess).toBe(true));
+    expect(result.current.connections.data).toEqual(after.connections);
+    expect([result.current.fetchAll.error, result.current.app.error]).toEqual([null, null]);
+    expect(result.current.app.data).toEqual(appState());
+  });
+
+  test("looking because the user asked gives the new state, or the error", async () => {
+    const result = await ready();
+    vi.mocked(api.checkApp).mockRejectedValueOnce(new Error("no answer")).mockResolvedValue(outdated());
+    act(() => result.current.check.mutate());
+    await waitFor(() => expect(result.current.check.error).toEqual(new Error("no answer")));
+    act(() => result.current.check.mutate());
+    await waitFor(() => expect(result.current.app.data).toEqual(outdated()));
+  });
+
+  test("getting it gives when the old server started, and reads nothing again: there is no server", async () => {
+    const result = await ready();
+    const before = reads();
+    vi.mocked(api.server).mockResolvedValue(server({ startedAt: TUESDAY }));
+    vi.mocked(api.updateApp).mockResolvedValue(outdated());
+    act(() => result.current.update.mutate("3"));
+    await waitFor(() => expect(result.current.update.data).toBe(TUESDAY));
+    expect(vi.mocked(api.updateApp).mock.calls[0]![0]).toBe("3");
+    expect(reads()).toEqual(before);
+    expect(api.app).toHaveBeenCalledTimes(1);
+  });
+
+  test("a refused one reads what is new again, because there may be something newer", async () => {
+    const result = await ready();
+    vi.mocked(api.updateApp).mockRejectedValue(new Error("there is another"));
+    vi.mocked(api.app).mockResolvedValue(outdated());
+    act(() => result.current.update.mutate("2"));
+    await waitFor(() => expect(result.current.app.data).toEqual(outdated()));
+    expect(result.current.update.error).toEqual(new Error("there is another"));
+  });
+
+  test("a change to what the user wrote does not read the code again", async () => {
+    const result = await ready();
+    vi.mocked(api.reply).mockResolvedValue({ key: "x", feed: after.feed });
+    act(() => result.current.reply.mutate({ ref: "x", text: "Yes" }));
+    await waitFor(() => expect(result.current.reply.isSuccess).toBe(true));
+    await waitFor(() => expect(api.connections).toHaveBeenCalledTimes(2));
+    expect(api.app).toHaveBeenCalledTimes(1);
+  });
 });

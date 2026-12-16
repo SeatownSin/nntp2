@@ -7,11 +7,12 @@
 import fs from "node:fs/promises";
 import { createInterface } from "node:readline/promises";
 import { parseArgs } from "node:util";
-import { config } from "./config.ts";
+import { config, root } from "./config.ts";
 import { DISCONNECTED } from "./connections.ts";
 import { keepBytesOf } from "./own/bytes.ts";
 import { edited, REMOVED } from "./own/items.ts";
 import { PRIVATE_WARNING, type Section, sectionOf, whoCanRead } from "./privacy.ts";
+import { appCheck, appShow, appUpdate } from "./verbs/app.ts";
 import {
   connectionCreate,
   connectionFind,
@@ -36,7 +37,7 @@ import {
   repositoryVerify,
 } from "./verbs/repository.ts";
 import { Refused, SETUP, type Verb } from "./verbs/verb.ts";
-import type { Connections, ConnectionView, PublishState, Status, ThreadView } from "./views.ts";
+import type { AppState, Connections, ConnectionView, PublishState, Status, ThreadView } from "./views.ts";
 
 /** A mistake in how the command was called. Exits with 2 and prints how to call it. */
 class UsageError extends Error {}
@@ -95,7 +96,7 @@ function command<Input, Result, const Arg extends string = never, const O extend
       const given = parse<Arg, O>(args, how.args ?? [], how.options);
       const input = how.read === undefined ? given : await how.read(given, json);
       if (input === undefined) return;
-      const result = await verb.run(config, check(verb, input));
+      const result = await verb.run({ ...config, root }, check(verb, input));
       // The bytes of an image are the one result that is not JSON.
       if (json && !(result instanceof Uint8Array)) console.log(JSON.stringify(result));
       else await how.print(result, given);
@@ -341,13 +342,54 @@ async function confirmPublish(yes: boolean, json: boolean): Promise<{ confirm: t
   if (state.problems.length > 0) throw new Error(`nothing was published:\n  ${state.problems.join("\n  ")}`);
   sayChanges(state, true);
   if (isPublished(state)) return undefined;
-  if (yes) return { confirm: true };
-  if (!process.stdin.isTTY) throw new UsageError("not asking without a terminal. Pass --yes to publish.");
-  const rl = createInterface({ input: process.stdin, output: process.stdout });
-  const answer = await rl.question("Publish? [y/N] ");
-  rl.close();
-  if (/^y(es)?$/i.test(answer.trim())) return { confirm: true };
+  if (yes || (await agrees("Publish?", "publish"))) return { confirm: true };
   say("Nothing was published.");
+  return undefined;
+}
+
+/** Asks at the terminal. Only a yes is a yes. `what` is what `--yes` would do without asking. */
+async function agrees(question: string, what: string): Promise<boolean> {
+  if (!process.stdin.isTTY) throw new UsageError(`not asking without a terminal. Pass --yes to ${what}.`);
+  const rl = createInterface({ input: process.stdin, output: process.stdout });
+  const answer = await rl.question(`${question} [y/N] `);
+  rl.close();
+  return /^y(es)?$/i.test(answer.trim());
+}
+
+/** Prints which version this is, what is new, and what stops an update. */
+function sayApp(state: AppState): void {
+  const { origin, commit, date, checkedAt, updates, target, blocked, commands } = state;
+  say(`code:    ${state.root}`);
+  say(`version: ${commit === undefined ? "(not known)" : `${commit.slice(0, 12)}, ${date}`}`);
+  say(`origin:  ${origin ?? "(none)"}${checkedAt === undefined ? "" : `, last asked ${checkedAt}`}`);
+  if (target === undefined) {
+    say(`\nNothing new that is known of. "nntp2 app check" asks.`);
+    return;
+  }
+  say(`\nA new version of nntp2 is available. What is new in it:`);
+  for (const u of updates) say(`  ${u.commit.slice(0, 12)}  ${u.date}  ${u.subject}`);
+  if (blocked === undefined) return;
+  say(`\n${blocked}`);
+  if (commands.length > 0) say(`Then run:\n\n${commands.join(" &&\n")}`);
+}
+
+/**
+ * Shows what an update would bring, and asks. Returns the input of the verb,
+ * which is the commit that was shown, or undefined when there is nothing to
+ * do or the answer is no.
+ */
+async function confirmUpdate(yes: boolean, json: boolean): Promise<{ commit: string } | undefined> {
+  if (json && !yes) throw new UsageError("--json does not ask. Pass --yes to update.");
+  const state = await appShow.run({ ...config, root });
+  if (!json) sayApp(state);
+  if (state.target === undefined) {
+    if (json) throw new Error(`there is no new version that is known of. "nntp2 app check" asks.`);
+    return undefined;
+  }
+  if (state.blocked !== undefined) throw new Error(json ? state.blocked : "nothing was updated");
+  if (!json) say(`\nAn update runs new code, which can read your key file. Your content is not touched.`);
+  if (yes || (await agrees("Update?", "update"))) return { commit: state.target };
+  say("Nothing was updated.");
   return undefined;
 }
 
@@ -609,6 +651,18 @@ const COMMANDS: readonly Command[] = [
     async print(bytes, { out }) {
       if (out === undefined) process.stdout.write(bytes);
       else await fs.writeFile(out, bytes);
+    },
+  }),
+
+  command(appShow, { does: "show which version of nntp2 this is, and what is new", print: sayApp }),
+  command(appCheck, { does: "ask where nntp2 came from for a new version", print: sayApp }),
+  command(appUpdate, {
+    does: "get the new version that app show lists",
+    options: { yes: { type: "boolean" } },
+    usage: "[--yes]",
+    read: ({ yes }, json) => confirmUpdate(yes === true, json),
+    print({ commit }) {
+      say(`Updated to ${commit?.slice(0, 12)}. If the app is running, stop it and run "npm start".`);
     },
   }),
 ];

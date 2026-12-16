@@ -6,12 +6,31 @@
 import type { IncomingMessage, ServerResponse } from "node:http";
 import { IMAGE_TYPES, kindOf, MAX_IMAGE_BYTES, MAX_IMAGES } from "../src/image.ts";
 import type { Bytes } from "../src/keys.ts";
+import { commitAt } from "../src/git.ts";
+import { appUpdate, prepareAppUpdate } from "../src/verbs/app.ts";
 import { fileGet } from "../src/verbs/file.ts";
 import { VERBS } from "../src/verbs/index.ts";
 import { postCreate } from "../src/verbs/post.ts";
 import { methodOf, NotFound, type Paths, Refused } from "../src/verbs/verb.ts";
+import { appState } from "../src/update.ts";
+import type { ServerState } from "../src/views.ts";
 
 export type { Paths };
+
+/** The server that answers: the code it runs, and how to have it run newer code. */
+export interface Running {
+  /** The checkout of the code. */
+  readonly root: string;
+  /** When it started, as an ISO time. */
+  readonly startedAt: string;
+  /** The commit it started from. Absent when the code is not in a git repository. */
+  readonly commit?: string;
+  /** Puts `commit` in place, which is prepared, and starts again from it. */
+  restart(commit: string): void;
+}
+
+/** The servers that are getting an update, or restarting into one. */
+const updating = new WeakSet<Running>();
 
 /**
  * Reports whether a request comes from this app's own page. A page on another
@@ -30,11 +49,16 @@ export function isOwnOrigin(req: IncomingMessage, port: number): boolean {
  * Answers a request under `/api/`. Returns false for any other path, so the
  * caller can serve the front end.
  */
-export async function handleApi(req: IncomingMessage, res: ServerResponse, paths: Paths): Promise<boolean> {
+export async function handleApi(
+  req: IncomingMessage,
+  res: ServerResponse,
+  paths: Paths,
+  app: Running,
+): Promise<boolean> {
   const { pathname } = new URL(req.url ?? "/", "http://localhost");
   if (!pathname.startsWith("/api/")) return false;
   try {
-    await answer(req, res, pathname, paths);
+    await answer(req, res, pathname, { ...paths, root: app.root }, app);
   } catch (e) {
     const code = e instanceof NotFound ? 404 : e instanceof Refused ? 400 : 500;
     send(res, code, { error: e instanceof Error ? e.message : String(e) });
@@ -43,8 +67,19 @@ export async function handleApi(req: IncomingMessage, res: ServerResponse, paths
 }
 
 /** Runs the verb that the method and the path name, and sends its result. */
-async function answer(req: IncomingMessage, res: ServerResponse, pathname: string, paths: Paths): Promise<void> {
+async function answer(
+  req: IncomingMessage,
+  res: ServerResponse,
+  pathname: string,
+  paths: Paths,
+  app: Running,
+): Promise<void> {
   const method = req.method ?? "GET";
+  // Not a verb: it is about this process, and a command is a process of its own.
+  if (method === "GET" && pathname === "/api/server") {
+    send(res, 200, serverState(app));
+    return;
+  }
   const [thing, action, ...rest] = pathname.slice("/api/".length).split("/");
   const verb = VERBS.find((v) => v.thing === thing && v.action === action);
   // An `img` can only name a path, so the input of `file get` is in it: `<public key>/<name>`.
@@ -58,7 +93,37 @@ async function answer(req: IncomingMessage, res: ServerResponse, pathname: strin
     return;
   }
   const given = method === "POST" ? await readJson(req, verb === postCreate ? MAX_POST_BODY : MAX_BODY) : {};
+  if (verb === appUpdate) {
+    await update(res, paths, appUpdate.input(given), app);
+    return;
+  }
   send(res, 200, await verb.run(paths, verb.input(given)));
+}
+
+function serverState({ root, startedAt, commit }: Running): ServerState {
+  return { startedAt, stale: commit !== undefined && commitAt(root, "HEAD")?.commit !== commit };
+}
+
+/**
+ * Prepares an update, answers, and only then has the server restart into it:
+ * there is no server to answer afterwards. The state it sends is therefore the
+ * one before the update.
+ */
+async function update(res: ServerResponse, paths: Paths, input: { commit: string }, app: Running): Promise<void> {
+  if (updating.has(app)) throw new Refused("an update is running already");
+  updating.add(app);
+  let state;
+  try {
+    await prepareAppUpdate(paths, input);
+    state = await appState(app.root);
+  } catch (e) {
+    updating.delete(app);
+    throw e;
+  }
+  // `close` comes after the last byte, and also when the page went away without waiting for it.
+  if (res.destroyed) app.restart(input.commit);
+  else res.once("close", () => app.restart(input.commit));
+  send(res, 200, state);
 }
 
 /** Sends an image. */

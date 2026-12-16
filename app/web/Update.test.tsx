@@ -1,0 +1,94 @@
+import { screen, waitFor, within } from "@testing-library/react";
+import { expect, test, vi } from "vitest";
+import type { AppState } from "../types.ts";
+import { api } from "./api.ts";
+import { reload } from "./reload.ts";
+import { appState, MONDAY, outdated, serve, server, show, TUESDAY } from "./testing.tsx";
+import { Update } from "./Update.tsx";
+
+vi.mock("./api.ts");
+vi.mock("./reload.ts");
+
+async function open(app: AppState) {
+  serve({ app });
+  const { user } = show(<Update />);
+  const box = await screen.findByRole("region", { name: "Version" });
+  return { user, box, said: () => within(box).getByRole("status").textContent };
+}
+const press = (name: string) => screen.getByRole<HTMLButtonElement>("button", { name });
+
+test("with nothing new it says how old the code is, and looks when asked", async () => {
+  const { user, box, said } = await open(appState({ blocked: "This copy is on the branch try-1." }));
+  expect(said()).toBe(`Version of ${new Date(MONDAY).toLocaleDateString()}`);
+  expect(box.textContent, "there is nothing to be kept from").not.toContain("try-1");
+
+  vi.mocked(api.checkApp).mockRejectedValueOnce(new Error("no answer"));
+  await user.click(press("Check for updates"));
+  expect((await screen.findByRole("alert")).textContent).toBe("no answer");
+
+  vi.mocked(api.checkApp).mockResolvedValueOnce(appState());
+  await user.click(press("Check for updates"));
+  await waitFor(() => expect(said()).toContain("This is the newest version."));
+  expect(screen.queryByRole("alert")).toBeNull();
+
+  vi.mocked(api.checkApp).mockResolvedValue(outdated());
+  await user.click(press("Check for updates"));
+  await waitFor(() => expect(said()).toBe("A new version of nntp2 is available"));
+});
+
+test("it shows what is new before it updates, waits for the new server, and loads the page again", async () => {
+  const { user, said } = await open(outdated());
+  await user.click(press("Update"));
+  const dialog = screen.getByRole("dialog", { name: "Update nntp2" });
+  expect(dialog.textContent).toContain("There are 2 changes:");
+  // As plain text: someone else wrote it.
+  expect(
+    within(dialog)
+      .getAllByRole("listitem")
+      .map((li) => li.textContent),
+  ).toEqual(["Show <b>polls</b>", "Fix the feed"]);
+  for (const words of [outdated().origin!, "Your content is not touched", "have not posted is lost"]) {
+    expect(dialog.textContent).toContain(words);
+  }
+  expect(press("Cancel").hasAttribute("autofocus")).toBe(true);
+  expect(api.updateApp).not.toHaveBeenCalled();
+
+  const answer = Promise.withResolvers<AppState>();
+  vi.mocked(api.updateApp).mockReturnValue(answer.promise);
+  await user.click(press("Update now"));
+  expect(press("Updating…").disabled).toBe(true);
+  expect(api.updateApp).toHaveBeenCalledWith(outdated().target);
+  answer.resolve(outdated());
+  await waitFor(() => expect(said()).toBe("Restarting…"));
+  expect(screen.queryByRole("dialog")).toBeNull();
+  expect(screen.queryByRole("button")).toBeNull();
+  expect(reload).not.toHaveBeenCalled();
+  vi.mocked(api.server).mockResolvedValue(server({ startedAt: TUESDAY }));
+  await waitFor(() => expect(reload).toHaveBeenCalled(), { timeout: 3000 });
+});
+
+test("an update that fails says why in the dialog, and under the button once that is closed", async () => {
+  const { user } = await open(outdated());
+  vi.mocked(api.updateApp).mockRejectedValue(new Error("could not install"));
+  await user.click(press("Update"));
+  await user.click(press("Update now"));
+  const dialog = screen.getByRole("dialog");
+  expect((await within(dialog).findByRole("alert")).textContent).toBe("could not install");
+  expect(screen.getAllByRole("alert")).toHaveLength(1);
+  await user.click(press("Cancel"));
+  await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+  expect(screen.getByRole("alert").textContent).toBe("could not install");
+  expect(press("Update").disabled).toBe(false);
+});
+
+test("when the app cannot do it, it says why and what to run, and has no button that updates", async () => {
+  const commands = ["cd /home/facet/nntp2", "git pull --ff-only"];
+  const { user } = await open(outdated({ blocked: "The new version needs other tools.", commands }));
+  await user.click(press("How to update"));
+  const dialog = screen.getByRole("dialog", { name: "How to update nntp2" });
+  expect(dialog.textContent).toContain("The new version needs other tools.");
+  expect(dialog.querySelector("pre")!.textContent).toBe("cd /home/facet/nntp2 &&\ngit pull --ff-only");
+  expect(screen.queryByRole("button", { name: "Update now" })).toBeNull();
+  await user.click(press("Close"));
+  await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+});

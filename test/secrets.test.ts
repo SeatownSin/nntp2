@@ -7,7 +7,7 @@ import { test } from "node:test";
 import { parseEnv } from "node:util";
 import { loadSecrets, root } from "../src/config.ts";
 import { isIgnored, quietEnv } from "../src/git.ts";
-import { tempDir } from "./helpers.ts";
+import { ownCode, tempDir } from "./helpers.ts";
 
 const TOKEN = "not-a-real-token";
 
@@ -46,6 +46,22 @@ test("secrets come from the file, the environment wins, and other names are left
   const set: NodeJS.ProcessEnv = { NNTP2_GITHUB_TOKEN: "" };
   loadSecrets(file, set);
   assert.deepEqual(set, { NNTP2_GITHUB_TOKEN: "" });
+});
+
+test("the app starts again without what it read from .env, so that the file can change", () => {
+  const code = ownCode();
+  fs.writeFileSync(path.join(code.root, ".env"), `NNTP2_GITHUB_TOKEN=${TOKEN}\n`);
+  const script = `import { startEnv } from ${JSON.stringify(path.join(code.root, "src/config.ts"))};
+    console.log(JSON.stringify([process.env.NNTP2_GITHUB_TOKEN, startEnv]));`;
+  const { stdout, stderr } = spawnSync(process.execPath, ["--input-type=module", "-e", script], {
+    env: { GIVEN: "yes" },
+    encoding: "utf8",
+  });
+  assert.equal(stderr, "");
+  const [token, env] = JSON.parse(stdout) as [string, Record<string, string>];
+  assert.equal(token, TOKEN);
+  assert.equal(env["GIVEN"], "yes");
+  for (const name of ["NNTP2_GITHUB_TOKEN", "NODE_CONFIG_DIR"]) assert.ok(!(name in env), name);
 });
 
 test("git gets the token for github.com and for no other host", () => {

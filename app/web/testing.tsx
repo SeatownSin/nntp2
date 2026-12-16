@@ -12,12 +12,14 @@ import axe from "axe-core";
 import { StrictMode } from "react";
 import { afterEach, expect, vi } from "vitest";
 import type {
+  AppState,
   Connections,
   ConnectionView,
   Feed,
   ItemView,
   PublishState,
   ReactionView,
+  ServerState,
   Signed,
   Status,
   ThreadView,
@@ -193,6 +195,34 @@ export const unpublished = (change: Partial<PublishState> = {}): PublishState =>
   ...change,
 });
 
+/** The copy of nntp2 that runs, with nothing new unless `change` says. */
+export const appState = (change: Partial<AppState> = {}): AppState => ({
+  root: "/home/facet/nntp2",
+  origin: "https://github.com/facetcounter/nntp2.git",
+  commit: "1".repeat(40),
+  date: MONDAY,
+  updates: [],
+  commands: [],
+  ...change,
+});
+
+/** The same, with a new version of two changes. */
+export const outdated = (change: Partial<AppState> = {}): AppState =>
+  appState({
+    target: "3".repeat(40),
+    updates: [
+      { commit: "3".repeat(40), subject: "Show <b>polls</b>", date: TUESDAY },
+      { commit: "2".repeat(40), subject: "Fix the feed", date: TUESDAY },
+    ],
+    ...change,
+  });
+
+export const server = (change: Partial<ServerState> = {}): ServerState => ({
+  startedAt: MONDAY,
+  stale: false,
+  ...change,
+});
+
 /** A file that starts as a JPEG does, and is `size` bytes long. */
 export const jpeg = (size = 10) => {
   const bytes = new Uint8Array(size);
@@ -208,12 +238,20 @@ export interface Disk {
   readonly publish: PublishState;
 }
 
+/** What the server returns about the code it runs. */
+interface Code {
+  readonly app: AppState;
+  readonly server: ServerState;
+}
+
 /** Makes the server answer each `GET` with what is in `disk`: by default someone set up, with nothing else. */
-export function serve(disk: Partial<Disk> = {}): void {
+export function serve(disk: Partial<Disk & Code> = {}): void {
   vi.mocked(api.status).mockResolvedValue(disk.status ?? status());
   vi.mocked(api.connections).mockResolvedValue(disk.connections ?? connections());
   vi.mocked(api.feed).mockResolvedValue(disk.feed ?? feed());
   vi.mocked(api.publishState).mockResolvedValue(disk.publish ?? unpublished());
+  vi.mocked(api.app).mockResolvedValue(disk.app ?? appState());
+  vi.mocked(api.server).mockResolvedValue(disk.server ?? server());
 }
 
 /** A page with an empty cache, in the same strict mode as the app. */

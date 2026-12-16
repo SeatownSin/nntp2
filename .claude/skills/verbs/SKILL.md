@@ -58,7 +58,9 @@ the local app's API are two ways to call them, and a script is a third.
    from a file path and a route takes it in the body, and both hand the
    verb bytes.
 3. Every verb has a command and a route. A verb with only one is a thing
-   that a script or the app cannot do.
+   that a script or the app cannot do. `GET /api/server` is the one route that
+   is no verb: it says when the process that answers started and whether its
+   code has changed since, and a command is a process of its own.
 4. The command is `nntp2 <thing> <action>`. The action is a word, never an
    option: each action takes its own arguments, and options are for what
    changes how an action runs, such as `--alias`. A thing with no action
@@ -80,7 +82,9 @@ the local app's API are two ways to call them, and a script is a third.
 ## Adding a verb
 
 1. Write it with `defineVerb` in `src/verbs/<thing>.ts` and add it to the
-   list in `src/verbs/index.ts`. The route then exists.
+   list in `src/verbs/index.ts`. The route then exists. Those of `app` are
+   plain objects, because `defineVerb` first looks after the user's own files,
+   and an update has to work when those cannot be read.
 2. Say whether it `changes` something. That chooses the method of the route,
    and a verb that changes something first repairs files that git changed. A
    verb that only reads must write nothing, because a `GET` runs it. Set

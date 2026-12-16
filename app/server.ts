@@ -7,11 +7,21 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import react from "@vitejs/plugin-react";
 import { createServer as createVite } from "vite";
-import { appPort, config, root } from "../src/config.ts";
+import { appPort, config, root, startEnv } from "../src/config.ts";
+import { commitAt, isRepository } from "../src/git.ts";
 import { keepBytesOf } from "../src/own/bytes.ts";
-import { handleApi, isOwnOrigin } from "./api.ts";
+import { applyUpdate } from "../src/update.ts";
+import { handleApi, isOwnOrigin, type Running } from "./api.ts";
 
 const port = appPort();
+// Read first, so that a change made while the rest starts shows as one.
+const started = isRepository(root) ? commitAt(root, "HEAD")?.commit : undefined;
+const app: Running = {
+  root,
+  startedAt: new Date().toISOString(),
+  ...(started === undefined ? {} : { commit: started }),
+  restart: (commit) => void restart(commit),
+};
 
 try {
   await keepBytesOf(config.meDir, config.keyFile);
@@ -44,12 +54,23 @@ const vite = await createVite({
   logLevel: "warn",
 });
 
+/** The requests that are not answered yet. */
+let inFlight = 0;
+let restarting = false;
+
 server.on("request", (req, res) => {
+  if (restarting) {
+    // Vite is closed, and might never answer.
+    res.writeHead(503, { connection: "close" }).end();
+    return;
+  }
+  inFlight++;
+  res.once("close", () => inFlight--);
   if (!isOwnOrigin(req, port)) {
     res.writeHead(403, { "content-type": "text/plain" }).end("This app answers only its own page.\n");
     return;
   }
-  handleApi(req, res, config)
+  handleApi(req, res, config, app)
     .then((handled) => {
       if (!handled) vite.middlewares(req, res);
     })
@@ -62,3 +83,34 @@ server.listen(port, "127.0.0.1", () => {
   console.log(`nntp2 app for ${config.meDir}${config.branch === undefined ? "" : ` on branch ${config.branch}`}`);
   console.log(`open http://localhost:${port}`);
 });
+
+/** How long to wait for requests. Publishing to a slow host takes minutes, and one that hangs must end too. */
+const DRAIN = 5 * 60_000;
+
+/**
+ * Puts the update in place and replaces this process with a new one that runs
+ * the same command. It keeps the process id, the terminal and the port.
+ */
+async function restart(commit: string): Promise<void> {
+  console.log("nntp2 is restarting to update.");
+  restarting = true;
+  try {
+    // Vite first: it watches the files, and would send the new front end to a page that still talks to this server.
+    await vite.close();
+    server.close();
+    // Something that is being saved or published is not cut short.
+    for (const end = Date.now() + DRAIN; inFlight > 0 && Date.now() < end;)
+      await new Promise((resolve) => setTimeout(resolve, 50));
+    await applyUpdate(root, commit);
+    console.log(`Updated to ${commit.slice(0, 12)}.`);
+  } catch (e) {
+    // The old code is still in place, so it starts, and still offers the update.
+    console.error(`could not update: ${e instanceof Error ? e.message : String(e)}`);
+  }
+  try {
+    process.execve!(process.execPath, [process.execPath, ...process.execArgv, ...process.argv.slice(1)], startEnv);
+  } catch (e) {
+    console.error(`could not start again: ${e instanceof Error ? e.message : String(e)}. Run "npm start".`);
+    process.exit(1);
+  }
+}

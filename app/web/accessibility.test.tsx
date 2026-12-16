@@ -11,8 +11,10 @@ import {
   feed,
   item,
   ME,
+  outdated,
   PHIL,
   serve,
+  server,
   show,
   status,
   thread,
@@ -156,5 +158,15 @@ test("the dialogs for disconnecting and troubleshooting", async () => {
   });
   await user.click(press("Troubleshoot"));
   await waitFor(() => expect(screen.getByTestId("check")).toBeDefined());
+  await expectAccessible(container);
+});
+
+test.each([
+  ["Update", {}],
+  ["How to update", { blocked: "The new version needs other tools.", commands: ["cd /nntp2", "npm start"] }],
+] as const)('the notice to start again, and the dialog that "%s" opens', async (name, change) => {
+  const { user, container } = await open({ app: outdated(change), server: server({ stale: true }) });
+  await user.click(await screen.findByRole("button", { name }));
+  expect(screen.getByRole("dialog", { name: `${name} nntp2` })).toBeDefined();
   await expectAccessible(container);
 });
