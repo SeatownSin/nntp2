@@ -244,3 +244,39 @@ nntp2 is available" show at the bottom left, "Update" lists that commit,
 "Update now" brings the page back on the new code with no terminal,
 the same clone on another branch says why it will not update, and
 `npm run check` passes.
+
+## Result
+
+Built as planned: the verbs `app show`, `app check` and `app update` in
+`src/verbs/app.ts` over the new `src/update.ts`, `GET /api/server`, the restart
+in `app/server.ts`, and the box in `app/web/Update.tsx`. The tests are in
+`test/update.test.ts`, `test/server.test.ts`, `test/verbs.test.ts`,
+`test/cli.test.ts`, `test/secrets.test.ts` and beside the front end's code.
+
+The update that changes `package-lock.json` was run once by script, with
+`npm start` in a terminal of its own, a real `npm ci` and the page open in
+Chrome. The page loaded once into the new version, the process id stayed the
+same, and Ctrl-C then stopped the app. It has not been run on Linux.
+
+What differs from the plan:
+
+1. `applyUpdate` puts the packages in place before it moves the commit, and
+   not after. The plan had it that a failed switch leaves the update on offer.
+   With the commit moved first, a failure with the packages would have left the
+   new code on the old packages and nothing on offer to put it right.
+2. `commit` and `date` can be absent, when the code is not in a git
+   repository.
+3. The address in `origin` is shown without a name or a password, because one
+   over HTTPS can hold a token.
+4. The server waits at most five minutes for requests in flight, and answers
+   any new one with 503. A request that hangs would otherwise keep the app
+   from ever coming back.
+5. A change to the user's content does not read the state of the code again.
+   It cannot change it, and reading it runs git about ten times.
+6. The commands to run are shown joined with `&&`, with the path quoted, so
+   that nothing runs in the wrong directory when the `cd` fails.
+7. `src/git.ts` also got `commitAt`, `isAhead`, `lastFetchOf` and
+   `hasUntracked`, and the page got `app/web/useRestart.ts` and
+   `app/web/reload.ts`.
+8. `nntp2 app update` lists what the last check found and does not check by
+   itself, so that `app check` stays the only verb that uses the network.

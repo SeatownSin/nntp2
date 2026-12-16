@@ -320,10 +320,18 @@ export async function update(dir: string, branch?: string, mode?: GitMode): Prom
 
 /** The bytes of `file`, a path relative to the repository, as committed at `HEAD`. */
 export function committedBytes(dir: string, file: string): Uint8Array<ArrayBuffer> {
-  const result = spawnSync("git", ["-C", dir, "cat-file", "blob", `HEAD:${file}`], { maxBuffer: 64 * 1024 * 1024 });
+  const bytes = fileAt(dir, "HEAD", file);
+  if (bytes === undefined) throw new Error(`could not read what is committed at ${file}`);
+  return bytes;
+}
+
+/** The bytes of `file`, a path relative to the repository, in `commit`, or undefined when it has no such file. */
+export function fileAt(dir: string, commit: string, file: string): Uint8Array<ArrayBuffer> | undefined {
+  const result = spawnSync("git", ["-C", dir, "cat-file", "blob", `${commit}:${file}`], {
+    maxBuffer: 64 * 1024 * 1024,
+  });
   if (result.error !== undefined) throw new Error(`could not run git: ${result.error.message}`);
-  if (result.status !== 0) throw new Error(`could not read what is committed at ${file}`);
-  return new Uint8Array(result.stdout);
+  return result.status === 0 ? new Uint8Array(result.stdout) : undefined;
 }
 
 /** Puts `file`, a path relative to the repository, back to what is committed at `HEAD`. */
@@ -500,4 +508,92 @@ export async function deleteRemoteBranch(dir: string, branch: string): Promise<b
   if ((await gitAsync(["ls-remote", "origin", `refs/heads/${branch}`], dir)).trim() === "") return false;
   await gitAsync(["push", "--quiet", "origin", "--delete", `refs/heads/${branch}`], dir);
   return true;
+}
+
+// The rest is for the code repository, which `src/update.ts` brings up to date.
+
+/** Where `origin` had `main` when it was last fetched. */
+export const ORIGIN_MAIN = "refs/remotes/origin/main";
+
+/** Fetches `main` from `origin`, and nothing else. Changes no file that is checked out. */
+export async function fetchMain(dir: string): Promise<void> {
+  // Both names, so that it works whatever the clone is set up to fetch.
+  await gitAsync(["fetch", "--quiet", "--no-tags", "origin", `+refs/heads/main:${ORIGIN_MAIN}`], dir);
+}
+
+/** When anything was last fetched into the clone at `dir`, as an ISO time. A fetch that failed does not count. */
+export async function lastFetchOf(dir: string): Promise<string | undefined> {
+  const stat = fs.statSync(await gitPath(dir, "FETCH_HEAD"), { throwIfNoEntry: false });
+  return stat === undefined || stat.size === 0 ? undefined : stat.mtime.toISOString();
+}
+
+/** One commit, as its log has it. */
+export interface Logged {
+  readonly commit: string;
+  readonly subject: string;
+  /** When it was committed, as an ISO time. */
+  readonly date: string;
+}
+
+/** Undefined when git knows no such commit. */
+function log(dir: string, args: readonly string[]): Logged[] | undefined {
+  const format = "--format=%H%x09%cI%x09%s";
+  // A setting of the user's can add lines about signatures.
+  const { status, stdout } = git(dir, ["-c", "log.showSignature=false", "log", format, ...args, "--"]);
+  if (status !== 0) return undefined;
+  return stdout
+    .split("\n")
+    .filter((line) => line !== "")
+    .map((line) => {
+      const [commit, date, ...subject] = line.split("\t");
+      return { commit: commit!, subject: subject.join("\t"), date: date! };
+    });
+}
+
+/** The commit that `ref` names, or undefined when there is none. */
+export const commitAt = (dir: string, ref: string): Logged | undefined => log(dir, ["-1", ref])?.[0];
+
+/** The commits that `to` has and `from` does not, newest first, without merge commits. */
+export function commitsBetween(dir: string, from: string, to: string): Logged[] {
+  const commits = log(dir, ["--no-merges", `${from}..${to}`]);
+  if (commits === undefined) throw new Error(`could not read the log of ${dir}`);
+  return commits;
+}
+
+/** Whether `to` has every commit that `from` has, so that going from one to the other loses nothing. */
+export function isAhead(dir: string, from: string, to: string): boolean {
+  return git(dir, ["merge-base", "--is-ancestor", from, to]).status === 0;
+}
+
+/** The files that differ between two commits. A file that moved is one removed and one added. */
+export function changedBetween(dir: string, from: string, to: string): Pick<Change, "path" | "kind">[] {
+  const { status, stdout } = git(dir, ["diff-tree", "-r", "--no-renames", "--name-status", "-z", from, to]);
+  if (status !== 0) throw new Error(`could not compare ${from} and ${to} in ${dir}`);
+  const out: Pick<Change, "path" | "kind">[] = [];
+  const parts = stdout.split("\0");
+  // A letter, then the path it is about.
+  for (let i = 0; i + 1 < parts.length; i += 2) {
+    out.push({ path: parts[i + 1]!, kind: parts[i] === "A" ? "new" : parts[i] === "D" ? "removed" : "changed" });
+  }
+  return out;
+}
+
+/** Whether any file that git tracks differs from what is committed, staged or not. Writes nothing. */
+export function hasTrackedChanges(dir: string): boolean {
+  // Without the first option, git may write down the sizes and times that it looked up.
+  const { status, stdout } = git(dir, ["--no-optional-locks", "status", "--porcelain", "--untracked-files=no"]);
+  if (status !== 0) throw new Error(`could not read the status of ${dir}`);
+  return stdout !== "";
+}
+
+/** Whether there is any file under `file`, a path relative to the repository, that git does not track, ignored or not. */
+export function hasUntracked(dir: string, file: string): boolean {
+  const { status, stdout } = git(dir, ["ls-files", "--others", "-z", "--", `:(literal)${file}`]);
+  if (status !== 0) throw new Error(`could not list the files in ${dir}`);
+  return stdout !== "";
+}
+
+/** Moves the branch checked out at `dir` forward to `commit`, with its files. Refuses to do anything else. */
+export async function fastForward(dir: string, commit: string): Promise<void> {
+  await gitAsync(["merge", "--quiet", "--ff-only", commit], dir);
 }

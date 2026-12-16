@@ -9,8 +9,10 @@ import {
   feed,
   item,
   ME,
+  outdated,
   PHIL,
   serve,
+  server,
   signed,
   show,
   status,
@@ -55,6 +57,23 @@ describe("before you are set up", () => {
     expect((await screen.findByRole("alert")).textContent).toBe("the key file is bad");
     expect(screen.queryByRole("heading", { level: 2 })).toBeNull();
     expect(screen.queryByText("Working out who you are…")).toBeNull();
+  });
+
+  test.each([
+    ["under a step", undefined],
+    ["under an error, which it may put right", new Error("a newer format. Update nntp2, then try again.")],
+  ])("an update is on offer %s", async (_, error) => {
+    serve({ status: unready("no-repo"), app: outdated() });
+    if (error !== undefined) vi.mocked(api.status).mockRejectedValue(error);
+    show(<App />);
+    expect(await screen.findByRole("button", { name: "Update" })).toBeDefined();
+    expect(screen.getByRole("main").contains(screen.getByTestId("update"))).toBe(true);
+  });
+
+  test("it says when the code changed under the server", async () => {
+    serve({ status: unready("no-repo"), server: server({ stale: true }) });
+    show(<App />);
+    expect((await screen.findByText(/has changed since this app started/)).textContent).toContain("npm start");
   });
 });
 
@@ -127,6 +146,24 @@ describe("once you are", () => {
   test("the branch is named when it is not the default one", async () => {
     await open({ status: status({ branch: "try-1" }) });
     expect(screen.getByText("branch try-1")).toBeDefined();
+  });
+
+  test("the version is at the side, and every page says when the code changed under the server", async () => {
+    const { user, me } = await open({ app: outdated(), server: server({ stale: true }) });
+    const box = await screen.findByTestId("update");
+    expect(within(box).getByText("A new version of nntp2 is available")).toBeDefined();
+    expect(screen.getByRole("main").contains(box)).toBe(false);
+    expect(screen.getByText(/has changed since this app started/)).toBeDefined();
+    await user.click(me);
+    await screen.findByText(ME);
+    expect(screen.getByText(/has changed since this app started/)).toBeDefined();
+  });
+
+  test("a server that runs what is on disk is not worth a word", async () => {
+    await open();
+    await waitFor(() => expect(api.server).toHaveBeenCalled());
+    await vi.mocked(api.server).mock.results[0]!.value;
+    expect(screen.queryByText(/has changed since/)).toBeNull();
   });
 
   test("the default branch is not worth a word", async () => {

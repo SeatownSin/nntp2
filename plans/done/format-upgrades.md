@@ -7,7 +7,7 @@ profile and posts forward to it with one button, from any older version,
 however old. Until they do, people on the new version still read them.
 Someone on an old version who meets a newer file is told to update nntp2.
 
-This is the content half. [Update from the app](../ready/update-app.md) brings the
+This is the content half. [Update from the app](update-app.md) brings the
 code up to date and does not touch `me/`. Neither has to be built first.
 
 The plan builds all of this while the format is still version 1, with no

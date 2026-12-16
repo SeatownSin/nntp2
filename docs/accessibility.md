@@ -26,6 +26,7 @@ VoiceOver in Safari, which Command-F5 turns on and off.
 8. Add a connection, look at its details, and disconnect.
 9. Publish, and look at the list of what is not published.
 10. Change the look and the theme on the Preferences page.
+11. Press "Check for updates".
 
 With the keyboard, look for these:
 

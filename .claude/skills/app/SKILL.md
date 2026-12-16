@@ -49,19 +49,31 @@ does is in "The local app" in the [README](../../../README.md).
    `app/server.ts`. Never add the repository's root: `me/`, with the key
    file, is under it. Vite's own list of refused names covers `*.key`, but
    the key file's name is a setting.
+5. The app gets new code only after the user has seen the commits it brings,
+   and only the commit that they saw. New code can read the key file. `app
+   update` therefore takes the whole hash from the page and refuses when it is
+   no longer the newest one known. Never update as a side effect of anything
+   else. Looking for a new version with a fetch is fine, because it runs
+   nothing.
+6. Start the app again with `startEnv` from `src/config.ts`, and never with
+   `process.env`, which holds the secrets from `.env` by then. One that is set
+   wins over the file, so the app would keep an old token.
 
 ## The API
 
 1. The routes are the verbs, at `/api/<thing>/<action>`. The
    [verbs skill](../verbs/SKILL.md) says what each takes, returns and refuses.
    `app/api.ts` adds only what HTTP needs: the method, the limit on the
-   body, the status code, and the headers on an image.
+   body, the status code, and the headers on an image. `GET /api/server` is the
+   one route that is no verb.
 2. Every route returns JSON, except `GET /api/file/get/<public key>/<name>`,
    which returns an image. An error is `{ "error": "<message>" }`, with 400
    for `Refused`, 404 for `NotFound` and 500 for anything else.
 3. `GET` routes read only from disk and never use the network. Fetching
    from connections happens only on an explicit `POST`, such as
    `/api/connection/pull`. So do looking for someone and troubleshooting.
+   Of the routes about the app itself, only `POST /api/app/check` uses git over
+   the network.
 4. `POST /api/repository/publish` refuses unless the body has
    `"confirm": true`. Publishing is permanent, so a stray or repeated request
    must never publish without the user pressing a button that publishes.
@@ -71,6 +83,14 @@ does is in "The local app" in the [README](../../../README.md).
    loading it.
 6. Only `POST /api/post/create` takes a large body, for its images. Keep the small
    limit on every other route.
+7. `POST /api/app/update` prepares the update, answers, and only then calls
+   `restart`, which puts the new code in place and replaces the process. There
+   is no server left to answer after that, so it is the one route that sends
+   the state from before its change.
+8. `restart` in `app/server.ts` closes Vite before anything else, since Vite
+   would send the new front end to a page that still talks to the old server.
+   It then waits for the requests that are not answered, so that a post being
+   saved or published is not cut short.
 
 ## The front end
 
@@ -153,7 +173,13 @@ does is in "The local app" in the [README](../../../README.md).
 18. Say beside any box that writes something private who can read it, and who
    is left out: `ChooseReaders` and `SameReaders` in `app/web/Readers.tsx`.
    Take the words from `src/privacy.ts`, which the command line uses too.
-19. Put `Troubleshoot` wherever the page says that a repository could not be
+19. Look for a new version of nntp2 only with a fetch or when the user presses
+   "Check for updates", and never when the app opens: that would tell the host
+   each time someone opens it. One that fails with a fetch is no error.
+20. Keep the box of `app/web/Update.tsx` on every screen, also before the user
+   is set up and under an error of the status. A profile in a newer format
+   leaves nothing else that works, and an update is what puts it right.
+21. Put `Troubleshoot` wherever the page says that a repository could not be
    read. The message says what failed, and the user needs what to do.
 
 ## Tests

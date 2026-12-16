@@ -34,6 +34,9 @@ description: Read this when you decide where a file, a setting or a piece of sta
    path. It is ignored by git. It is not a place for identity either.
 6. `me/` and `connections/` sit inside the code repository's directory only
    as a convenient place for checkouts. The code repository ignores them.
+7. `.update/` holds the packages of a new version until they are put in place.
+   It is a cache: it can be deleted at any time, and each update empties it
+   first.
 
 ## Settings and secrets
 
