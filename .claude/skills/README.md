@@ -14,6 +14,7 @@ task matches its `description`. People can read them here.
 | [adversarial-review](adversarial-review/SKILL.md) | Nothing: it is for finding faults in code that is already written |
 | [app](app/SKILL.md)                                | The local app in `app/`: server, API, React front end |
 | [branches-and-worktrees](branches-and-worktrees/SKILL.md) | Starting work, branches, commits, pull requests, worktrees |
+| [changing-the-format](changing-the-format/SKILL.md) | `docs/format.md`, `src/changesets/`, `src/own/upgrade.ts`: changing the file format, and migrating older files |
 | [commands](commands/SKILL.md)                      | `src/cli.ts`, `src/own/`, `src/tree.ts`, `src/git.ts`: writing, publishing and removing content |
 | [connections](connections/SKILL.md)                | `src/connections.ts`: copies of connections, fetching, verifying, disconnecting |
 | [content](content/SKILL.md)                        | Kinds of content, what a content repository holds, reading other people's content |
@@ -21,7 +22,7 @@ task matches its `description`. People can read them here.
 | [keys-and-encryption](keys-and-encryption/SKILL.md) | Keys, signing, verifying, encryption, key files    |
 | [plans](plans/SKILL.md)                            | Anything in `plans/` or `issues/`: adding work or a fault, planning it, finishing it |
 | [site](site/SKILL.md)                              | The pages on GitHub Pages in `site/`, and what they may say |
-| [structure](structure/SKILL.md)                    | Where a file, setting or piece of state belongs; changes to the file format; backward compatibility in alpha |
+| [structure](structure/SKILL.md)                    | Where a file, setting or piece of state belongs; backward compatibility in alpha |
 | [verbs](verbs/SKILL.md)                            | Anything the user can do: its name, its one definition, its command and its route |
 | [web-platform](web-platform/SKILL.md)              | Dialogs, menus, forms, images, motion and colour in `app/web/`: what the browser already does |
 | [writing-skills](writing-skills/SKILL.md)          | Writing or editing a skill                          |

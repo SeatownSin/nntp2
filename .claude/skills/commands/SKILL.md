@@ -136,8 +136,8 @@ What a command is called, what it takes and how it prints are in the
 ## Writing items
 
 1. Never write over an item file. Write it with the `wx` flag. An edit is
-   a new version, as "Changing the format" in the
-   [structure skill](../structure/SKILL.md) says. Only `upgradeOwn` may
+   a new version, as the
+   [changing-the-format skill](../changing-the-format/SKILL.md) says. Only `upgradeOwn` may
    write over one, to sign the same content again in a newer format. It makes
    and reads back every file before it writes the first, so a fault in a
    changeset leaves the tree as it was.
@@ -195,7 +195,7 @@ What a command is called, what it takes and how it prints are in the
 
 1. Start from the profile on disk and change only what the user asked to
    change, through `changeProfile` in `src/own/profile.ts`. It passes on
-   every other part, so headers written by a newer tool survive. See "Changing the format" in the [structure skill](../structure/SKILL.md).
+   every other part, so headers written by a newer tool survive. See the [changing-the-format skill](../changing-the-format/SKILL.md).
 2. Set a new `updated` time on every write. Readers keep the newest profile
    they have seen, so an old time would hide the change.
 

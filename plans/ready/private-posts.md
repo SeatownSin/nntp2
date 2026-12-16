@@ -271,7 +271,7 @@ wait for it: the rule for now is to accept it and say so.
    them, and open question 2.
 2. README: the commands, the feed, and what private does not hide.
 3. keys-and-encryption skill: move what is built out of "Not built yet".
-   The structure skill, "Changing the format": the rule for changesets and
+   The changing-the-format skill: the rule for changesets and
    private items.
 4. The content, commands and app skills, and the walkthrough. Rule 3 under
    "The front end" in the app skill says that there are two questions.
