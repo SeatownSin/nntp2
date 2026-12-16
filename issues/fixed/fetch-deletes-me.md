@@ -1,7 +1,7 @@
 # Fetch deletes `me/` when the connections directory contains it
 
 Level: high
-Confirmed: no
+Confirmed: yes
 
 ## Where
 
@@ -25,3 +25,11 @@ for `branch` it means the default.
 
 The setting is refused when the directory is, or contains, `me/`, the key file
 or the code repository.
+
+## Result
+
+`src/config.ts` refuses `connections.dir` when it is, or contains, `me.dir`,
+the key file or the code repository, also through a symbolic link. An empty
+value is the code repository, so it is refused. Like a bad `branch`, it stops
+every command, the app and the scripts before they do anything. Tests are in
+`test/config.test.ts`.

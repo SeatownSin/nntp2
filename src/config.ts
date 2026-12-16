@@ -50,6 +50,37 @@ export function resolvePath(base: string, p: string): string {
   return path.resolve(base, p);
 }
 
+/** `p` with every symbolic link followed, as far as it exists, and in the case it has on disk. */
+function realPath(p: string): string {
+  try {
+    return fs.realpathSync.native(p);
+  } catch {
+    const parent = path.dirname(p);
+    return parent === p ? p : path.join(realPath(parent), path.basename(p));
+  }
+}
+
+/** Whether `p` is `dir` or somewhere under it. */
+function holds(dir: string, p: string): boolean {
+  const rel = path.relative(dir, p);
+  return rel !== ".." && !rel.startsWith(".." + path.sep) && !path.isAbsolute(rel);
+}
+
+/**
+ * Throws when `dir`, the connections directory that `text` names, is or holds
+ * one of `kept`, paths by what they are. A fetch deletes everything in it that
+ * is not a connection's copy.
+ */
+function checkConnectionsDir(text: string, dir: string, kept: Readonly<Record<string, string>>): void {
+  for (const [what, p] of Object.entries(kept)) {
+    if (!holds(dir, p) && !holds(realPath(dir), realPath(p))) continue;
+    throw new Error(
+      `bad connections.dir ${JSON.stringify(text)}: ${dir} is or holds ${what}, ${p}, ` +
+        "and a fetch would delete it. Use a directory that holds nothing else.",
+    );
+  }
+}
+
 export interface Config {
   /** Your own content repository. */
   readonly meDir: string;
@@ -79,13 +110,22 @@ const meDir = resolvePath(root, raw.get<string>("me.dir"));
 
 const branch = branchName(raw.get<string>("branch"));
 
+// The key is part of your identity, so it stays with your content
+// repository: a relative path starts there, not at the code repository.
+const keyFile = resolvePath(meDir, raw.get<string>("identity.keyFile"));
+
+const connectionsDir = resolvePath(root, raw.get<string>("connections.dir"));
+checkConnectionsDir(raw.get<string>("connections.dir"), connectionsDir, {
+  "your content repository": meDir,
+  "your key file": keyFile,
+  "the nntp2 code": root,
+});
+
 export const config: Config = {
   ...(branch === undefined ? {} : { branch }),
   meDir,
-  connectionsDir: resolvePath(root, raw.get<string>("connections.dir")),
-  // The key is part of your identity, so it stays with your content
-  // repository: a relative path starts there, not at the code repository.
-  keyFile: resolvePath(meDir, raw.get<string>("identity.keyFile")),
+  connectionsDir,
+  keyFile,
 };
 
 // The settings below are for the app's server and the scripts. They are

@@ -723,7 +723,11 @@ test("app update lists what is new and asks, and without a terminal or --yes it 
   const code = helpers.ownCode();
   const app = (...args: string[]) =>
     spawnSync(process.execPath, [path.join(code.root, "src/cli.ts"), "app", ...args], {
-      env: { PATH: process.env["PATH"] ?? "", NNTP2_ME_DIR: "/nowhere", NNTP2_CONNECTIONS_DIR: "/nowhere" },
+      env: {
+        PATH: process.env["PATH"] ?? "",
+        NNTP2_ME_DIR: "/nowhere/me",
+        NNTP2_CONNECTIONS_DIR: "/nowhere/connections",
+      },
       encoding: "utf8",
       input: "",
     });

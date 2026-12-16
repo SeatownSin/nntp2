@@ -565,7 +565,12 @@ test("connection find and connection troubleshoot print what their routes send, 
 test("app show, app check and app update give the same by command and by route, for someone with nothing set up", async () => {
   refusesInputs(appUpdate, {}, { commit: "main" }, { commit: "abc1234" }, { commit: 1 });
   const code = ownCode();
-  const paths = { meDir: "/nowhere", keyFile: "/nowhere", connectionsDir: "/nowhere", root: code.root };
+  const paths = {
+    meDir: "/nowhere/me",
+    keyFile: "/nowhere/key",
+    connectionsDir: "/nowhere/connections",
+    root: code.root,
+  };
   const commit = code.push("Something new", { "src/new.ts": "export {};\n" });
   const printed = (action: string, ...args: string[]) => {
     const { status, out, err } = nntp2(paths, "app", action, ...args, "--json");
