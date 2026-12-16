@@ -1,7 +1,7 @@
 # `npm run sim` signs as you in a simulated user's repository
 
 Level: medium
-Confirmed: no
+Confirmed: yes
 
 ## Where
 
@@ -25,3 +25,11 @@ in the README have the same gap.
 ## What should happen
 
 Each simulated user acts with their own key and branch.
+
+## Result
+
+`scripts/sim.sh` gives each simulated user `identity.key` in their own `me/`,
+and no branch. The branch is cleared through `NODE_CONFIG`, because the `config`
+module takes an empty `NNTP2_BRANCH` as not set. The README sets
+`NNTP2_KEY_FILE` too, and warns about the branch. The test is in
+`test/sim.test.ts`.

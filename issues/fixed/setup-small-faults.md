@@ -1,7 +1,7 @@
 # Small faults in the installer and the scripts
 
 Level: low
-Confirmed: no
+Confirmed: yes
 
 ## Where
 
@@ -25,3 +25,23 @@ Confirmed: no
 8. `experiment reset` deletes a branch that was there before the experiment.
 9. `worktree.sh` works on the repository of the directory it is run from, and
    not on its own.
+
+## Result
+
+Changed in `install/` and `scripts/`, with tests in `test/get.test.ts`,
+`test/install.test.ts`, `test/branch.test.ts` and `test/worktree.test.ts`.
+
+1. `get.sh` puts back the missing files, and overwrites none. If it cannot, it
+   says to move the folder away.
+2. `get.sh` refuses a folder that is not the top of a checkout.
+3. The installer offers to set up git each time it finds that git has no
+   sign-in for GitHub, unless `gh` is set to use SSH.
+4. A startup file that cannot be written is left for the user to do. The line
+   goes where zsh says `ZDOTDIR` is, and the path of `mise` is quoted.
+5. Homebrew is asked for only when a tool is missing.
+6. `experiment start` deletes a directory only if it made it.
+7. `experiment start` refuses a checkout with another repository or key file.
+8. `experiment start` records in `experiment.json` whether the branch was
+   there, and `reset` then leaves it. An experiment from before this has no
+   record, and its branch is deleted.
+9. `worktree.sh` finds the repository it is in.

@@ -1,7 +1,7 @@
 # A worktree ignores the main checkout's settings
 
 Level: medium
-Confirmed: no
+Confirmed: yes
 
 ## Where
 
@@ -24,3 +24,10 @@ branch set there is dropped too.
 ## What should happen
 
 A worktree that acts as you acts as the main checkout does.
+
+## Result
+
+With no user directory, `scripts/worktree.sh` copies the main checkout's
+`config/local.json` into the worktree, with `me.dir`, `connections.dir` and
+`walkthrough.chrome` written in full. The other settings mean the same in every
+checkout. Tests are in `test/worktree.test.ts`.

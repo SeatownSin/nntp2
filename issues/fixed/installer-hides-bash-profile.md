@@ -1,7 +1,7 @@
 # The installer stops bash from reading `~/.profile`
 
 Level: medium
-Confirmed: no
+Confirmed: yes
 
 ## Where
 
@@ -22,3 +22,11 @@ stop working.
 ## What should happen
 
 The line goes into the file that bash already reads.
+
+## Result
+
+On a Mac with bash, the line goes into the first of `~/.bash_profile`,
+`~/.bash_login` and `~/.profile` that is there. `~/.bash_profile` is made only
+when none is. Changed in `install/install.sh`, with a test in
+`test/install.test.ts`. A `~/.bash_profile` that the installer made before is
+left as it is.

@@ -746,9 +746,9 @@ Rules for the app:
 2. The secret is never sent to the browser and never accepted from it. The
    server opens private posts, and keeps what it opened in memory only.
 3. The server acts as one user, chosen the same way as for the command-line
-   tool. To run the app as a simulated user, set `NNTP2_ME_DIR` and
-   `NNTP2_CONNECTIONS_DIR`, and set `PORT` so several users can run side by
-   side.
+   tool. To run the app as a simulated user, set `NNTP2_ME_DIR`,
+   `NNTP2_CONNECTIONS_DIR` and `NNTP2_KEY_FILE`, as "Simulating several users"
+   says, and set `PORT` so several users can run side by side.
 4. The front end imports the format code (`src/keys.ts`, `src/profile.ts`
    and the rest) only for display and checks. Anything that touches files or
    git goes through the server.
@@ -817,10 +817,11 @@ scripts/worktree.sh connect
 scripts/worktree.sh profile-bio ../nntp2-sim/brianKantor
 ```
 
-1. The first worktree acts as you; the second acts as the simulated user
-   brianKantor.
+1. The first worktree acts as the main checkout does, with the settings in its
+   `config/local.json`; the second acts as the simulated user brianKantor.
 2. Each worktree goes in `../nntp2-worktrees/<branch>`, on a new branch from
-   `origin/main`.
+   `origin/main`. If a step fails, such as getting the packages, both are
+   taken away again.
 3. A worktree has no `me/` or `connections/` of its own. Its
    `config/local.json` points at the user's, so the key file stays where it
    is and is never copied or linked.
@@ -849,8 +850,14 @@ nntp2-sim/                  beside your checkout of nntp2
 cd nntp2
 NNTP2_ME_DIR=../nntp2-sim/brianKantor/me \
 NNTP2_CONNECTIONS_DIR=../nntp2-sim/brianKantor/connections \
+NNTP2_KEY_FILE=identity.key \
   node src/cli.ts identity show
 ```
+
+`NNTP2_KEY_FILE` starts at `NNTP2_ME_DIR`. Without it, an `identity.keyFile` in
+your `config/local.json` would sign as you in their repository. Do not do this
+in a checkout whose `config/local.json` names a `branch`: an empty
+`NNTP2_BRANCH` does not clear it. `npm run sim` sees to both.
 
 `npm run sim` runs the local app for you and for every simulated user at
 once, each on its own port, with each line of output marked with whose
@@ -901,7 +908,8 @@ npm run smoke                            the same, but only its first scenarios
    the branch beside your public key.
 3. Running `sim` again with the same branch carries on where it was.
    `reset` deletes the branch from each GitHub repository and the checkouts,
-   with anything in them that is not published. Stop the app first.
+   with anything in them that is not published. Stop the app first. A branch
+   that a repository had before the experiment stays there.
 4. Everyone must have published once without a branch. The first branch pushed
    to an empty GitHub repository becomes its default branch, so an experiment
    refuses to start there.
