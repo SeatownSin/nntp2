@@ -140,3 +140,26 @@ it here.
 
 Adding two connections at once from two tabs keeps both, a profile write that
 is cut short leaves the old profile, and `npm run check` passes.
+
+## Result
+
+The lock is `changing` in `src/own/lock.ts`, and `replaceFile` is in
+`src/own/write.ts`. Every function in the table uses them, in `src/own/`.
+`defineVerb` in `src/verbs/verb.ts` makes a wait that is too long a `Refused`.
+Tests: `test/onechange.test.ts`, and one in `test/upgrade.test.ts`.
+
+Differences from the plan:
+
+1. `connect` no longer checks the public key and the folder name itself.
+   `addOwnConnection` does it, with the same messages, for the profile as it is
+   when the line is written. A second check just before it, of an older
+   profile, could only be wrong.
+2. `connection create` puts the connection it added last in its answer.
+   The command and the "Added" dialog take the last one as the new one, and
+   show its public key to check. With two added at once, the last line of the
+   profile can be the other one, so the user could have checked the wrong key.
+3. `me/` with no repository of its own has no lock, because there is no git
+   directory to keep it in. Only setting up and tests meet this.
+4. A program that is killed while it writes an item, and not only stopped by
+   an error, can leave a cut-off item. The plan kept `wx` for items, and
+   nothing is left to clean up after it.

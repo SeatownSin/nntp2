@@ -196,7 +196,7 @@ export async function keepBytes(dir: string): Promise<boolean> {
 }
 
 /** Where git keeps `name`, a path in its own directory, for the clone at `dir`. */
-async function gitPath(dir: string, name: string): Promise<string> {
+export async function gitPath(dir: string, name: string): Promise<string> {
   return path.resolve(dir, (await gitAsync(["rev-parse", "--git-path", name], dir)).replace(/\r?\n$/, ""));
 }
 

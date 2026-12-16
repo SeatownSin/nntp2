@@ -239,6 +239,14 @@ nntp2/                      this repository: code only
    repository because it is part of your identity, but it must never be
    committed: the repository is public. Its `.gitignore` lists the key file,
    and `repository publish` refuses if git is not ignoring it or is tracking it.
+5. Changes to `me/` wait for each other, whether they come from the app, from
+   a command or from a script that calls one, so two at the same moment are
+   both kept. One that has waited for 10 seconds gives up, says so, and
+   changes nothing. Your profile is always replaced whole, so a change that is
+   cut short leaves the one you had.
+6. This works between programs on one computer. A folder on a network drive,
+   or one that is synced between computers, may not keep two computers apart.
+   If `me/` is in one, make changes from one computer at a time.
 
 ### Trust
 
@@ -303,6 +311,8 @@ src/github.ts    what only GitHub can do: making your content repository, listin
 src/git.ts       git: is the key file ignored, commit, push, clone, fetch (Node only)
 src/files.ts     whether a file is there (Node only)
 src/own/         your own content, one file for each part of it (Node only)
+src/own/lock.ts  letting one change to your content finish before the next begins
+src/own/write.ts putting a file in place whole, or not at all
 src/own/keyfile.ts the key file, and keeping it out of git
 src/own/bytes.ts keeping the exact bytes of your signed files, whatever git is set up to do
 src/own/profile.ts your profile and its connections
